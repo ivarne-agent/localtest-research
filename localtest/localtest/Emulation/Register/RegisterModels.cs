@@ -91,6 +91,9 @@ public sealed record TestOrgEntry(int PartyId, Guid PartyUuid, string OrgNumber,
 
 public sealed record TestNotificationAddressEntry(string? Email, string? MobileNumber);
 
+/// <summary>The Register fake's <c>system-users</c> entry: a loaded system user, its owner and its access packages.</summary>
+public sealed record TestSystemUserEntry(Guid Id, int PartyId, string SystemId, string SystemName, string OrgNumber, int OwnerPartyId, Guid OwnerPartyUuid, IReadOnlyList<string> AccessPackages);
+
 /// <summary>How the emulated services turn the test data into the Register's models.</summary>
 public static class RegisterModels
 {

@@ -9,7 +9,8 @@ namespace Localtest.Emulated;
 /// <summary>
 /// The Register in minimal mode, under <c>register/api/</c>, from the test-data store: parties by id, UUID and lookup,
 /// the party list with sub-units, the two URN queries, persons (SSN and last name, 429 after two failed lookups per
-/// user, as production) and organisations; and the Register fake's <c>localtest/test-users</c> for tools.
+/// user, as production) and organisations; and the Register fake's <c>localtest/test-users</c>, <c>organizations</c> and
+/// <c>system-users</c> for tools.
 /// </summary>
 public sealed class RegisterEmulation
 {
@@ -81,6 +82,21 @@ public sealed class RegisterEmulation
                 .Select(p => new TestOrgEntry(p.PartyId, p.PartyUuid, p.OrgNumber!, p.Name, p.ParentPartyId, p.UnitType, [.. p.Org!.NotificationAddresses.Select(a => new TestNotificationAddressEntry(a.Email, a.MobileNumber))]))
                 .ToArray(),
             EmulationJsonContext.Default.TestOrgEntryArray));
+        app.MapGet(prefix + "/api/localtest/system-users", (TestDataStore store) =>
+        {
+            var data = store.Current;
+            return Results.Json(
+                data.Data.Systems
+                    .SelectMany(system => system.SystemUsers.Select(systemUser => (System: system, SystemUser: systemUser)))
+                    .Where(s => data.ByUuid.GetValueOrDefault(s.SystemUser.Id) is { Kind: PartyKind.SystemUser } && data.ByOrgNumber.ContainsKey(s.SystemUser.OrgNumber))
+                    .Select(s =>
+                    {
+                        var owner = data.ByOrgNumber[s.SystemUser.OrgNumber];
+                        return new TestSystemUserEntry(s.SystemUser.Id, data.ByUuid[s.SystemUser.Id].PartyId, s.System.Id, s.System.Name, s.SystemUser.OrgNumber, owner.PartyId, owner.PartyUuid, s.SystemUser.AccessPackages);
+                    })
+                    .ToArray(),
+                EmulationJsonContext.Default.TestSystemUserEntryArray);
+        });
     }
 
     /// <summary><c>GET persons</c> with <c>X-Ai-NationalIdentityNumber</c> and <c>X-Ai-LastName</c> (Base64 UTF-8).</summary>

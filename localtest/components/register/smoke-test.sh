@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Smoke test for the localtest register: seeded users (with the schema v3 reserved flag and organisations' notification
-# addresses), party list with sub-units, the KRR stand-in and app registration with posted test data (the register
+# addresses), the system users with their access packages, party list with sub-units, the KRR stand-in and app registration with posted test data (the register
 # fetches nothing). Start the register, then run
 #   ./smoke-test.sh [REGISTER_URL]   (default http://127.0.0.1:5020, a register run as a plain process; against the
 #                                     stack pass http://local.altinn.cloud:8000)
 # Profile is its own component since task 14 (../profile/smoke-test.sh has the Profile checks that used to be here).
 # In minimal mode (studioctl env up --minimal: the localtest container emulates the Register; read from the front door's
 # GET localtest/api/routes, or forced with LOCALTEST_MINIMAL=1) the read checks run against the emulation (the seeded
-# users, reserved flags, role codes and acting-for list, the organisations' notification addresses, the two party lists)
+# users, reserved flags, role codes and acting-for list, the organisations' notification addresses, the system users, the
+# two party lists)
 # and the KRR stand-in and the app registration API, which the emulation does not have (registration provisions in
 # process there), are skipped by name with the reason.
 set -euo pipefail
@@ -45,6 +46,8 @@ curl -sS "$REGISTER/register/api/localtest/organizations" | check "organizations
   '[{k: v for k, v in a.items() if v is not None} for a in {o["partyId"]: o["notificationAddresses"] for o in d}[500000]] == [{"email": "varsling@ddgfitness.no"}, {"mobileNumber": "+4799500000"}] and {o["partyId"]: o["notificationAddresses"] for o in d}[500600] == []'
 curl -sS "$REGISTER/register/api/localtest/test-users" | check "self-party role codes and acting-for list" \
   'any(u["userId"] == 12345 and u["parties"][0]["partyId"] == 512345 and "regna" in u["parties"][0]["roleCodes"] for u in d) and any(u["userId"] == 1337 and {500000, 500001, 500800}.issubset({a["partyId"] for a in u["actingFor"]}) for u in d)'
+curl -sS "$REGISTER/register/api/localtest/system-users" | check "system-users: the built-in system user, its owner 500700 and its access packages" \
+  '[(s["id"], s["systemId"], s["orgNumber"], s["ownerPartyId"], s["ownerPartyUuid"], s["accessPackages"], s["partyId"] >= 900000000) for s in d] == [("d111dbab-d619-4f15-bf29-58fe570a9ae6", "913312465_sbs", "950474084", 500700, "00000000-0000-0000-0000-000000500700", ["regnskapsforer-med-signeringsrettighet", "lonn"], True)]'
 post -H "PlatformAccessToken: $PAT" "$REGISTER/register/api/v1/parties/partylist?fetchSubUnits=true" -d '[500000]' | check "partylist [500000] with sub-units" \
   'd[0]["partyId"] == 500000 and [c["partyId"] for c in d[0]["childParties"]] == [500001, 500002, 500003] and d[0]["organization"]["name"] == "DDG Fitness"'
 post -H "PlatformAccessToken: $PAT" "$REGISTER/register/api/v1/parties/partylist" -d '[512345, 510004]' | check "person and self-identified parties" \

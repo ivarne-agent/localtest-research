@@ -69,6 +69,12 @@ public sealed class ServiceTests : IAsyncLifetime
         var orgs = (await Get("/register/api/localtest/organizations")).EnumerateArray().ToDictionary(o => o.GetProperty("partyId").GetInt32());
         Assert.Equal("varsling@ddgfitness.no", orgs[500000].GetProperty("notificationAddresses")[0].GetProperty("email").GetString());
         Assert.Equal(0, orgs[500600].GetProperty("notificationAddresses").GetArrayLength());
+        var systemUser = Assert.Single((await Get("/register/api/localtest/system-users")).EnumerateArray());
+        Assert.Equal("d111dbab-d619-4f15-bf29-58fe570a9ae6", systemUser.GetProperty("id").GetString());
+        Assert.Equal("913312465_sbs", systemUser.GetProperty("systemId").GetString());
+        Assert.Equal(500700, systemUser.GetProperty("ownerPartyId").GetInt32());
+        Assert.Equal("00000000-0000-0000-0000-000000500700", systemUser.GetProperty("ownerPartyUuid").GetString());
+        Assert.Equal(["regnskapsforer-med-signeringsrettighet", "lonn"], systemUser.GetProperty("accessPackages").EnumerateArray().Select(p => p.GetString()));
     }
 
     [Fact]

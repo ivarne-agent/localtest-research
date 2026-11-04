@@ -15,6 +15,7 @@ namespace Localtest.Emulated;
 [JsonSerializable(typeof(PartyQueryResult))]
 [JsonSerializable(typeof(TestUserEntry[]))]
 [JsonSerializable(typeof(TestOrgEntry[]))]
+[JsonSerializable(typeof(TestSystemUserEntry[]))]
 [JsonSerializable(typeof(UserProfile))]
 [JsonSerializable(typeof(AuthorizedPartiesResponse))]
 [JsonSerializable(typeof(DiscoveryDocument))]

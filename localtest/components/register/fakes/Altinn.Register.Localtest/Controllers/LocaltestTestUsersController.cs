@@ -46,6 +46,35 @@ public sealed class LocaltestTestUsersController(RegisterStoreProvider provider)
             .ToList());
     }
 
+    /// <summary>
+    /// The loaded system users with their owner and access packages (schema v3 <c>systemUsers[].accessPackages</c>), for
+    /// Access Management's refresh. A system user whose owner is unknown is not loaded, so not listed.
+    /// </summary>
+    [HttpGet("system-users")]
+    public ActionResult<IEnumerable<TestSystemUserDto>> GetSystemUsers()
+    {
+        var store = provider.Current;
+        return Ok(store.TestData.Systems
+            .SelectMany(system => system.SystemUsers.Select(systemUser => (System: system, SystemUser: systemUser)))
+            .Where(s => store.ByUuid.GetValueOrDefault(s.SystemUser.Id) is SystemUserRecord { OwnerUuid.HasValue: true } record
+                && store.ByUuid.ContainsKey(record.OwnerUuid.Value))
+            .Select(s =>
+            {
+                var record = (SystemUserRecord)store.ByUuid[s.SystemUser.Id];
+                var owner = store.ByUuid[record.OwnerUuid.Value];
+                return new TestSystemUserDto(
+                    s.SystemUser.Id,
+                    record.PartyId.Value,
+                    s.System.Id,
+                    s.System.Name,
+                    s.SystemUser.OrgNumber,
+                    owner.PartyId.Value,
+                    owner.PartyUuid.Value,
+                    s.SystemUser.AccessPackages);
+            })
+            .ToList());
+    }
+
     private static TestUserDto ToDto(RegisterStore store, TestUser user)
     {
         var p = user.Person;
@@ -192,6 +221,12 @@ public sealed class LocaltestTestUsersController(RegisterStoreProvider provider)
     public sealed record TestOrgDto(uint PartyId, Guid PartyUuid, string OrgNumber, string DisplayName, int? ParentPartyId, string? UnitType, IReadOnlyList<TestNotificationAddressDto> NotificationAddresses);
 
     public sealed record TestNotificationAddressDto(string? Email, string? MobileNumber);
+
+    /// <param name="Id">The system user's id, also its party UUID (<c>urn:altinn:systemuser:uuid</c>).</param>
+    /// <param name="PartyId">The system user's party id (from 900000000).</param>
+    /// <param name="OwnerPartyUuid">The owning organisation's party UUID: what the access packages are held for.</param>
+    /// <param name="AccessPackages">Package identifiers or URNs, as given in the test data.</param>
+    public sealed record TestSystemUserDto(Guid Id, uint PartyId, string SystemId, string SystemName, string OrgNumber, uint OwnerPartyId, Guid OwnerPartyUuid, IReadOnlyList<string> AccessPackages);
 
     public sealed record TestClaimDto(string Type, string Value, string? ValueType);
 }

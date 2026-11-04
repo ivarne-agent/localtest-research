@@ -11,7 +11,7 @@ data through this component's localtest API (`test-users`, `organizations` and t
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: define `LOCALTEST`, link the fakes project |
 | `fakes/Altinn.Register.Localtest/` | In-memory `IPartyPersistence`, `IPartyExternalRolePersistence` over a swappable `RegisterStore` snapshot (`RegisterStoreProvider`), test-data merging, static role definitions, rate limiter, signing keys from the shared test certificate, the localtest-only controllers, DI composition |
 | `testdata/testData.json` | Seed: the old localtest's built-in users with valid synthetic identifiers (see [`testdata/README.md`](testdata/README.md) for the conversion, the old→new identifier mapping and what v3 added). The format, shared with apps' `testData.json`, is documented in [`../../testdata/`](../../testdata/README.md) with its JSON Schema (v3) |
-| `smoke-test.sh` | Curl checks against a running register, with a stub app for registration: the seed, the party list, the KRR stand-in (14 checks; the Profile checks moved to `../profile/smoke-test.sh`) |
+| `smoke-test.sh` | Curl checks against a running register, with a stub app for registration: the seed, the party list, the system users with their access packages, the KRR stand-in (15 checks; the Profile checks moved to `../profile/smoke-test.sh`) |
 | `Dockerfile` | Mirrors the upstream `vendor/Dockerfile` (same pinned Alpine images, build and publish, tzdata, non-root `dotnet` user); each difference is marked `localtest:` |
 
 Directive sites in `vendor/`: one, in `RegisterHost.cs` (`AddLocaltestRegister(builder)` after the production
@@ -38,6 +38,7 @@ Localtest-only (anonymous), under `register/api/localtest/`:
 | --- | --- |
 | `GET test-users` | Every user: ids, `ssn` (`""` for self-identified), `displayName`, `userUuid`, `partyType`, `profile` (`language`, `preSelectedPartyId`, `doNotPromptForParty`, `userType`, `userTypeName`), `customClaims`, `selfRoleCodes`, `parties` and `actingFor` (below), `reserved` (the test data's KRR reservation, default false) |
 | `GET organizations` | Every organisation (what the Profile component seeds organisations' official notification addresses from) with `parentPartyId`, `unitType` (a missing `unitType` in a testData.json becomes `AS`, `BEDR` for sub-units, with a load warning: the production Register always has one and Access Management's import rejects an organisation without it) and `notificationAddresses` (`{ email, mobileNumber }`, one of them set, as in the test data) |
+| `GET system-users` | Every loaded system user (task 69): `id` (its party UUID), `partyId`, `systemId`, `systemName`, `orgNumber`, the owner's `ownerPartyId` and `ownerPartyUuid`, and `accessPackages` as in the test data (what Access Management's refresh assigns from the owner to the system user). A system user whose organisation is unknown is not loaded, so not listed |
 | `GET apps` | Registered apps, their test-data status (`TestData`, `NoTestData`), merge conflicts and load warnings |
 | `PUT apps/{org}/{app}` with the app's `testData.json` as the body (empty body: no test data) | Register an app with the posted test data (replaces earlier data) and rebuild; a body that does not parse is a 400 and changes nothing |
 | `DELETE apps/{org}/{app}` | Unregister and rebuild |
