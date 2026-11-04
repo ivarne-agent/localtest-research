@@ -27,9 +27,19 @@ namespace Altinn.AccessManagement.Localtest.Sync;
 /// (and the same at start). It reruns production's Register import from version 0 (the vendored Register's streams
 /// are a snapshot, so a full re-poll is the correct refresh), then writes what the streams cannot carry from the
 /// same seed: roles on the user's own party, Altinn 2 role codes and access packages, read from the Register's
-/// <c>test-users</c> endpoint. Finally it prunes role and package assignments to test users that the seed no longer
-/// grants. Everything is written with Access Management's own services under the Register import system audit.
+/// <c>test-users</c> endpoint, and the standard system users' access packages, read from its <c>system-users</c>
+/// endpoint. Finally it prunes role and package assignments to test users that the seed no longer grants, and packages
+/// the seed no longer gives a system user. Everything is written with Access Management's own services under the
+/// Register import system audit.
 /// </summary>
+/// <remarks>
+/// A standard system user's packages are stored as production stores what Authentication delegates to one (its
+/// <c>internal/connections</c> and <c>internal/connections/accesspackages</c> calls, <c>ConnectionService.AddRightholder</c>
+/// and <c>AddPackage</c>): a <c>rettighetshaver</c> assignment from the owning organisation to the system user's entity
+/// (imported from the Register's system-user party, type <c>SystemUser</c>, variant <c>StandardSystem</c>) with the
+/// packages on it. <c>ImportAssignmentPackages</c> writes that shape; the PIP's <c>roles-and-accesspackages</c> returns
+/// them to the PDP for <c>urn:altinn:systemuser:uuid</c>.
+/// </remarks>
 public sealed class LocaltestRefreshService(
     IServiceProvider services,
     IHttpClientFactory httpClientFactory,
@@ -81,8 +91,10 @@ public sealed class LocaltestRefreshService(
             await resourceSync.SyncResources(lease!, cancellationToken);
         }
 
-        var url = options.Value.RegisterEndpoint.TrimEnd('/') + "/localtest/test-users";
-        var users = await httpClientFactory.CreateClient().GetFromJsonAsync<List<TestUser>>(url, cancellationToken) ?? [];
+        var register = options.Value.RegisterEndpoint.TrimEnd('/');
+        var http = httpClientFactory.CreateClient();
+        var users = await http.GetFromJsonAsync<List<TestUser>>(register + "/localtest/test-users", cancellationToken) ?? [];
+        var systemUsers = await http.GetFromJsonAsync<List<TestSystemUser>>(register + "/localtest/system-users", cancellationToken) ?? [];
 
         var audit = new AuditValues(SystemEntityConstants.RegisterImportSystem);
         using var scope = services.CreateEFScope(audit);
@@ -125,21 +137,39 @@ public sealed class LocaltestRefreshService(
                     }
                 }
 
-                var urns = (party.AccessPackages ?? []).Select(PackageUrn).Distinct().ToList();
-                if (urns.Count > 0)
-                {
-                    var known = await db.Packages.AsNoTracking().Where(p => urns.Contains(p.Urn)).Select(p => p.Urn).ToListAsync(cancellationToken);
-                    summary.UnknownPackages.AddRange(urns.Except(known, StringComparer.OrdinalIgnoreCase));
-                    var imported = await assignments.ImportAssignmentPackages(party.PartyUuid, user.PartyUuid, known, audit, cancellationToken);
-                    summary.PackageAssignments += imported.Count;
+                await ImportPackages(party.PartyUuid, user.PartyUuid, party.AccessPackages);
+            }
+        }
 
-                    expectedPackages[(party.PartyUuid, user.PartyUuid)] = urns.ToHashSet(StringComparer.OrdinalIgnoreCase);
-                }
+        // Standard system users: the packages they hold for their own organisation, from the organisation to the system user.
+        foreach (var systemUser in systemUsers)
+        {
+            if (!entityIds.Contains(systemUser.Id) || !entityIds.Contains(systemUser.OwnerPartyUuid))
+            {
+                logger.LogWarning("Localtest refresh: system user {SystemUser} (owner {Owner}) is not in the register import, skipped", systemUser.Id, systemUser.OwnerPartyUuid);
+                continue;
+            }
+
+            await ImportPackages(systemUser.OwnerPartyUuid, systemUser.Id, systemUser.AccessPackages);
+        }
+
+        async Task ImportPackages(Guid from, Guid to, List<string>? packages)
+        {
+            var urns = (packages ?? []).Select(PackageUrn).Distinct().ToList();
+            if (urns.Count > 0)
+            {
+                var known = await db.Packages.AsNoTracking().Where(p => urns.Contains(p.Urn)).Select(p => p.Urn).ToListAsync(cancellationToken);
+                summary.UnknownPackages.AddRange(urns.Except(known, StringComparer.OrdinalIgnoreCase));
+                var imported = await assignments.ImportAssignmentPackages(from, to, known, audit, cancellationToken);
+                summary.PackageAssignments += imported.Count;
+
+                expectedPackages[(from, to)] = urns.ToHashSet(StringComparer.OrdinalIgnoreCase);
             }
         }
 
         // Prune: role assignments to test users (entities with a user id) that neither the seed nor the structural
-        // sync roles account for, and imported packages the seed no longer lists. Access Management's own runtime
+        // sync roles account for, and imported packages the seed no longer lists, for test users and system users (only
+        // the packages: a system user's rightholder assignment is what production gives it). Access Management's own runtime
         // assignments stay: the rightholder carrying imported packages (pruned per package below) and the
         // app-controlled rightholder every instance delegation hangs on.
         var structural = StructuralRoleCodes.Select(c => RoleConstants.TryGetByCode(c, out var r) ? r.Id : Guid.Empty).Where(id => id != Guid.Empty).ToHashSet();
@@ -157,8 +187,11 @@ public sealed class LocaltestRefreshService(
         }
 
         var rightholder = RoleConstants.Rightholder.Id;
+        var systemUserType = EntityTypeConstants.SystemUser.Id;
+        var systemUserIds = await db.Entities.AsNoTracking().Where(e => e.TypeId == systemUserType).Select(e => e.Id).ToListAsync(cancellationToken);
+        var packageHolderIds = testUserIds.Concat(systemUserIds).ToHashSet();
         var packageRows = await db.AssignmentPackages.AsNoTracking()
-            .Where(ap => ap.Assignment!.RoleId == rightholder && testUserIds.Contains(ap.Assignment.ToId))
+            .Where(ap => ap.Assignment!.RoleId == rightholder && packageHolderIds.Contains(ap.Assignment.ToId))
             .Select(ap => new { ap.Assignment!.FromId, ap.Assignment.ToId, ap.Package!.Urn })
             .ToListAsync(cancellationToken);
         foreach (var group in packageRows.GroupBy(p => (p.FromId, p.ToId)))
@@ -171,9 +204,10 @@ public sealed class LocaltestRefreshService(
             }
         }
 
-        logger.LogInformation("Localtest refresh: {Users} users, {Roles} role assignments, {Packages} package assignments, pruned {PrunedRoles} roles and {PrunedPackages} packages; unknown role codes: {UnknownRoles}; unknown packages: {UnknownPackages}",
-            users.Count, summary.RoleAssignments, summary.PackageAssignments, summary.PrunedRoleAssignments, summary.PrunedPackageAssignments, string.Join(",", summary.UnknownRoleCodes.Distinct()), string.Join(",", summary.UnknownPackages.Distinct()));
+        logger.LogInformation("Localtest refresh: {Users} users, {SystemUsers} system users, {Roles} role assignments, {Packages} package assignments, pruned {PrunedRoles} roles and {PrunedPackages} packages; unknown role codes: {UnknownRoles}; unknown packages: {UnknownPackages}",
+            users.Count, systemUsers.Count, summary.RoleAssignments, summary.PackageAssignments, summary.PrunedRoleAssignments, summary.PrunedPackageAssignments, string.Join(",", summary.UnknownRoleCodes.Distinct()), string.Join(",", summary.UnknownPackages.Distinct()));
         summary.Users = users.Count;
+        summary.SystemUsers = systemUsers.Count;
         return summary;
     }
 
@@ -183,6 +217,8 @@ public sealed class LocaltestRefreshService(
     public sealed class RefreshSummary
     {
         public int Users { get; set; }
+
+        public int SystemUsers { get; set; }
 
         public int RoleAssignments { get; set; }
 
@@ -208,6 +244,19 @@ public sealed class LocaltestRefreshService(
 
         [JsonPropertyName("parties")]
         public List<TestUserParty>? Parties { get; set; }
+    }
+
+    /// <summary>The part of the Register's <c>system-users</c> payload this refresh reads.</summary>
+    public sealed class TestSystemUser
+    {
+        [JsonPropertyName("id")]
+        public Guid Id { get; set; }
+
+        [JsonPropertyName("ownerPartyUuid")]
+        public Guid OwnerPartyUuid { get; set; }
+
+        [JsonPropertyName("accessPackages")]
+        public List<string>? AccessPackages { get; set; }
     }
 
     public sealed class TestUserParty

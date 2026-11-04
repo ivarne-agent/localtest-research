@@ -134,7 +134,7 @@ Production's own `UseAzureMonitor` block (`AccessManagementHost.cs:88-108`) runs
 Steps 1 to 6 of the plan are done. Access Management boots, migrates and seeds on the shared Postgres, imports parties
 and external roles from the vendored Register, applies the seed's own roles, Altinn 2 codes and access packages
 (`LocaltestRefreshService`, run at start and on `POST accessmanagement/api/localtest/refresh`, the app runner's hook),
-syncs app resources from the Resource Registry component, takes instance delegations from apps, and serves the
+gives the standard system users their access packages (below), syncs app resources from the Resource Registry component, takes instance delegations from apps, and serves the
 PDP's PIP (`policyinformation/*`) and authorized parties (`enduser/authorizedparties` for app-lib, the internal
 `authorizedparties` for the PDP, which needs `FeatureManagement:RightsDelegationApi`, on as in production). The
 proxy routes all of `/accessmanagement/` here. The startup log lists the effective feature flags with their providers.
@@ -145,7 +145,27 @@ and the Resource Registry; its production Profile client reads users through `pr
 since task 14).
 
 There is no smoke test in this folder: `../authorization/smoke-test.sh` exercises Access Management through the PDP
-(roles, access packages, authorized parties; 30 checks, all ok on 2026-10-21 with production Profile).
+(roles, access packages, authorized parties; 30 checks, all ok on 2026-10-21 with production Profile; 36 since task 69).
+
+### System users' access packages (task 69)
+
+The Register's system-user parties (`SystemUserRecord`, type `Standard`) reach Access Management through the
+production Register import as entities of type `SystemUser`, variant `StandardSystem`; nothing extra is needed for
+that. The test data's `systemUsers[].accessPackages` are what the standard system user holds for its own organisation.
+Production stores them as Authentication's system-user flow writes them through `internal/connections` and
+`internal/connections/accesspackages` (`ConnectionService.AddRightholder`, then `AddPackage`): a `rettighetshaver`
+assignment from the organisation to the system user, with the packages on it. The refresh reads
+`register/api/localtest/system-users` and writes that shape with the same `ImportAssignmentPackages` it uses for
+persons (no `CheckPackage`: the seed is trusted, as for persons), reports unknown packages, and prunes packages the data
+no longer lists from every system user's `rettighetshaver` assignment (the assignment itself stays, as production keeps
+it). The PIP's `roles-and-accesspackages?from=<organisation>&to=<system user>` then returns them, which the PDP asks for
+a subject `urn:altinn:systemuser:uuid` on a rule naming `urn:altinn:accesspackage`
+(`FeatureManagement:SystemUserAccessPackageAuthorization`). Agent (client) system users and client delegations are not
+modelled.
+
+Production also derives packages from roles: `RolePackage` maps an organisation's CCR roles (DAGL on an AS, for
+example) to packages, and both the PIP and `authorizedparties` return them (Sophie Salt, DAGL of DDG Fitness and no
+seeded package, gets `lonn` there in the PDP and 133 packages in `authorizedparties`, task 69).
 
 User tokens are validated by production's JWT cookie handler. For an issuer listed under `OidcProviders` it fetches
 the metadata with an HTTPS-only retriever regardless of environment; `LocaltestOidcMetadata` registers that issuer's
