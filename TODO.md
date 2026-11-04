@@ -112,7 +112,7 @@ A path matching no route still falls through to the localtest app.
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"; briefs `/home/agent/code/.briefs/task67a-runners-and-exchange.md`, `task67b-monorepo-resolver.md`, `task67c-applib8-resolver.md`); **67a done** (2026-10-30, commits `2f8a249e`..`d3bbf4a2`, pinned `sha-d3bbf4a`, see section 67; evidence `/home/agent/code/.handover/task67a/`); 67b and 67c done, pushed to the forks for the owner to open (altinn-studio `ivarne-agent:task67b-monorepo-resolver` `54cf844a`, app-lib-dotnet `ivarne-agent:feat/use-maskinporten-client-on-localtest` `34ecf70e`; texts under `/home/agent/code/.handover/altinn-studio-upstream/` and `app-lib-dotnet-upstream/`) | medium | yes |
 | 68 | [The Access Management GUI (am.ui) in the stack](#68-the-access-management-gui-amui-in-the-stack) | done (2026-10-30, commits 40c5c1b..2dd18e5; the group `access-management`, `am.ui.<host>`; pin sha-2dd18e5, pinned check on the default stack with the group and minimal mode; see section 68, "Outcome") | medium | yes |
 | 69 | [Access packages on system users](#69-access-packages-on-system-users) | done and pinned (2026-11-04, commits aca8868a..8bd94793, pinned `sha-8bd9479`; `systemUsers[].accessPackages` in the v3 format and `actions` optional, the Register's `system-users` view, Access Management's refresh as production stores a standard system user's packages; see section 69, "Outcome") | small | yes |
-| 70 | [Built-in persons are not daglig leder of themselves](#70-built-in-persons-are-not-daglig-leder-of-themselves) | done (2026-11-04, commits b7316647..0cc2024a; `dagl` off the own party of 1001, 1002, 1003, 12345, 2001 and 2002 in the seed, regenerated from altinn-studio 91ed68339a; Access Management's refresh now prunes CCR role assignments it could not revoke; see section 70, "Outcome") | small | yes |
+| 70 | [Built-in persons are not daglig leder of themselves](#70-built-in-persons-are-not-daglig-leder-of-themselves) | done and pinned (2026-11-04, commits b7316647..0cc2024a, pinned `sha-ed6d018`; `dagl` off the own party of 1001, 1002, 1003, 12345, 2001 and 2002 in the seed, regenerated from altinn-studio 91ed68339a; Access Management's refresh now prunes CCR role assignments it could not revoke; see section 70, "Outcome") | small | yes |
 
 ## 1. Vendor sync check
 
@@ -3479,3 +3479,7 @@ Management derives packages from CCR roles, task 69), that gave them organisatio
   one skip, root 29 and one skip; Ola's `authorizedparties` before the prune fix had `dagl`, `daglig-leder` and
   organisation packages including `lonn`, after it 35 `innbygger-*` packages. Minimal mode (`--dev-localtest`): Register 7 and eight
   skips, root 26 and four skips.
+- **Pinned** (2026-11-04): the images workflow on `ed6d018` (run 41916873698) succeeded; `tools/bump-tag.sh sha-ed6d018`
+  (21 images; the golden diff only the tags), studioctl's `go test ./...` passes. On the pinned images without a `--dev`
+  flag (studioctl from `make dev-install`): the default stack Authorization 38/38, Register 15 and one skip, root 29 and
+  one skip; minimal mode Register 7 and eight skips, root 26 and four skips.
