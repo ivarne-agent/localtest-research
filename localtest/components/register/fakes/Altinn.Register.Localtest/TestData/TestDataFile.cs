@@ -8,7 +8,8 @@ namespace Altinn.Register.Localtest.TestData;
 /// The <c>testData.json</c> contract: persons, organisations and systems, as documented in
 /// <c>localtest/testdata/README.md</c> and <c>test-users.schema.v3.json</c>. Schema v1 plus the v2 fields
 /// (<c>accessPackages</c> and profile preferences on persons) and the v3 fields (<c>reserved</c> on persons,
-/// <c>notificationAddresses</c> on organisations), all optional. Unknown properties are ignored.
+/// <c>notificationAddresses</c> on organisations, <c>accessPackages</c> on system users), all optional. Unknown
+/// properties are ignored.
 /// </summary>
 /// <remarks>
 /// Serialised through the source-generated <see cref="TestDataJsonContext"/> only (no reflection), so the file also
@@ -333,5 +334,20 @@ public sealed class TestSystemUser
 
         set => _actions = value ?? [];
 
+    }
+
+    private List<string> _accessPackages = [];
+
+    /// <summary>
+    /// Access packages ("tilgangspakker") the system user holds for its own organisation (<see cref="OrgNumber"/>), as
+    /// package identifiers (<c>lonn</c>) or full URNs (<c>urn:altinn:accesspackage:lonn</c>): what a standard system
+    /// user is given in production. Register does not use them; its <c>localtest/system-users</c> view exposes them for
+    /// Access Management's refresh, which assigns them from the organisation to the system user.
+    /// </summary>
+    /// <remarks>A JSON <c>null</c> is read as empty.</remarks>
+    public List<string> AccessPackages
+    {
+        get => _accessPackages;
+        set => _accessPackages = value ?? [];
     }
 }

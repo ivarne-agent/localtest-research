@@ -14,8 +14,8 @@ What it does (see README.md in this folder for the result):
   plus empty role lists for parties a user may act for without roles (authorization/partylist),
 - customClaims from authorization/claims, systems from authorization/systems,
 - every fødselsnummer and organisation number is replaced by a valid mod-11 synthetic number,
-- schema v3: mobile numbers in +47 form, the reserved flag and organisations' official notification addresses
-  (the tables below).
+- schema v3: mobile numbers in +47 form, the reserved flag, organisations' official notification addresses and
+  system users' access packages (the tables below).
 """
 import glob
 import json
@@ -58,6 +58,11 @@ SCHEMA = "../../../testdata/test-users.schema.v3.json"
 
 # Access packages (schema v2), which the old data did not have, keyed by user id, then by the party id they are held for.
 ACCESS_PACKAGES = {1001: {"500000": ["regnskapsforer-med-signeringsrettighet", "lonn"]}}
+
+# Access packages of system users (schema v3), keyed by system user id: what the standard system user holds for its own
+# organisation. Used when the old data's system user file has no accessPackages of its own (the old localtest's
+# built-in data gets the same values).
+SYSTEM_USER_ACCESS_PACKAGES = {"d111dbab-d619-4f15-bf29-58fe570a9ae6": ["regnskapsforer-med-signeringsrettighet", "lonn"]}
 
 FNR_K1 = [3, 7, 6, 1, 8, 9, 4, 5, 2]
 FNR_K2 = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]
@@ -275,7 +280,11 @@ def main():
         users = []
         for su_file in sorted(glob.glob(os.path.join(os.path.dirname(system_file), "systemusers/*.json"))):
             su = load(su_file)
-            users.append({"id": ci(su, "id"), "orgNumber": org_numbers[ci(su, "orgNumber")], "actions": ci(su, "actions")})
+            user = {"id": ci(su, "id"), "orgNumber": org_numbers[ci(su, "orgNumber")], "actions": ci(su, "actions")}
+            packages = ci(su, "accessPackages") or SYSTEM_USER_ACCESS_PACKAGES.get(ci(su, "id"))
+            if packages:
+                user["accessPackages"] = packages
+            users.append(user)
         systems.append({"id": ci(system, "id"), "name": ci(system, "name"), "systemUsers": users})
 
     for _, _, _, _, new in mapping["persons"]:

@@ -82,6 +82,11 @@ Field definitions are in [`../../../testdata/README.md`](../../../testdata/READM
   Digitaliseringsdirektoratet (500006, 991825827: `varsling@digdir.no`, `+4799500006`): the organisations the
   Notifications smoke test and the Cypress suite use. DDG Fitness's sub-units (500001-500003) get its addresses through
   Profile's main-unit fallback. Every other organisation has none.
+- **System user `accessPackages`** (task 69): the built-in system user `d111dbab-d619-4f15-bf29-58fe570a9ae6` (system
+  `913312465_sbs`, owner Oslos Vakreste Borettslag 500700, 950474084) holds `regnskapsforer-med-signeringsrettighet`
+  and `lonn` for its organisation, the same values as Pengelens Partner's (1001) packages on DDG Fitness. Taken from
+  the old data's system user file when it has `accessPackages` (the old localtest's built-in data gets the same values),
+  otherwise from the script's `SYSTEM_USER_ACCESS_PACKAGES`.
 
 The Profile `userType` is not a field: it is set when the persons are loaded, `SSNIdentified` with an `ssn` and
 `SelfIdentified` without, as Profile reports them, and listed under `profile` in `register/api/localtest/test-users`.

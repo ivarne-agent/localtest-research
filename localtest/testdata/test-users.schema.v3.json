@@ -359,6 +359,17 @@
                 "description": "Actions delegated to the system user (read, write, instantiate, ...). Kept from the old localtest; not read by the new stack yet.",
                 "type": ["array", "null"],
                 "items": { "type": "string", "examples": ["read", "write", "instantiate"] }
+              },
+              "accessPackages": {
+                "title": "Access packages",
+                "description": "Access packages (tilgangspakker) the system user holds for its own organisation (orgNumber), as package identifiers or full URNs (urn:altinn:accesspackage:...). A standard system user's packages: Access Management's refresh assigns them from the organisation to the system user, and the PDP reads them from there.",
+                "type": ["array", "null"],
+                "items": {
+                  "type": "string",
+                  "pattern": "^(urn:altinn:accesspackage:)?[a-z0-9-]+$",
+                  "examples": ["regnskapsforer-med-signeringsrettighet", "urn:altinn:accesspackage:lonn"]
+                },
+                "default": []
               }
             },
             "required": ["id", "orgNumber", "actions"],

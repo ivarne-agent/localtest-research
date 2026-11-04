@@ -221,6 +221,20 @@ production: Notifications adds users' own contact points for an organisation onl
 | `systemUsers[].id` (required) | UUID | | Register: a system-user party with this UUID (`urn:altinn:systemuser:uuid`), party ids from 900000000 |
 | `systemUsers[].orgNumber` (required) | 9 digits | | Register: the owner; an unknown organisation skips the system user with a warning |
 | `systemUsers[].actions` (required) | array of string | | not read by the new stack (the old localtest's system user tokens) |
+| `systemUsers[].accessPackages` | array of package | `[]` | `register/api/localtest/system-users` → Access Management refresh → PDP (below) |
+
+### `systemUsers[].accessPackages`
+
+The access packages a standard system user holds for its own organisation, `orgNumber`: package identifiers
+(`lonn`) or URNs (`urn:altinn:accesspackage:lonn`), as for persons; `null` is read as empty. The Register lists them
+in `register/api/localtest/system-users`; Access Management's refresh assigns them from the organisation to the system
+user the way production stores what Authentication delegates to a standard system user (a `rettighetshaver`
+assignment from the organisation to the system user carrying the packages), and removes packages the data no longer
+lists. The production PDP then reads them for a request whose subject is `urn:altinn:systemuser:uuid` on a rule that
+names `urn:altinn:accesspackage` (`FeatureManagement:SystemUserAccessPackageAuthorization`, on as in production). An
+unknown package is reported by the refresh. Minimal mode loads them and lists them in the same view; its decisions
+permit everything. The same field was proposed for the published v1 schema (altinn-cdn) and the old localtest, in
+the same shape.
 
 ## Seed and app files together
 
@@ -280,7 +294,7 @@ Register's smoke test, which now has 14 checks; they are in `../components/profi
 | --- | --- | --- |
 | v1 | Published: `https://altinncdn.no/schemas/json/test-users/test-users.schema.v1.json`; source [`Altinn/altinn-cdn` `schemas/json/test-users/test-users.schema.v1.json`](https://github.com/Altinn/altinn-cdn/blob/master/schemas/json/test-users/test-users.schema.v1.json) (added 2023-01 in altinn-cdn#118; `partyUuid` and `systems` 2025-04 in #204; `systems` optional 2025-06 in #205) | The old localtest's format: persons, orgs, systems; no draft declared, strict (`additionalProperties: false`), no `null`s |
 | v2 | Never published; the URL `…/test-users.schema.v2.json` answers 404. Only this repository's seed declared it | v1 plus `accessPackages`, `preSelectedPartyId`, `doNotPromptForParty` on persons; in practice also explicit `unitType` and self-identified users as e-mail registrations |
-| v3 | This folder | v2 plus `reserved` on persons, `notificationAddresses` on organisations, mobile numbers in international form, the reserved `profile` object; `null` allowed for optional fields; patterns and formats for identifiers; JSON Schema 2020-12 with titles and descriptions |
+| v3 | This folder | v2 plus `reserved` on persons, `notificationAddresses` on organisations, `accessPackages` on system users (task 69, added in place), mobile numbers in international form, the reserved `profile` object; `null` allowed for optional fields; patterns and formats for identifiers; JSON Schema 2020-12 with titles and descriptions |
 
 Who uses the v1 URL today: the old localtest writes it as `$schema` in the files it exports (`AppTestDataModel`, its
 Tenor and `DebugUsers` pages), the docs' test user pages (`altinn-studio-docs`, v8 and v9) link it and declare it in their
