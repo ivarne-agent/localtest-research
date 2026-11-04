@@ -111,6 +111,7 @@ A path matching no route still falls through to the localtest app.
 | 66 | [A test-tool token generator mock in the front door](#66-a-test-tool-token-generator-mock-in-the-front-door) | done (2026-10-29; main `db670995`..`8023057f`, pinned `sha-8023057`; brief `/home/agent/code/.briefs/task66-testtool-mock.md`; evidence `/home/agent/code/.handover/task66-testtool-mock/`): `GET /mockporten/api/GetPlatformAccessToken` on the front door (for now also at the root `/api/…`), Access Management on production's `TestTool` against it from the manifest's variables (the two `TokenGenerator.cs` directives removed); the upstream full-URL setting pushed to `ivarne-agent/altinn-auth` for the owner to open; follow-up in section 66 | small | yes |
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"; briefs `/home/agent/code/.briefs/task67a-runners-and-exchange.md`, `task67b-monorepo-resolver.md`, `task67c-applib8-resolver.md`); **67a done** (2026-10-30, commits `2f8a249e`..`d3bbf4a2`, pinned `sha-d3bbf4a`, see section 67; evidence `/home/agent/code/.handover/task67a/`); 67b and 67c done, pushed to the forks for the owner to open (altinn-studio `ivarne-agent:task67b-monorepo-resolver` `54cf844a`, app-lib-dotnet `ivarne-agent:feat/use-maskinporten-client-on-localtest` `34ecf70e`; texts under `/home/agent/code/.handover/altinn-studio-upstream/` and `app-lib-dotnet-upstream/`) | medium | yes |
 | 68 | [The Access Management GUI (am.ui) in the stack](#68-the-access-management-gui-amui-in-the-stack) | done (2026-10-30, commits 40c5c1b..2dd18e5; the group `access-management`, `am.ui.<host>`; pin sha-2dd18e5, pinned check on the default stack with the group and minimal mode; see section 68, "Outcome") | medium | yes |
+| 69 | [Access packages on system users](#69-access-packages-on-system-users) | done (2026-11-04, commits aca8868a..2947b2fe; `systemUsers[].accessPackages` in the v3 format, the Register's `system-users` view, Access Management's refresh as production stores a standard system user's packages; see section 69, "Outcome") | small | yes |
 
 ## 1. Vendor sync check
 
@@ -3383,3 +3384,56 @@ it, and the feature flags are production's (`appsettings.json`, all off), taken 
   images was not run: pulling `arbeidsflate-bff:sha-2dd18e5` (its node_modules layer is not shared with the old pin)
   failed with "no space left on device" (about 1 GB free); the five changed images ran with `everything` at
   `sha-099d4e8` before the merge.
+
+## 69. Access packages on system users
+
+The test data gives persons access packages (`persons[].accessPackages`, party id → packages, applied by Access
+Management's refresh and read by the production PDP), but a system user only had `actions`, which the new stack does
+not read. The production PDP already asks Access Management for a system user's packages
+(`FeatureManagement:SystemUserAccessPackageAuthorization`, on as in production), so a policy rule on
+`urn:altinn:accesspackage` could not be tested with a system user locally.
+
+**Contract.** `systems[].systemUsers[].accessPackages`: optional array of package identifiers (`lonn`) or URNs
+(`urn:altinn:accesspackage:lonn`), pattern `^(urn:altinn:accesspackage:)?[a-z0-9-]+$`, `null` read as empty: the
+packages the standard system user holds for its own organisation (`orgNumber`). The same field was proposed for the
+published v1 schema (Altinn/altinn-cdn) and the old localtest in parallel, so the shape is fixed. Added in place to v3
+(no new version), both `TestDataFile.cs` copies, the field tables.
+
+**Work.** The Register lists the system users with their owner and packages; Access Management's refresh assigns
+them the way production stores a standard system user's packages and prunes removed ones; minimal mode loads them and
+lists them in the same view; the seed's system user `d111dbab-d619-4f15-bf29-58fe570a9ae6` (`913312465_sbs`, 950474084)
+gets `regnskapsforer-med-signeringsrettighet` and `lonn`; the Authorization smoke test checks the decisions. Also to
+find out, without changing anything: whether production Access Management derives packages from roles.
+
+**Outcome (2026-11-04).**
+
+- **How production stores them.** Authentication's system-user flow calls Access Management's `internal/connections`
+  and `internal/connections/accesspackages` (`ConnectionService.AddRightholder`, then `AddPackage`, which lets a
+  `SystemUser` entity take a package without an earlier connection): a `rettighetshaver` assignment from the
+  organisation to the system user, with the packages on it. The PIP's `roles-and-accesspackages?from=<org>&to=<system
+  user>` returns them to the PDP. The refresh writes that shape with `ImportAssignmentPackages`, as for persons.
+- **The entity.** The Register's `SystemUserRecord` (type `Standard`) already reaches Access Management through the
+  production Register import as an entity of type `SystemUser`, variant `StandardSystem` (checked in `dbo.entity`);
+  no fix needed.
+- **Changes**: the schema and both `TestDataFile.cs` copies; the seed generator's `SYSTEM_USER_ACCESS_PACKAGES`
+  (the old data's own `accessPackages` win once the old localtest has them) and both seed copies; the Register's
+  `GET register/api/localtest/system-users` (id, party id, system, owner's party id and UUID, packages) in the
+  component and in minimal mode (where nothing reads them: every decision permits); `LocaltestRefreshService` reads it,
+  imports the packages from the owner to the system user, reports unknown packages and prunes packages the data no
+  longer lists from every `SystemUser` entity's `rettighetshaver` assignment. No `vendor/` change.
+- **Role → package (report only).** Yes, for both. Production Access Management's connection queries include the
+  packages of its `RolePackage` data: Sophie Salt (1337), DAGL of DDG Fitness with no seeded package, gets 133 packages
+  on 500000 (`lonn`, `skattegrunnlag`, ...) in `enduser/authorizedparties`, and the PDP permits her on a rule naming
+  `urn:altinn:accesspackage` `lonn` on 500000 (now a smoke check).
+- **Also fixed**: the front door's image no longer built: GHSA-p3jp-9v83-76w9 (published 2026-11-03) flags the 10.0.13
+  AOT compiler and the project treats NU1903 as an error, so its base images moved to the current `10.0-alpine`
+  digests (SDK 10.0.403, runtime 10.0.14). `dotnet test` of `Localtest.Tests` needs `-p:NuGetAudit=false` on a
+  machine whose SDK still resolves 10.0.13.
+- **Verified**: `Localtest.Tests` 214/214 (new assertions: the seed's and a parsed file's system user
+  packages, `null` as empty; minimal mode's `system-users`); the seed validates against the schema, a capitalised
+  package does not. On the stack (`--dev-register --dev-access-management`, the rest `sha-2dd18e5`): the refresh
+  logged 1 system user and 4 package assignments; Authorization 36/36 (system user Permit for `read` and
+  `instantiate` with `lonn` on 500700, NotApplicable for `skattegrunnlag` and on 500000; Sophie's role-derived
+  `lonn`); Register 15/15 and one skip; root 29. A probe app with the system user on `lonn` and an unknown package
+  pruned `regnskapsforer-med-signeringsrettighet` and reported the unknown one; unregistering restored both. Minimal
+  mode (`--dev-localtest`): Register 7 and eight skips, root 26 and four skips.
