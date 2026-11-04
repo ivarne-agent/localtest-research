@@ -5,7 +5,7 @@
 # token (as the app runner does), gets user tokens from authentication, and asks the production decision endpoint what
 # an app's PEP would ask. Requires the stack (`studioctl env up -r localtest-v2`, see ../../README.md).
 #   ./smoke-test.sh [BASE]   (default http://local.altinn.cloud:8000)
-# 36 checks, 37 with the monitoring group up (`--with monitoring`: the PDP's server span in VictoriaTraces, task 53).
+# 38 checks, 39 with the monitoring group up (`--with monitoring`: the PDP's server span in VictoriaTraces, task 53).
 # The "store:" listing and the closing "PDP log errors" check read the PDP's container (studioctl's
 # localtest-v2-authorization or the Aspire package's authorization-<suffix>, see ../../smoke/lib/containers.sh; override
 # with CONTAINER=... or LOCALTEST_CONTAINER_AUTHORIZATION=...) through podman or docker; without either or the container
@@ -96,9 +96,9 @@ helper NotApplicable "Sophie 1337 write on 500000 without a task (rule 4: org on
 helper NotApplicable "Sophie 1337 complete on 500000 (org only)"              1337 500000 complete
 helper Permit        "Sophie 1337 instantiate on sub-unit 500001"             1337 500001 instantiate
 helper NotApplicable "Sophie 1337 instantiate on 500005 (no role)"            1337 500005 instantiate
-helper Permit        "Kari 2002 (regna/dagl) instantiate for herself 512002"  2002 512002 instantiate
+helper Permit        "Kari 2002 (regna, no dagl) instantiate for herself 512002" 2002 512002 instantiate
 helper NotApplicable "Kari 2002 instantiate on 500700 (no roles)"             2002 500700 instantiate
-helper Permit        "Ola 12345 (regna/dagl) instantiate for himself 512345"  12345 512345 instantiate
+helper Permit        "Ola 12345 (regna, no dagl) instantiate for himself 512345" 12345 512345 instantiate
 echo "== access packages for a system user (task 69): ttd/pkg-<package>, the testapp policy with its DAGL/REGNA rules on urn:altinn:accesspackage <package>"
 # The seed's system user d111dbab-... (913312465_sbs) holds regnskapsforer-med-signeringsrettighet and lonn for its own
 # organisation 500700 (Oslos Vakreste Borettslag); Access Management's refresh assigns them from 500700 to the system
@@ -131,6 +131,8 @@ decide_systemuser NotApplicable "system user read on 500000 (another org), pkg-l
 # Production Access Management also derives packages from roles (its RolePackage data): Sophie holds no seeded package,
 # but as DAGL of DDG Fitness (an AS) she gets lonn there, for the PDP as in authorizedparties.
 decide Permit         "Sophie (DAGL, lonn from the role) read on 500000, pkg-lonn"     "$SOPHIE" read ttd pkg-lonn 500000
+# A person is not DAGL of their own party (task 70), so the role gives them no organisation package there.
+decide NotApplicable  "Ola (no dagl on himself) read on 512345, pkg-lonn"            "$(token 12345)" read ttd pkg-lonn 512345
 echo "== Access Management authorized parties (what app-lib's GetPartyList reads), served by Access Management"
 AP=accessmanagement/api/v1/enduser/authorizedparties
 cat >"$LOGS/summary.py" <<'PY'
@@ -151,7 +153,8 @@ check() { local mark=ok; [[ "$2" == "$3" ]] || { mark=FAIL; FAIL=1; }; printf '%
 check "$AP for Sophie: party ids incl. sub-units" "$(curl -s -H "Authorization: Bearer $SOPHIE" "$PDP/$AP" | python3 -I -c 'import sys,json; d=json.load(sys.stdin); d=d.get("data",d) if isinstance(d,dict) else d; print(" ".join(sorted(str(p["partyId"]) + "".join("/" + str(c["partyId"]) for c in sorted(p.get("subunits") or p.get("childParties") or [], key=lambda c: c["partyId"])) for p in d)))')" "500000/500001/500002/500003 500004 500600/500800/500801/500802 500700 501337"
 check "$AP?includeRoles=true for Sophie: 500000 type, orgnumber, dagl on it and its sub-unit" "$(curl -s -H "Authorization: Bearer $SOPHIE" "$PDP/$AP?includeRoles=true" | python3 -I -c 'import sys,json; p=[p for p in json.load(sys.stdin)["data"] if p["partyId"]==500000][0]; print(p["type"], p["organizationNumber"], "dagl" in p["authorizedRoles"], "dagl" in p["subunits"][0]["authorizedRoles"], p["onlyHierarchyElementWithNoAccess"])')" "Organization 897069644 True True False"
 check "$AP?includeRoles=false for Sophie: 500000 roles" "$(curl -s -H "Authorization: Bearer $SOPHIE" "$PDP/$AP?includeRoles=false" | python3 -I -c 'import sys,json; print([p["authorizedRoles"] for p in json.load(sys.stdin)["data"] if p["partyId"]==500000][0])')" "[]"
-check "$AP for Ola (12345): own party only" "$(curl -s -H "Authorization: Bearer $(token 12345)" "$PDP/$AP?includeRoles=true" | python3 -I -c 'import sys,json; print([(p["partyId"], p["type"], "dagl" in p["authorizedRoles"]) for p in json.load(sys.stdin)["data"]])')" "[(512345, 'Person', True)]"
+check "$AP for Ola (12345): own party only, regna and priv, no dagl" "$(curl -s -H "Authorization: Bearer $(token 12345)" "$PDP/$AP?includeRoles=true" | python3 -I -c 'import sys,json; print([(p["partyId"], p["type"], "regna" in p["authorizedRoles"], "priv" in p["authorizedRoles"], "dagl" in p["authorizedRoles"]) for p in json.load(sys.stdin)["data"]])')" "[(512345, 'Person', True, True, False)]"
+check "$AP for Ola (12345): citizen packages from priv, no organisation package such as lonn" "$(curl -s -H "Authorization: Bearer $(token 12345)" "$PDP/$AP?includeAccessPackages=true" | python3 -I -c 'import sys,json; p=json.load(sys.stdin)["data"][0]; k=p.get("authorizedAccessPackages") or []; print(p["partyId"], "innbygger-skatteforhold-privatpersoner" in k, all(x.startswith("innbygger-") for x in k), "lonn" in k)')" "512345 True True False"
 check "$AP without a token" "$(curl -s -o /dev/null -w '%{http_code}' "$PDP/$AP")" "401"
 check "POST authorization/api/localtest/refresh" "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PDP/authorization/api/localtest/refresh")" "204"
 echo "== localtest helper endpoint"

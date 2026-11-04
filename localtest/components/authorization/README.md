@@ -165,6 +165,12 @@ Task 69 (2026-11-04, `--dev-register --dev-access-management`, the rest on `sha-
 organisation); and Sophie Salt Permit on 500000 with `lonn`, which she has from DAGL through Access Management's role
 packages, not from the seed.
 
+Task 70 (2026-11-04, `--dev-register --dev-access-management`, the rest on `sha-8bd9479`): 38 of 38. Built-in persons
+are no longer DAGL of their own party (the role gave them organisation packages there). Kari (2002) and Ola (12345) are
+still permitted on themselves through `regna`; Ola's own party lists `regna` and `priv` and not `dagl` in
+`authorizedparties`, carries only citizen packages (`innbygger-*`, from `priv`) and no `lonn`, and the PDP answers
+NotApplicable for him on `ttd/pkg-lonn` on 512345 (both new checks).
+
 The "store:" listing (`podman exec`) and the closing check on the log (`podman logs` since the start of the run) find the
 container through [`../../smoke/lib/containers.sh`](../../smoke/lib/containers.sh) (studioctl's `localtest-v2-authorization`
 or the Aspire package's `authorization-<hash>`; `CONTAINER=` overrides it). The log check is the 31st check: it
