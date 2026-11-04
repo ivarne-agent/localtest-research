@@ -80,8 +80,8 @@ public sealed class LocaltestTestUsersController(RegisterStoreProvider provider)
         var p = user.Person;
         var party = user.Party;
 
-        // The parties the user holds something for directly: the own party first (role codes such as PRIV, REGNA or
-        // DAGL on oneself, which policies grant on), then other parties. Derived sub-units are not listed here.
+        // The parties the user holds something for directly: the own party first (role codes such as PRIV or REGNA
+        // on oneself, which policies grant on), then other parties. Derived sub-units are not listed here.
         var parties = new List<TestUserPartyDto>
         {
             new(party.PartyId.Value, party.PartyUuid.Value, null, party.DisplayName.Value!, null, [], user.SelfRoleCodes, []),

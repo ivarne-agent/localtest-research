@@ -116,6 +116,18 @@ public sealed class TestDataTests
         Assert.Equal(["urn:altinn:accesspackage:lonn"], users[1].AccessPackages);
     }
 
+    [Fact]
+    public void NoSeedPersonIsDagligLederOfTheirOwnParty()
+    {
+        // DAGL is a CCR role for an organisation; Access Management derives organisation packages (lonn, ...) from it,
+        // so on the person's own party it would give them (altinn-studio 91ed68339a, task 70).
+        var seed = new TestDataStore(NullLogger<TestDataStore>.Instance).Current.Data;
+        Assert.All(seed.Persons, p => Assert.DoesNotContain(
+            p.PartyRoles.GetValueOrDefault(p.PartyId.ToString(System.Globalization.CultureInfo.InvariantCulture)) ?? [],
+            r => string.Equals(r.Value, "dagl", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(["regna", "priv"], seed.Persons.Single(p => p.UserId == 12345).PartyRoles["512345"].Select(r => r.Value));
+    }
+
     [Theory]
     [InlineData("01899699552", true)]
     [InlineData("01899699553", false)]

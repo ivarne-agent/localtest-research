@@ -44,8 +44,8 @@ curl -sS "$REGISTER/register/api/localtest/test-users" | check "reserved (schema
   '{u["userId"] for u in d if u["reserved"]} == {1003} and all(isinstance(u["reserved"], bool) for u in d)'
 curl -sS "$REGISTER/register/api/localtest/organizations" | check "organizations carry their notification addresses" \
   '[{k: v for k, v in a.items() if v is not None} for a in {o["partyId"]: o["notificationAddresses"] for o in d}[500000]] == [{"email": "varsling@ddgfitness.no"}, {"mobileNumber": "+4799500000"}] and {o["partyId"]: o["notificationAddresses"] for o in d}[500600] == []'
-curl -sS "$REGISTER/register/api/localtest/test-users" | check "self-party role codes and acting-for list" \
-  'any(u["userId"] == 12345 and u["parties"][0]["partyId"] == 512345 and "regna" in u["parties"][0]["roleCodes"] for u in d) and any(u["userId"] == 1337 and {500000, 500001, 500800}.issubset({a["partyId"] for a in u["actingFor"]}) for u in d)'
+curl -sS "$REGISTER/register/api/localtest/test-users" | check "self-party role codes (regna, no dagl) and acting-for list" \
+  'any(u["userId"] == 12345 and u["parties"][0]["partyId"] == 512345 and "regna" in u["parties"][0]["roleCodes"] and "dagl" not in u["parties"][0]["roleCodes"] for u in d) and any(u["userId"] == 1337 and {500000, 500001, 500800}.issubset({a["partyId"] for a in u["actingFor"]}) for u in d)'
 curl -sS "$REGISTER/register/api/localtest/system-users" | check "system-users: the built-in system user, its owner 500700 and its access packages" \
   '[(s["id"], s["systemId"], s["orgNumber"], s["ownerPartyId"], s["ownerPartyUuid"], s["accessPackages"], s["partyId"] >= 900000000) for s in d] == [("d111dbab-d619-4f15-bf29-58fe570a9ae6", "913312465_sbs", "950474084", 500700, "00000000-0000-0000-0000-000000500700", ["regnskapsforer-med-signeringsrettighet", "lonn"], True)]'
 post -H "PlatformAccessToken: $PAT" "$REGISTER/register/api/v1/parties/partylist?fetchSubUnits=true" -d '[500000]' | check "partylist [500000] with sub-units" \

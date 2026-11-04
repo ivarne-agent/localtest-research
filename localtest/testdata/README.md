@@ -141,8 +141,9 @@ the schema as in v1 and not read). The key may be:
   become Register external role assignments (and, through the Register's streams, Access Management roles); every code,
   CCR or not (`REGNA`, `A0239`, ...), is passed verbatim to Access Management as an Altinn 2 role code. The sub-units
   of the organisation follow (`parentPartyId`);
-- the person's **own party**: codes such as `PRIV`, `REGNA`, `DAGL` that policies grant on; listed first under
-  `parties` in `test-users`;
+- the person's **own party**: codes such as `PRIV`, `REGNA` that policies grant on; listed first under
+  `parties` in `test-users`. Not `DAGL`: daglig leder is a CCR role for an organisation, and Access Management derives
+  organisation packages (`lonn`, ...) from it, on the person's own party too;
 - an empty list: the person may act for the party without any role (as the old `authorization/partylist`).
 
 A key that is not a loaded party is skipped with a warning.

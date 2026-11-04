@@ -18,8 +18,10 @@ belong in its tables, not in the JSON.
   addresses and profile preferences are unchanged. The Cypress suite (`test/e2e/config/localtest.json`) relies on
   the `userId.partyId` pairs and display names.
 - `partyRoles` are the old `authorization/roles/User_<userId>/party_<partyId>` files, codes verbatim, including
-  roles on the person's **own** party (`regna`, `dagl`, `priv` for most persons, `seln` for the self-identified
-  user, `PRIV`, `UTINN`, ... for Sophie Salt). Register turns the CCR codes for organisations (`DAGL`, `LEDE`, `MEDL`,
+  roles on the person's **own** party (`regna`, `priv` for most persons, `seln` for the self-identified
+  user, `PRIV`, `UTINN`, ... for Sophie Salt). The old data no longer gives persons `dagl` on themselves
+  (altinn-studio 91ed68339a, Altinn/altinn-studio#21743): DAGL is a CCR role for an organisation, and Access
+  Management derives organisation packages from it. Register turns the CCR codes for organisations (`DAGL`, `LEDE`, `MEDL`,
   `INNH`, `REGN`, `REVI`) into external role assignments; every code, CCR or not (`REGNA`, `LOPER`, `A0239`, ...), is
   exposed verbatim in `test-users` for the PDP fake's `urn:altinn:rolecode`.
 - Parties a user could act for in `authorization/partylist` without any role file (Oslos Vakreste Borettslag for

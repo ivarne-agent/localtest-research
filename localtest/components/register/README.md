@@ -48,7 +48,7 @@ Localtest-only (anonymous), under `register/api/localtest/`:
 Per user in `test-users`:
 
 - `parties`: the parties the user holds something for directly. The **own party comes first** (`orgNumber` null,
-  `roleCodes` = the codes on oneself, such as `regna`, `dagl`, `priv`, `seln`), then other parties with `roles`
+  `roleCodes` = the codes on oneself, such as `regna`, `priv`, `seln`), then other parties with `roles`
   (CCR identifiers such as `daglig-leder`), `roleCodes` (Altinn codes verbatim as in the seed: `DAGL`, `REGNA`,
   `A0239`, ...; a CCR identifier given in the seed shows up as its code), `accessPackages` and `unitType`. Derived
   sub-units are not listed here.
