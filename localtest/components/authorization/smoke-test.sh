@@ -5,7 +5,7 @@
 # token (as the app runner does), gets user tokens from authentication, and asks the production decision endpoint what
 # an app's PEP would ask. Requires the stack (`studioctl env up -r localtest-v2`, see ../../README.md).
 #   ./smoke-test.sh [BASE]   (default http://local.altinn.cloud:8000)
-# 31 checks, 32 with the monitoring group up (`--with monitoring`: the PDP's server span in VictoriaTraces, task 53).
+# 36 checks, 37 with the monitoring group up (`--with monitoring`: the PDP's server span in VictoriaTraces, task 53).
 # The "store:" listing and the closing "PDP log errors" check read the PDP's container (studioctl's
 # localtest-v2-authorization or the Aspire package's authorization-<suffix>, see ../../smoke/lib/containers.sh; override
 # with CONTAINER=... or LOCALTEST_CONTAINER_AUTHORIZATION=...) through podman or docker; without either or the container
@@ -99,6 +99,38 @@ helper NotApplicable "Sophie 1337 instantiate on 500005 (no role)"            13
 helper Permit        "Kari 2002 (regna/dagl) instantiate for herself 512002"  2002 512002 instantiate
 helper NotApplicable "Kari 2002 instantiate on 500700 (no roles)"             2002 500700 instantiate
 helper Permit        "Ola 12345 (regna/dagl) instantiate for himself 512345"  12345 512345 instantiate
+echo "== access packages for a system user (task 69): ttd/pkg-<package>, the testapp policy with its DAGL/REGNA rules on urn:altinn:accesspackage <package>"
+# The seed's system user d111dbab-... (913312465_sbs) holds regnskapsforer-med-signeringsrettighet and lonn for its own
+# organisation 500700 (Oslos Vakreste Borettslag); Access Management's refresh assigns them from 500700 to the system
+# user, and the PDP asks the PIP for them (FeatureManagement:SystemUserAccessPackageAuthorization).
+SYSTEMUSER=d111dbab-d619-4f15-bf29-58fe570a9ae6
+pkgpolicy() { # package
+  local f; f=$(mktemp); sed -e "s/>DAGL</>$1</g" -e "s/>REGNA</>$1</g" -e 's/urn:altinn:rolecode/urn:altinn:accesspackage/g' "$TESTAPP_POLICY" > "$f"
+  pushpolicy ttd "pkg-$1" "$f"; rm -f "$f"
+}
+echo "   policy pushes: ttd/pkg-lonn $(pkgpolicy lonn), ttd/pkg-skattegrunnlag $(pkgpolicy skattegrunnlag) (expected 200 200)"
+decide_systemuser() { # expected label systemUserUuid action org app partyId
+  local expected=$1 label=$2 out code body decision mark=ok
+  out=$(python3 -I - "$3" "$4" "$5" "$6" "$7" <<'PY' | curl -s -X POST -H 'Content-Type: application/json' --data-binary @- "$PDP/authorization/api/v1/decision" -w '\n%{http_code}'
+import sys, json
+su, action, org, app, party = sys.argv[1:6]
+S = "http://www.w3.org/2001/XMLSchema#string"
+a = lambda i, v, r=False: {"AttributeId": i, "Value": str(v), "DataType": S, "IncludeInResult": r}
+print(json.dumps({"Request": {"AccessSubject": [{"Attribute": [a("urn:altinn:systemuser:uuid", su)]}], "Action": [{"Attribute": [a("urn:oasis:names:tc:xacml:1.0:action:action-id", action, True)]}], "Resource": [{"Attribute": [a("urn:altinn:org", org), a("urn:altinn:app", app), a("urn:altinn:partyid", party)]}]}}))
+PY
+)
+  code=${out##*$'\n'} body=${out%$'\n'*}
+  decision=$(python3 -I -c 'import sys,json; print(json.loads(sys.argv[1])["response"][0]["decision"])' "$body" 2>/dev/null || echo "HTTP $code")
+  [[ "$decision" == "$expected" ]] || { mark=FAIL; FAIL=1; }
+  printf '%-4s %-62s -> %s (expected %s)\n' "$mark" "$label" "$decision" "$expected"
+}
+decide_systemuser Permit        "system user (lonn on 500700) read on 500700, pkg-lonn"      "$SYSTEMUSER" read ttd pkg-lonn 500700
+decide_systemuser Permit        "system user instantiate on 500700, pkg-lonn"                "$SYSTEMUSER" instantiate ttd pkg-lonn 500700
+decide_systemuser NotApplicable "system user read on 500700, pkg-skattegrunnlag (not held)"  "$SYSTEMUSER" read ttd pkg-skattegrunnlag 500700
+decide_systemuser NotApplicable "system user read on 500000 (another org), pkg-lonn"         "$SYSTEMUSER" read ttd pkg-lonn 500000
+# Production Access Management also derives packages from roles (its RolePackage data): Sophie holds no seeded package,
+# but as DAGL of DDG Fitness (an AS) she gets lonn there, for the PDP as in authorizedparties.
+decide Permit         "Sophie (DAGL, lonn from the role) read on 500000, pkg-lonn"     "$SOPHIE" read ttd pkg-lonn 500000
 echo "== Access Management authorized parties (what app-lib's GetPartyList reads), served by Access Management"
 AP=accessmanagement/api/v1/enduser/authorizedparties
 cat >"$LOGS/summary.py" <<'PY'

@@ -157,6 +157,14 @@ requests built from the token claims as the PEP does, roles and packages from Ac
 Again on 2026-10-21 (task 14, `internal/user` from the profile component): 30 of 30, as recorded in
 `../profile/README.md` and `../../README.md`.
 
+Task 69 (2026-11-04, `--dev-register --dev-access-management`, the rest on `sha-2dd18e5`): 36 of 36. The new checks push
+`ttd/pkg-lonn` and `ttd/pkg-skattegrunnlag` (the testapp policy with its DAGL/REGNA rules on
+`urn:altinn:accesspackage`) and ask with the subject `urn:altinn:systemuser:uuid` of the seed's system user
+`d111dbab-…` (holds `regnskapsforer-med-signeringsrettighet` and `lonn` for 500700): Permit for `read` and
+`instantiate` on 500700 with `lonn`, NotApplicable for `skattegrunnlag` (not held) and on 500000 (another
+organisation); and Sophie Salt Permit on 500000 with `lonn`, which she has from DAGL through Access Management's role
+packages, not from the seed.
+
 The "store:" listing (`podman exec`) and the closing check on the log (`podman logs` since the start of the run) find the
 container through [`../../smoke/lib/containers.sh`](../../smoke/lib/containers.sh) (studioctl's `localtest-v2-authorization`
 or the Aspire package's `authorization-<hash>`; `CONTAINER=` overrides it). The log check is the 31st check: it
