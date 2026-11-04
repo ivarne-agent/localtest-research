@@ -145,7 +145,15 @@ and the Resource Registry; its production Profile client reads users through `pr
 since task 14).
 
 There is no smoke test in this folder: `../authorization/smoke-test.sh` exercises Access Management through the PDP
-(roles, access packages, authorized parties; 30 checks, all ok on 2026-10-21 with production Profile; 36 since task 69).
+(roles, access packages, authorized parties; 30 checks, all ok on 2026-10-21 with production Profile; 36 since task 69, 38 since task 70).
+
+### Pruning what the seed no longer grants
+
+The refresh removes role assignments to test users that the seed no longer lists, with production's
+`DeleteAssignment` (cascading). That refuses roles that are not assignable, the CCR roles such as `daglig-leder` which
+production only removes in the Register's role sync (`RoleSyncService.RemoveAssignments`, rows removed directly), so the
+prune removes those rows the same way. Until task 70 it counted them as pruned and left them: a person's own-party
+`dagl` that the seed dropped stayed on an existing installation, with the organisation packages derived from it.
 
 ### System users' access packages (task 69)
 

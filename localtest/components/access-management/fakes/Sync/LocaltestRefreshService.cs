@@ -182,7 +182,21 @@ public sealed class LocaltestRefreshService(
             .ToListAsync(cancellationToken);
         foreach (var stale in candidates.Where(a => !expectedRoles.Contains((a.FromId, a.ToId, a.RoleId))))
         {
-            await assignments.DeleteAssignment(stale.Id, cascade: true, audit, cancellationToken);
+            if (await assignments.DeleteAssignment(stale.Id, cascade: true, audit, cancellationToken) is not null)
+            {
+                // DeleteAssignment refuses roles that are not assignable (CCR roles such as daglig-leder). Production
+                // removes those only in the Register's role sync, as rows (RoleSyncService.RemoveAssignments); the
+                // seed's codes stand in for that import here, so the prune removes them the same way.
+                var row = await db.Assignments.AsTracking().SingleOrDefaultAsync(a => a.Id == stale.Id, cancellationToken);
+                if (row is null)
+                {
+                    continue;
+                }
+
+                db.Assignments.Remove(row);
+                await db.SaveChangesAsync(audit, cancellationToken);
+            }
+
             summary.PrunedRoleAssignments++;
         }
 
