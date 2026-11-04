@@ -112,6 +112,7 @@ A path matching no route still falls through to the localtest app.
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"; briefs `/home/agent/code/.briefs/task67a-runners-and-exchange.md`, `task67b-monorepo-resolver.md`, `task67c-applib8-resolver.md`); **67a done** (2026-10-30, commits `2f8a249e`..`d3bbf4a2`, pinned `sha-d3bbf4a`, see section 67; evidence `/home/agent/code/.handover/task67a/`); 67b and 67c done, pushed to the forks for the owner to open (altinn-studio `ivarne-agent:task67b-monorepo-resolver` `54cf844a`, app-lib-dotnet `ivarne-agent:feat/use-maskinporten-client-on-localtest` `34ecf70e`; texts under `/home/agent/code/.handover/altinn-studio-upstream/` and `app-lib-dotnet-upstream/`) | medium | yes |
 | 68 | [The Access Management GUI (am.ui) in the stack](#68-the-access-management-gui-amui-in-the-stack) | done (2026-10-30, commits 40c5c1b..2dd18e5; the group `access-management`, `am.ui.<host>`; pin sha-2dd18e5, pinned check on the default stack with the group and minimal mode; see section 68, "Outcome") | medium | yes |
 | 69 | [Access packages on system users](#69-access-packages-on-system-users) | done and pinned (2026-11-04, commits aca8868a..8bd94793, pinned `sha-8bd9479`; `systemUsers[].accessPackages` in the v3 format and `actions` optional, the Register's `system-users` view, Access Management's refresh as production stores a standard system user's packages; see section 69, "Outcome") | small | yes |
+| 70 | [Built-in persons are not daglig leder of themselves](#70-built-in-persons-are-not-daglig-leder-of-themselves) | done (2026-11-04, commits b7316647..0cc2024a; `dagl` off the own party of 1001, 1002, 1003, 12345, 2001 and 2002 in the seed, regenerated from altinn-studio 91ed68339a; Access Management's refresh now prunes CCR role assignments it could not revoke; see section 70, "Outcome") | small | yes |
 
 ## 1. Vendor sync check
 
@@ -3444,3 +3445,37 @@ find out, without changing anything: whether production Access Management derive
   sha-8bd9479` (21 images; the golden diff only the tags), studioctl's `go test ./...` passes. On the pinned images
   without a `--dev` flag (studioctl from `make dev-install`): the default stack Authorization 36/36, Register 15 and one
   skip, root 29; minimal mode Register 7 and eight skips, root 26 and four skips.
+
+## 70. Built-in persons are not daglig leder of themselves
+
+The seed gave most built-in persons (1001, 1002, 1003, 12345, 2001, 2002) the role code `dagl` on their own person
+party, inherited from the old localtest's `authorization/roles`. Since roles give access packages (production Access
+Management derives packages from CCR roles, task 69), that gave them organisation packages (`lonn`,
+`skattegrunnlag`, ...) on their own party. The old localtest removed it
+(altinn-studio 91ed68339a on `feat/localtest-access-packages`, Altinn/altinn-studio#21743); this stack does the same.
+`regna` and `priv` stay; Sophie Salt (1337) is unchanged.
+
+**Outcome (2026-11-04).**
+
+- **Seed.** `generate-testdata.py` reads the old data's role files, so both seed copies were regenerated from
+  91ed68339a's `src/Runtime/localtest/testdata` (the run on its parent reproduces the old file byte for byte; the diff is
+  the six `dagl` entries). The Aspire samples' Aspire Utvikler (20001) also had `dagl` on himself and lost it. Docs that
+  listed `dagl` among the own-party codes (`testdata/README.md`, the Register's README and seed README, a comment in
+  `LocaltestTestUsersController`) no longer do. `Localtest.Tests` checks that no seed person holds `dagl` on their own
+  party.
+- **Stale assignments (fixed).** On an existing installation the role stayed: the refresh's prune called production's
+  `DeleteAssignment`, which refuses roles that are not assignable (`daglig-leder` is a CCR role), ignored the result and
+  logged "pruned 6 roles" on every run. It now removes such a row directly, as production's Register role sync does
+  (`RoleSyncService.RemoveAssignments`); the next refresh pruned 6 and the one after 0.
+- **Consumers.** The test apps' policies (this stack's `ttd/testapp`, the Aspire samples, altinn-studio's test apps)
+  grant REGNA or PRIV alongside DAGL; signing-test's users act for 500000; the Cypress config uses 12345 on 512345
+  (REGNA apps) and 1001/1002/1337 on 500000. Nothing relied on a person being DAGL of themselves.
+- **Smoke tests.** Authorization: Kari (2002) and Ola (12345) are permitted on themselves "regna, no dagl"; Ola's own
+  party in `authorizedparties` has `regna` and `priv` and not `dagl`; new: only citizen packages (35 `innbygger-*`) and no
+  `lonn`, and NotApplicable for Ola on `ttd/pkg-lonn` 512345 (38 checks). Register: the self-party check asserts `dagl`
+  is absent.
+- **Verified**: `Localtest.Tests` 215/215. On the stack (`--dev-register --dev-access-management`, the rest
+  `sha-8bd9479`, on the volumes of an earlier run): Authorization 38/38 (one skip, the monitoring span), Register 15 and
+  one skip, root 29 and one skip; Ola's `authorizedparties` before the prune fix had `dagl`, `daglig-leder` and
+  organisation packages including `lonn`, after it 35 `innbygger-*` packages. Minimal mode (`--dev-localtest`): Register 7 and eight
+  skips, root 26 and four skips.
