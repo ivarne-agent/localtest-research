@@ -104,14 +104,15 @@ public sealed class TestDataTests
     }
 
     [Fact]
-    public void SystemUsersCarryTheirAccessPackagesAndNullIsEmpty()
+    public void SystemUsersCarryTheirAccessPackagesNullIsEmptyAndActionsAreOptional()
     {
         var seed = new TestDataStore(NullLogger<TestDataStore>.Instance).Current.Data;
         Assert.Equal(["regnskapsforer-med-signeringsrettighet", "lonn"], Assert.Single(Assert.Single(seed.Systems).SystemUsers).AccessPackages);
 
-        var file = TestDataFile.Parse("""{"systems":[{"id":"913312465_x","name":"X","systemUsers":[{"id":"8a5f3a1e-0000-4000-8000-000000000001","orgNumber":"950474084","actions":[],"accessPackages":null},{"id":"8a5f3a1e-0000-4000-8000-000000000002","orgNumber":"950474084","actions":[],"accessPackages":["urn:altinn:accesspackage:lonn"]}]}]}""", "app");
+        var file = TestDataFile.Parse("""{"systems":[{"id":"913312465_x","name":"X","systemUsers":[{"id":"8a5f3a1e-0000-4000-8000-000000000001","orgNumber":"950474084","accessPackages":null},{"id":"8a5f3a1e-0000-4000-8000-000000000002","orgNumber":"950474084","actions":[],"accessPackages":["urn:altinn:accesspackage:lonn"]}]}]}""", "app");
         var users = Assert.Single(file.Systems).SystemUsers;
         Assert.Empty(users[0].AccessPackages);
+        Assert.Empty(users[0].Actions);
         Assert.Equal(["urn:altinn:accesspackage:lonn"], users[1].AccessPackages);
     }
 

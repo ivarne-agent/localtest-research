@@ -356,7 +356,7 @@
               },
               "actions": {
                 "title": "Actions",
-                "description": "Actions delegated to the system user (read, write, instantiate, ...). Kept from the old localtest; not read by the new stack yet.",
+                "description": "Actions delegated to the system user (read, write, instantiate, ...). Optional (required in v1). Kept from the old localtest; not read by the new stack yet. null or absent is read as an empty list.",
                 "type": ["array", "null"],
                 "items": { "type": "string", "examples": ["read", "write", "instantiate"] }
               },
@@ -372,7 +372,7 @@
                 "default": []
               }
             },
-            "required": ["id", "orgNumber", "actions"],
+            "required": ["id", "orgNumber"],
             "additionalProperties": false
           }
         }
