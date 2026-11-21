@@ -72,26 +72,10 @@ the three classes or Application Insights (grep, 2026-10-26).
 
 Superseded 2026-10-29 (task 63's follow-up, TODO.md section 63): `AddLocaltestOtlp` and the `fakes/Otlp/` copy are gone;
 `LocaltestAuthorizationTelemetry` inlines the rule (`UseOtlpExporter()` after the environment detector, the
-`HttpClient.Otlp` filter). What follows is the record of 2026-10-26.
-
-`Program.cs:278-304`: `#if !LOCALTEST` around the Application Insights block, `#else`
+`HttpClient.Otlp` filter).
+`Program.cs`: `#if !LOCALTEST` around the Application Insights block, `#else`
 `LocaltestAuthorizationTelemetry.AddLocaltestTelemetry(services, config)` (`fakes/LocaltestAuthorizationTelemetry.cs`).
 With `OTEL_EXPORTER_OTLP_ENDPOINT` set it builds the pipeline of option 1 without Azure Monitor: traces (ASP.NET Core
 without `/health`, HttpClient), metrics (ASP.NET Core, HttpClient, and the `DecisionTelemetry` meter from production's
-own registration), `service.name` `platform-authorization`, then `AddLocaltestOtlp` (logs too; `OTEL_SERVICE_NAME`
-wins). Without the variable it registers nothing, as before. Packages: none added; the 1.15.x OpenTelemetry packages
-come transitively through ServiceDefaults 5.5.0 (`OpenTelemetry` 1.15.3, ASP.NET Core instrumentation 1.15.2, HttpClient
-1.15.1). `IdentityTelemetryFilter`'s properties are not carried over.
-
-Checks (2026-10-26, no containers):
-- `dotnet build -c Release` with the overrides (`DirectoryBuildPropsPath`/`DirectoryBuildTargetsPath`, as the Dockerfile):
-  0 errors, 1 warning (pre-existing).
-- The host as a process (`ASPNETCORE_ENVIRONMENT=Development`) against a fake OTLP/HTTP collector on a loopback port,
-  `http/protobuf`: `/v1/traces` (the API request's span, none for `/health`), `/v1/metrics`, `/v1/logs`, with
-  `service.name` `platform-authorization`, or `authorization` with `OTEL_SERVICE_NAME=authorization`. Without the
-  variable: nothing at the collector or at the SDK defaults 4317/4318, no export errors in the log.
-- `components/shared/Otlp.Tests -p:OtelVersion=1.15.3`: 9/9.
-
-Still to run: `podman build -t localtest-authorization:dev localtest/components/authorization`, then `smoke-test.sh`
-(31 checks, plus the new OTLP check with `--with monitoring`: the PDP's server span with `service.name` `authorization`
-in VictoriaTraces), then `bump-tag.sh`.
+own registration), `service.name` `platform-authorization` (`OTEL_SERVICE_NAME` wins). Without the variable it registers
+nothing. `IdentityTelemetryFilter`'s properties are not carried over.

@@ -1,8 +1,7 @@
 # localtest
 
 The localtest app: the stack's front door, and the home of the localtest features that are not a platform component.
-A small ASP.NET app published with Native AOT: one binary on `runtime-deps`, no .NET runtime, a 36.5 MB image
-(34.8 MiB; 35.5 MB before task 26). Each feature keeps its own code folder and its own API under `localtest/api/{feature}/`.
+A small ASP.NET app published with Native AOT: one binary on `runtime-deps`, no .NET runtime. Each feature keeps its own code folder and its own API under `localtest/api/{feature}/`.
 
 **One front door for both runtimes (task 26).** The proxy routes by host and path prefix to the platform services by
 their service names, answers a `503` for a service that is not running, strips `Secure` from an app's cookies, and
@@ -41,10 +40,10 @@ service discovery without pass-through, the `503`s, the registration, the public
 | `Proxy/AppRoutes.cs`, `Proxy/DevServerRoute.cs`, `Proxy/RoutesApi.cs` | The registered apps (with their last provisioning) and the frontend dev server, saved on `/data`, and the API the runners use |
 | `Provisioning/` | The deploy steps, copied from studioctl's provisioning library (`AppId.cs` says what changed): `LocaltestProvisioner.cs`, `RunningAppSource.cs`, and `AppProvisioning.cs`, which runs them for a registration |
 | `Emulation/` | The minimal mode: `Emulation.cs` (the two calls `Program.cs` makes), `EmulationMode.cs`, one folder per emulated service, the test-data store with its copies of the Register's format files and seed, the static PDF; [its README](Emulation/README.md) |
-| `Telemetry/` | `FrontDoorTelemetry.cs`: OpenTelemetry (ASP.NET Core and HttpClient instrumentation, the emulated services' spans) only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `LocaltestOtlp.cs`, the stack's one copy of the OTLP helper since task 63 inlined the rule in the components (`../components/shared/Otlp.Tests` tests it; [Telemetry](#telemetry)) |
+| `Telemetry/` | `FrontDoorTelemetry.cs`: OpenTelemetry (ASP.NET Core and HttpClient instrumentation, the emulated services' spans) only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `LocaltestOtlp.cs`, the stack's one copy of the OTLP helper (the components inline the rule; `../components/shared/Otlp.Tests` tests it; [Telemetry](#telemetry)) |
 | `Dockerfile` | Native AOT publish for the build machine's architecture (`linux-musl-arm64` or `-x64`); listens on 8080 |
 | `tests/` | `Localtest.Tests.csproj`, xunit v3: the route table, the 503s, the registration API against a fake app and a fake platform on loopback ports, the telemetry (`TelemetryTests.cs`, against an in-process stand-in collector; inherited `OTEL_*` variables are cleared first); the instances page (`InstancesPageTests.cs`, against a fake Storage, Authentication and Register); `tests/Emulation/`, the minimal mode (`dotnet test tests`) |
-| `smoke-test.sh` | Against the running stack: the routing contract, the 503, the registration API and the dev-server route, the fake ID-porten and Maskinporten, the test tool's token generator (`/mockporten/`), and the Home contract (sign-in at every level, party cookies, token helpers), and the monitoring routes (with the group on: Grafana's health, an OTLP export through `/otlp`, the Home link, the front door's own server and client span for a forwarded request and none for an export through `/otlp`, read back from VictoriaTraces through Grafana; off: the `503` naming the group and no link, and `/otlp`: an export reaching minimal mode's `otel-files`, or without a receiver the `503` naming the group). 87 checks, 89 with the monitoring group, in both modes (task 66 added three for the test tool); in minimal mode 9 more, one per emulated service (the header and one answer); `PROXY_CHECKS=0` skips the 14 registration checks (only useful before task 27a, when another front door ran) |
+| `smoke-test.sh` | Against the running stack: the routing contract, the 503, the registration API and the dev-server route, the fake ID-porten and Maskinporten, the test tool's token generator (`/mockporten/`), and the Home contract (sign-in at every level, party cookies, token helpers), and the monitoring routes (with the group on: Grafana's health, an OTLP export through `/otlp`, the Home link, the front door's own server and client span for a forwarded request and none for an export through `/otlp`, read back from VictoriaTraces through Grafana; off: the `503` naming the group and no link, and `/otlp`: an export reaching minimal mode's `otel-files`, or without a receiver the `503` naming the group). 87 checks, 89 with the monitoring group, in both modes; in minimal mode 9 more, one per emulated service (the header and one answer); `PROXY_CHECKS=0` skips the 14 registration checks |
 
 ## Proxy
 
@@ -103,8 +102,7 @@ In order:
 
 A prefix requested without its trailing slash (`/storage`, `/ttd/app?x=1`) is redirected with `301` to the slashed
 path, query kept, as nginx did; not `/dialogporten/graphql`, which is the GraphQL endpoint itself. Matching is ordinal
-and case-sensitive, like the nginx locations. The host names are code constants (`PlatformRoutes.Hosts`), the public
-origin's, until the runtimes pass them. `GET localtest/api/routes` lists the table with each service's address (null:
+and case-sensitive, like the nginx locations. `GET localtest/api/routes` lists the table with each service's address (null:
 not running) and the dev-server route.
 
 ### When a service cannot answer
@@ -148,8 +146,7 @@ rest from the running app.
 
 Platform calls go by service name; the Studio token (Designer's `studio`/`studio.designer` platform access token,
 exchanged through production `exchange/altinnstudio`) is minted in-process, as `/Home/GetTestStudioToken` does. One
-provisioning runs at a time. The steps were copied from studioctl's provisioning library, which task 27a deleted (the
-Aspire package's copy went in task 27b).
+provisioning runs at a time.
 
 ### The frontend dev server (`localtest/api/routes/`, anonymous)
 
@@ -168,14 +165,13 @@ Nothing watches the files.
 
 The image listens on **8080** (`ASPNETCORE_HTTP_PORTS=8080`, `EXPOSE 8080`), the stack's conventional port, and answers
 `/health`. The public port (8000 by default; studioctl's `--port`, Aspire's `PublicPort`) is what a runtime publishes
-onto it (studioctl since task 27a, the Aspire package since task 27b), and the port of `Localtest:PlatformEndpoint`.
+onto it, and the port of `Localtest:PlatformEndpoint`.
 
 ## ID-porten
 
 A fake ID-porten for production Authentication (`components/authentication/`), whose `idporten` provider points here
-by configuration. It replaced the in-process picker and fake token handling inside Authentication on 2026-10-19, so
-Authentication's own OIDC client and token validation run (plan:
-`../../planned-components/authentication/localtest-app-identity.md`).
+by configuration, so
+Authentication's own OIDC client and token validation run.
 
 | Endpoint (`localtest/api/idporten/`) | What |
 | --- | --- |
@@ -220,7 +216,7 @@ There is no client table and no client is refused; one Information line names th
 ## Home
 
 The old localtest's login contract, which the app-frontend Cypress suite, app-lib's `LocaltestValidation`, scripts
-and developers use. It moved here from Authentication's fakes on 2026-10-20, unchanged. Nothing is minted as an Altinn
+and developers use. Nothing is minted as an Altinn
 token: user tokens come from production Authentication's sign-in against the fake ID-porten, org and Studio tokens from
 its production exchanges. Calls to Authentication go by service name (`http://authentication/…`) with the public `Host`.
 
@@ -360,7 +356,7 @@ emulated, the token claim sets, the test-data copies and the seams it plugs into
 
 ## Telemetry
 
-The stack's rule ([`../components/shared/README.md`](../components/shared/README.md#the-otlp-rule-inlined-in-each-component-since-task-63)): traces,
+The stack's rule ([`../components/shared/README.md`](../components/shared/README.md#the-otlp-rule-inlined-in-each-component)): traces,
 metrics and logs over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL`
 (`grpc` or `http/protobuf`) and `OTEL_SERVICE_NAME`; nothing otherwise. A per-signal endpoint
 (`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and the others) overrides the general one for its signal, but does not turn
@@ -424,7 +420,7 @@ default `localhost:4317`. studioctl sets the variables on every container while 
 ## Verified (2026-10-26): the instances page on the stack
 
 The image built from this folder (`--dev-localtest`), everything else on the pinned images, studioctl from the worktree
-under a short `STUDIOCTL_HOME`; evidence in `/home/agent/code/.handover/storage-instances-page/`. `ttd/testapp` with
+under a short `STUDIOCTL_HOME`. `ttd/testapp` with
 `studioctl run`, four new instances as user 20001 (two for party 520001 with a text attachment, one of them completed;
 one completed for the organisation 520100; one more running), next to the instances earlier runs had left.
 
@@ -451,72 +447,15 @@ with `studioctl run` and `OTEL_EXPORTER_OTLP_ENDPOINT=http://local.altinn.cloud:
 `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `AppSettings__UseOpenTelemetry=true`. Creating an instance gave one trace
 in Grafana with the app's client span as the parent of the front door's server span (`POST register`), which is the
 parent of its forwarding client span (`peer.service` `register`), which is the parent of Register's server span; the
-same for Authentication. Storage, Profile and Authorization appear as the front door's spans only (they do not export
-yet, TODO.md task 53). Metrics (`http.server.request.duration` with `service.name` `localtest`) and the front door's
+same for Authentication. Metrics (`http.server.request.duration` with `service.name` `localtest`) and the front door's
 log lines arrived too. No span for `/otlp` or `/grafana` reached the collector while the app exported through `/otlp`
 and Grafana was in use. Without the group the container has no `OTEL_*` variable and logs nothing new. The smoke
 test: 85 of 86 with the group, 82 of 83 without (the `FRONTEND_DIST` check).
 
-## Verified (2026-10-22): task 26 on today's stack
-
-History: run before task 27a, when studioctl-server was still the front door on 8000; since 27a this image is the front
-door in both runtimes ([`../README.md`](../README.md#tests) has the later runs).
-
-`studioctl env up -r localtest-v2 --with dialogporten` (studioctl built from the branch) with this image as the
-`localtest` component, studioctl-server still the front door on 8000:
-
-- The container got the 19 `services__<name>__http__0` variables (hyphenated names included) and every component its
-  alias; the start page read the test users and `/Home/GetTestStudioToken` exchanged, both by service name.
-- **Registration through 8000** (`run-app.sh` with the Aspire sample `ttd/testapp`): `200`, provisioning `succeeded`
-  (1 text, policy, test data, Dialogporten `Synced`). A packet capture on the stack's network showed the container's
-  calls: the app's five reads at `host.docker.internal:5005`, the exchange with `Host: local.altinn.cloud:8000`, then
-  Register, Storage (metadata, texts), the PDP, the Resource Registry, Access Management and Dialogporten's sync, each
-  with its service name as `Host`. `DELETE` emptied the Register's app list (studioctl-server, which provisions the
-  same app itself, did not push it back), and `PUT` again restored it. A registration under another app name answered
-  `502` with the app's own refusal (`409`) as the detail and kept the route. A `DELETE` of an app the Register did not
-  know answered `502` (its `404`), now fixed: a removal is idempotent.
-- **The container's own port, published as 8001** (a second container of the image on the network, same variables,
-  volume and host entries): `smoke-test.sh http://local.altinn.cloud:8001` 52 of 81 ok, every routing, `503`,
-  registration and dev-server check among them. The 29 that fail cannot pass through a second container: 27 are the
-  identity flows and the issuer checks, because `Localtest:PlatformEndpoint` is `:8000`, so Authentication reaches the
-  fake ID-porten and Maskinporten at the first container, whose keys and codes differ from the second's; the others are
-  the sign-in cookies (same cause) and `/app-frontend/` (no `FRONTEND_DIST` mounted). The root `smoke-test.sh` against
-  8001: 26 of 26 (its browser-like sign-in follows the redirects onto `:8000`, so only its API calls used 8001).
-- **The 503s through 8001**: with the GraphQL container stopped, `POST /dialogporten/graphql` answered "Component not
-  answering" (`Name does not resolve (dialogporten-graphql:8080)`), as problem details and as the page; with the second
-  container started without `services__dialogporten-graphql__http__0`, "Component not running" with the group and both
-  runtimes' hints.
-- Through studioctl-server on 8000, after deprovisioning the sample: the root `smoke-test.sh` 26 of 26, Authentication's
-  34 of 34, and this folder's script with `PROXY_CHECKS=0` 65 of 67 (the trailing-slash redirect and `/app-frontend/`,
-  studioctl-server's known gaps).
-
 ## Verified (2026-10-20): identity features and Home
 
-Update 2026-10-21: the script has had 75 checks since task 4 added the Maskinporten token checks (2026-10-20, 798f18e).
-Under studioctl with `PROXY_CHECKS=0` (66 checks) it passed 64 on 2026-10-20 (`../components/authentication/README.md`),
-every identity provider and Home check among them. The run did not record which two failed; the two platform-route
-checks studioctl's front door cannot pass are the trailing-slash redirect and `/app-frontend/` (`../../TODO.md` task 13).
-
-- `./smoke-test.sh`, 65 checks: the proxy, the fake ID-porten on its own (picker page, `state` and `iss` in the
-  redirect, off-platform `redirect_uri` and unknown levels refused, a wrong `redirect_uri` or PKCE verifier and a spent
-  code refused at the token endpoint, the id_token's `kid` in the JWKS with `aud`, `nonce` and `acr`), the Maskinporten
-  metadata, and the whole `/Home` contract through production Authentication (every level, party cookies, the org
-  token through `exchange/maskinporten`, the Studio token through `exchange/altinnstudio`).
 - Authentication validates the fake's tokens with its production `UpstreamTokenValidator`, with
   `ValidateCallbackIssuer` and `StrictIdTokenValidation` on.
 - The full Cypress suite (13 app folders, 419 tests) through it; the failures were a flaky spec and a timezone bug in
-  two specs, see `../../planned-components/authentication/localtest-app-identity.md`.
-- Runs as the image's `app` user (uid 1654) on pinned base images; a `localtest-data` volume made by the earlier root
-  image needs `chown -R 1654:1654` once.
-
-## Verified (2026-10-19)
-
-- Side by side with the nginx ingress (port 8001 against 8000, same `Host`): identical status, content type and body
-  for the start page, `/Home`, OpenID metadata, Register, Storage, Events, the PDP, app requests and the app-frontend
-  bundle; identical `Set-Cookie` headers from the sign-in (no `Secure`); identical answers on the PDF and
-  workflow-engine hosts.
-- In nginx's place: `./smoke-test.sh` 22 ok, root smoke 23 ok, Events smoke 23 ok, authorization smoke 30 ok.
-- Cypress through it, all 13 test apps running: 10 app folders (anonymous-stateless-app, expression-validation-test,
-  multiple-datamodels-test, navigation-test-subform, payment-test, process-transition-test, service-task,
-  signering-brukerstyrt, signing-test, stateless-app) with 73 tests, all passing, before a machine reboot cut the run
-  off in subform-test; subform-test, component-library and frontend-test not yet run.
+  two specs.
+- Runs as the image's `app` user (uid 1654) on pinned base images.

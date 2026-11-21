@@ -1,6 +1,9 @@
 # Cookies with `Secure` on a plain-http stack (2026-10-21, task 21b)
 
-> **Superseded 2026-10-23 by task 26:** the `Secure` stripping on app routes now happens only in the localtest container, the front door in both runtimes; studioctl-server's `PlatformTransformer` and the Aspire package's plain YARP no longer forward anything, and the component cookie findings are unchanged; see [`localtest/CONVENTIONS.md`](../CONVENTIONS.md).
+> **Since this review:** the `Secure` stripping on app routes happens only in the localtest container, the front door
+> in both runtimes (task 26; studioctl-server and the Aspire package forward nothing, see
+> [`localtest/CONVENTIONS.md`](../CONVENTIONS.md)). Correspondence's retry-path expiry (row 12) is a directive since task
+> 63, and Correspondence no longer carries the cookie policy. The component cookie findings are unchanged.
 
 Every cookie the stack sets with `Secure`, read from the vendored code, the fakes, the patches and the localtest app at
 `f8735996`, and from app-lib (the monorepo's `src/App/backend` at `altinn-studio` `origin/main` `3ccccf7867`, which the
@@ -9,16 +12,14 @@ test apps reference by project, and `Altinn/app-lib-dotnet` `v8.12.15`). Searche
 `setCookie`, `document.cookie` and `CookieOptions` across `localtest/components/*/{vendor,fakes,patches,nginx}` and
 `localtest/localtest/`, tests excluded. **For the owner's review before merge** (`TODO.md` task 21, decisions).
 
-Until now the front doors removed `Secure` from every `Set-Cookie`: studioctl-server (`PlatformTransformer.StripSecure`)
-and the localtest app's proxy (`Forwarder.cs`, the `Secure` regex), and the localtest app's `/Home` sign-in did the same
-to the cookies it relays (`AuthenticationClient.ForBrowser`). A plain YARP (task 21d) does not, so the components must
-not set the flag on http themselves.
+Until this task the front doors removed `Secure` from every `Set-Cookie` (the localtest app's proxy, `Forwarder.cs`, the
+`Secure` regex), and the localtest app's `/Home` sign-in did the same to the cookies it relays
+(`AuthenticationClient.ForBrowser`). The components must not set the flag on http themselves.
 
 ## What the front doors forward
 
 | Front door | `X-Forwarded-Proto` | Effect |
 | --- | --- | --- |
-| studioctl-server (`Proxy/PlatformTransformer.cs`) | Not added: it derives from YARP's bare `HttpTransformer` (= `HttpTransformer.Empty`, checked by decompiling YARP 2.3.0); a client's own header is copied through | Components see `http` |
 | The localtest app's proxy (`Proxy/Forwarder.cs`) | `HttpTransformer.Default`: set to the request's scheme, `http` | Components see `http` |
 | Arbeidsflate's nginx (`components/arbeidsflate/nginx/nginx.conf`) | Hard-coded `https` on `/api/` (task 11: the only way `@fastify/session` would save a `secure: true` session) | Removed by this task, see A1 |
 
@@ -43,16 +44,16 @@ Paths are relative to `localtest/components/`; `AUTHN` is
 | 7 | `AltinnLogoutInfo` deleted | Authentication | `LogoutController.cs:99`, `Response.Cookies.Delete` at `:112` | Hard-coded `true` | (none) | F1 |
 | 8 | `AltinnStudioRuntime` deleted (`frontchannel_logout`) | Authentication | `LogoutController.cs:144`, `:145` | Hard-coded `true` | (none) | F1 |
 | 9 | `AS-XSRF-TOKEN` (antiforgery) | Authentication | `AuthenticationHost.cs:240` | Framework default `CookieSecurePolicy.None`: never `Secure` | Lax | None needed |
-| 10 | `.AspNetCore.Correlation.Correspondence` | Correspondence | `correspondence/vendor/src/Altinn.Correspondence.API/Auth/DependencyInjection.cs:103` | `CookieSecurePolicy.Always` upstream; `SameAsRequest` in `fakes/Auth/LocaltestAuthentication.cs:43` since 11b | None upstream, Lax in fakes | Already done (11b); F1 added as the net for 12 |
+| 10 | `.AspNetCore.Correlation.Correspondence` | Correspondence | `correspondence/vendor/src/Altinn.Correspondence.API/Auth/DependencyInjection.cs:103` | `CookieSecurePolicy.Always` upstream; `SameAsRequest` in `fakes/Auth/LocaltestAuthentication.cs:43` since 11b | None upstream, Lax in fakes | Already done (11b) |
 | 11 | `.AspNetCore.OpenIdConnect.Nonce.*` | Correspondence | Framework (`OpenIdConnectHandler`) | Framework default `Always`; `SameAsRequest` in `LocaltestAuthentication.cs:45` | None upstream, Lax in fakes | Already done (11b) |
-| 12 | The correlation and nonce cookies expired on the "Correlation failed" retry path | Correspondence | `DependencyInjection.cs:149` (`ExpireCookie` in `RestartLogin`) | Hard-coded `true` | None | F1 (also turns `None` into Lax, see below). Before: stripped by the front door, then refused by the browser as `SameSite=None` without `Secure`; the expiry never worked locally |
+| 12 | The correlation and nonce cookies expired on the "Correlation failed" retry path | Correspondence | `DependencyInjection.cs:149` (`ExpireCookie` in `RestartLogin`) | Hard-coded `true` | None | F1 at first; a `#if !LOCALTEST` directive since task 63 (`Secure = false`, Lax). Before: stripped by the front door, then refused by the browser as `SameSite=None` without `Secure`; the expiry never worked locally |
 | 13 | `arbeidsflate` (the BFF's session, `@fastify/session` 11.1.1) | Arbeidsflate BFF | `BFF/server.ts:66` (`cookie.secure: true`), and `BFF/graphql/fastifyHeaders.ts:101` sets it `true` when `X-Forwarded-Proto` is `https` | Hard-coded `true`; the session is only saved when `request.protocol` is `https` | (unset) | Patch 0003: `secure: 'auto'`; nginx no longer sends `X-Forwarded-Proto: https` (A1) |
 | 14 | `altinnPersistentContext` (the `UL` language value, `Domain=local.altinn.cloud`) | Arbeidsflate BFF | `BFF/graphql/profile/queries.ts:37`, `BFF/graphql/profile/mutations.ts:101` (`@fastify/cookie` 11.0.2) | Hard-coded `true` | (unset) | Patch 0003: `secure: 'auto'` |
 | 15 | `AltinnPartyId`, `AltinnPartyUuid` written by the SPA | Arbeidsflate SPA | `arbeidsflate/vendor/packages/frontend/src/cookie.ts:30` (domain from patch 0002) | Never `Secure` | (unset) | None needed |
 | 16 | The sign-in cookies `/Home/LogInTestUser`, `/Home/GetTestUserToken` (via `Home/HomeApi.cs:260`) and `localtest/api/authentication/token` (`Authentication/AuthenticationApi.cs:137`) relay | Localtest app | `localtest/localtest/Home/AuthenticationClient.cs:108` (`ForBrowser`) | Copies Authentication's cookies (1 to 4) and removed `Secure` itself | Lax | Removal dropped: Authentication no longer sends it (F1); the localtest app's own code |
 | 17 | Receipt | Receipt | No cookie is set: `ReceiptController.cs:120` and `LanguageHelper.cs` only read `altinnPersistentContext` (`UL`); the frontend writes none | n/a | n/a | None needed |
 | 18 | Profile, Notifications, Dialogporten, the Dialogporten adapter, Register, Storage, Authorization, Access Management, Events, Resource Registry, the workflow engine | | No `Set-Cookie` anywhere (the JWT cookie handlers in Storage, Authorization, Receipt and others only read `AltinnStudioRuntime`) | n/a | n/a | None needed |
-| 19 | `AltinnStudioRuntime` re-issued by `keepAlive` | **app-lib** (the app, not a component) | Monorepo `src/App/backend/src/Altinn.App.Api/Controllers/AuthenticationController.cs:44`; `app-lib-dotnet` `v8.12.15` the same file, line 43 | Hard-coded `true`, in every environment | Lax | **Out of scope**: the front doors keep removing `Secure` on app routes only (A2); follow-up proposed for app-lib (below) |
+| 19 | `AltinnStudioRuntime` re-issued by `keepAlive` | **app-lib** (the app, not a component) | Monorepo `src/App/backend/src/Altinn.App.Api/Controllers/AuthenticationController.cs:44`; `app-lib-dotnet` `v8.12.15` the same file, line 43 | Hard-coded `true`, in every environment | Lax | **Out of scope**: the front door keeps removing `Secure` on app routes only (A2); follow-up proposed for app-lib (below) |
 | 20 | `XSRF-TOKEN` | app-lib | `Controllers/HomeController.cs:96` (monorepo) | Not set (`CookieOptions` default `false`) | (unset) | None needed |
 | 21 | `AS-XSRF-TOKEN` | app-lib | `Extensions/ServiceCollectionExtensions.cs:601` (monorepo) | Framework default `None` | (default) | None needed |
 | 22 | `AltinnPartyId` (party selection) and its expiries | app-lib | `Helpers/PartySelectionCookie.cs:25`, `:46`, `:48` (monorepo) | Not set | (unset) | None needed |
@@ -61,7 +62,7 @@ Paths are relative to `localtest/components/`; `AUTHN` is
 ## The decisions
 
 **F1, one cookie policy in `fakes/`, no directive site.** `components/shared/fakes/Cookies/LocaltestCookiePolicy.cs`
-(canonical; copied into Authentication's and Correspondence's `fakes/`, as the Maskinporten fake is) registers an
+(canonical; copied into Authentication's `fakes/`; Correspondence carried a copy until task 63) registers an
 `IStartupFilter` that puts ASP.NET Core's `CookiePolicyMiddleware` in front of the host's pipeline, with
 `OnAppendCookie`/`OnDeleteCookie` callbacks: on a request that is not https, a cookie's `Secure` is turned off, and a
 `SameSite=None` cookie becomes `Lax` (a browser refuses `None` without `Secure`). On an https request nothing changes, so
@@ -70,7 +71,7 @@ production's attributes are kept wherever TLS is in front. The policy sees every
 options are passed to `UseCookiePolicy` directly, so a host's own `CookiePolicyOptions` (none today) are not changed.
 This is the "fake configuration" the brief prefers: 12 hard-coded `Secure = true` in Authentication would otherwise
 have been 12 `#if !LOCALTEST` sites in four files. Authentication registers it from `AddLocaltestAuthentication`
-(the existing additive hook), Correspondence from `LocaltestCorrespondence` (likewise).
+(the existing additive hook).
 
 **SameSite.** Authentication's cookies are all `Lax` already: unchanged. Correspondence's retry-path expiry (row 12) is
 `None` upstream and becomes `Lax` with `Secure` gone, the same reasoning as 11b's correlation and nonce cookies. The
@@ -88,9 +89,9 @@ connection is not https), so nginx's `proxy_set_header X-Forwarded-Proto https` 
 **A2, app routes keep the stripping.** app-lib's `keepAlive` sets `AltinnStudioRuntime` with `Secure = true` in every
 environment (row 19), and apps are not vendored here. app-frontend calls it (`refreshJwtTokenUrl`) to keep a signed-in
 user's token alive, so without the stripping a long form session on the stack would lose its cookie refresh: the
-browser refuses the `Secure` cookie from an http origin and keeps the old token until it expires. Both front doors
-therefore keep removing `Secure`, **only on app routes**: studioctl-server for a bound route whose component is `app`,
-the localtest app's proxy for a route its app runner registered. Platform routes pass `Set-Cookie` unchanged.
+browser refuses the `Secure` cookie from an http origin and keeps the old token until it expires. The front door
+therefore keeps removing `Secure`, **only on app routes** (`Forwarder.cs`, a route of kind `App`). Platform routes pass
+`Set-Cookie` unchanged.
 
 **Follow-up for app-lib (proposed for `TODO.md` task 22).** `keepAlive` should decide `Secure` from the request
 (`Request.IsHttps`, or `CookieSecurePolicy.SameAsRequest` through a `CookieBuilder`), so an app run over plain http
@@ -98,13 +99,6 @@ locally gets a cookie the browser keeps, and production behind TLS is unchanged.
 follow-up of task 21 (an explicit localtest environment); adding this item there would let an Aspire front door be a
 plain YARP for app routes too. Upstream in the monorepo (`src/App/backend`), with `app-lib-dotnet` v8 if it is still
 patched.
-
-## What phase 2 verifies
-
-Every login path through the front door with curl (no `Secure` in any `Set-Cookie`), the platform regression, the
-Arbeidsflate inbox login and logout, Correspondence's attachment download from the inbox, Receipt's sign-in round
-trip, the localtest app's `/Home` cookies, and a grep of `Set-Cookie` through the front door across the smoke tests
-that finds `Secure` nowhere except on an app's `keepAlive`.
 
 ## Verified on the stack (2026-10-22, phase 2)
 

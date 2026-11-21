@@ -219,27 +219,18 @@ The endpoint's contract is in section 6 (item 1).
   (text), keeps it in memory for its 30 minutes, and posts with `Authorization: Bearer`. **No new endpoint**: the
   production endpoint is the manual re-sync tool by design (adapter plan, section 2.2), and an anonymous localtest twin
   would be a second path to keep in step. The button shows on an instance only when the adapter answers (the
-  Dialogporten group is on) and arrives with task 10, not before.
+  Dialogporten group is on).
 - **Dialogporten**: `sync`, `caches/clear` and `DELETE dialogs` as buttons on the dialogs page (section 3.4); the
   list reads `localtest/dialogs`; a dialog's detail reads production `serviceowner/dialogs/{id}` with an org token
   (`/Home/GetTestOrgToken?scopes=digdir:dialogporten.serviceprovider`). Not verified from the browser; the smoke test
   reads a dialog with the same kind of token. The service-owner search's `ttd`/`digdir` mismatch (TODO task 10) does
   not affect the GUI, which lists through the localtest endpoint.
 
-### 3.7 Which components are on, and the app routes under studioctl
+### 3.7 Which components are on, and the app routes
 
-Under studioctl's `localtest-v2` runtime, studioctl-server owns the routes: component prefixes from the bound
-topology file `env up` writes, plus `/{org}/{app}` for each discovered app, and everything else falls to the localtest
-app. Its status API (`/api/v1/studioctl/status`) is on its Unix socket only, not on the platform port. The localtest
-app therefore cannot tell the GUI which components exist or where the apps run, and its own
-`localtest/api/proxy/apps|upstreams` describe a proxy that is not in use (live: `[]` and compose-era container
-names).
-
-For the first version this does not matter: the GUI probes each component it shows (section 5.5) and takes the
-running apps from the Register. An environment endpoint (components, groups, app routes with upstreams) is a
-follow-up that needs a studioctl change (either studioctl-server answers a read-only path on the platform port, or the
-localtest container gets the bound topology folder mounted read-only, as the old localtest's `InfraController` read
-it); see section 6, item 6, and open question 8.
+Since task 26 the localtest container is the front door: `GET localtest/api/routes` lists the route table with each
+service's address (none when it is not running) and `GET localtest/api/apps` the registered apps with their upstreams,
+so the GUI can show the environment from them; no studioctl change is needed.
 
 ## 4. Architecture options
 
@@ -340,22 +331,13 @@ Examples: `/localtest/inspect/events?app=ttd/testapp`, `/localtest/inspect/insta
 
 ### 5.5 A component that is off
 
-The GUI probes the endpoint a page reads, not a health URL (studioctl-server routes no health paths on the platform
-port). The answers tell three states apart:
+The GUI probes the endpoint a page reads, not a health URL. The answers tell three states apart:
 
 - JSON (or problem JSON): **on**.
-- `404` with `text/plain` (the localtest app's "No app is registered for this path" fallback, which is what a path
-  under a prefix without a route reaches, verified with `/correspondence/...`): **not part of this environment**. For
-  Dialogporten the page says "Dialogporten is an optional group: `studioctl env up -r localtest-v2 --with dialogporten`"
-  and hides its actions; the Overview shows it greyed out.
-- `502` (studioctl-server: "{component} at ... did not answer") or a network error: **not answering**, with
-  `studioctl env status -r localtest-v2` and `studioctl env logs --component {name}` as the hint.
-
-**Changed 2026-10-20 (task 16):** studioctl-server now answers a route whose group is off with `503`
-`application/problem+json` (`title` "Component not running", extension members `component` and `group`, the `--with`
-command in `detail`), and an enabled component that does not answer with `503` "Component not answering" instead of
-the `502`; the GUI reads `component` and `group` from that body instead of relying on the text 404, which remains only
-for a path that matches no route at all.
+- `503` `application/problem+json` from the front door (task 16), with extension members `component` and `group`:
+  "Component not running" (a group that is off, the `--with` command in `detail`) is **not part of this environment**;
+  "Component not answering" (an enabled component) is **not answering**, with `studioctl env status -r localtest-v2`
+  and `studioctl env logs --component {name}` as the hint. A text 404 remains only for a path that matches no route.
 
 The navigation keeps every entry; an off component's page shows only the notice.
 
@@ -379,13 +361,7 @@ P1 is needed for the first version; the rest can wait.
    it. Replaces the old localtest's audit folder: "why was I denied". 1.5 days.
 5. **P3. Dialogporten**: an `externalReference` or `instance` filter on `localtest/dialogs`, if task 10's
    `dataValues["dialog.id"]` link turns out not to be enough. Only after task 10.
-6. **P3. Environment**: `GET localtest/api/environment` → `{ components: [{ name, prefix, group, on }], groups,
-   apps: [{ appId, upstream }] }`, so the GUI shows the real route table and app upstreams. Needs studioctl to expose
-   its bound topology to the localtest container (a read-only mount of the topology folder; the file is replaced by
-   rename, so a single-file bind would go stale) or studioctl-server to answer it on the platform port. 1 to 1.5 days.
-   The probes of section 5.5 cover the first version.
-7. **Later, with their tasks**: Correspondence's capture (task 7), the Notifications inbox reception toggle, receipt
-   links (task 16). Streams for Notifications, Storage and Dialogporten only if polling turns out to be too slow.
+7. **Later**: Correspondence's capture, the Notifications inbox reception toggle, receipt links. Streams for Notifications, Storage and Dialogporten only if polling turns out to be too slow.
 
 Not missing (decided above): a Storage reset (task 9's decision), an anonymous re-sync twin in the adapter (3.6), a
 Resource Registry refresh (task 5), changes to the existing inspection shapes (1.4).
@@ -403,8 +379,7 @@ Resource Registry refresh (task 5), changes to the existing inspection shapes (1
 | **First version** | **8.5 (8 to 9)** |
 
 Follow-ups: Access Management's last refresh 0.5; data download 0.5; the PDP decision log 1.5; the re-sync button
-0.5 (after task 10); the environment endpoint 1 to 1.5 (studioctl); a Playwright check 1; Correspondence's page 1
-(after task 7). About 6 days in all, each independent.
+0.5; a Playwright check 1; Correspondence's page 1. About 5 days in all, each independent.
 
 The Storage endpoint and the GUI shell can be built in parallel; the image builds cannot (one AOT publish or image
 build at a time on this machine).
@@ -442,13 +417,9 @@ build at a time on this machine).
 6. The old start page's prefill upload (instantiate with an uploaded XML and an org token): port it, or drop it? Not
    in this plan.
 7. Data element download (item 3) and the PDP decision log (item 4): first version or follow-up?
-8. The environment endpoint (item 6): through studioctl-server on the platform port, or a read-only mount into the
-   localtest container, or not at all?
 9. Language: English, like the start page, or Norwegian?
 10. When the stack moves into the monorepo (task 13), should the GUI move to a built frontend with Designsystemet,
     or stay as static files?
-11. `localtest/api/proxy/apps` and `upstreams` mislead under studioctl (empty and stale). Leave them for
-    `run-app.sh`, or have them say they describe the localtest app's own proxy only?
 
 ## 9. Not verified
 

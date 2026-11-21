@@ -9,14 +9,11 @@ those featues." So: a new optional group `access-management` with the container 
 
 ## Status
 
-- Research: this document. **No blocker** under the brief's three conditions: no fake at all (three build-time patches
-  of a few lines each, two copies of shared fakes, one configuration value per client), every dependency is a component
-  the stack runs (or the internet, as elsewhere), and the container is one small .NET process (memory below).
 - **Implemented** the same day: [`../../localtest/components/access-management-ui/`](../../localtest/components/access-management-ui/README.md)
-  (TODO.md section 68, "Outcome"). Measured: the image 151 MB, about 4 minutes per architecture in the images
-  workflow without a cache; the container 64 MB idle with the group alone, 108 MB after the suites and a browser session
-  with `--with everything` (2350 MB available then). Where the component README and this plan differ, the README is
-  right. Found on the stack, not in this research: the requests pages (Access Management's end-user request API is
+  (TODO.md section 68, "Outcome"), which describes the component, its patches and its measurements; the summary, the
+  component layout and the estimates of this plan are gone. What stays is the reading of upstream's code (sections 1 to
+  7 and 10), the background for [`localtest/upstreaming/access-management-ui.md`](../../localtest/upstreaming/access-management-ui.md).
+  Where the component README and this plan differ, the README is right. Found on the stack, not in this research: the requests pages (Access Management's end-user request API is
   behind its own flags at the stack's pin) and the system-user pages (Authentication has no Postgres for them) stay
   empty; a person is added as a right holder by identity number and last name, not by party uuid.
 
@@ -27,46 +24,6 @@ those featues." So: a new optional group `access-management` with the container 
 | [`Altinn/altinn-access-management-frontend`](https://github.com/Altinn/altinn-access-management-frontend/tree/76c599d267c2bb701e75343d07dfe71018285a1a) | `76c599d` (main, 2026-10-30 08:53, the head that day)                         | The SPA (`src/`, Vite, React 19) and the BFF (`backend/src/Altinn.AccessManagement.UI`, .NET 10) |
 | `Altinn/altinn-auth`                                                                                                                                    | the stack's pin (`localtest/components/access-management/vendor/UPSTREAM.md`) | Access Management's API, which the BFF calls                                                     |
 | `Altinn/dialogporten-frontend`                                                                                                                          | `bb74dff`, Arbeidsflate's pin                                                 | The inbox's links to the GUI                                                                     |
-
-## Summary
-
-- **One image, one container.** Upstream's `Dockerfile` builds the SPA with Vite (`node:22-slim`, `yarn --immutable`,
-  `yarn build`), publishes the BFF (`sdk:10.0-alpine`) and copies the bundle into the BFF's `wwwroot/accessmanagement/`
-  (`aspnet:10.0-alpine`, port 80). The BFF serves everything: the SPA shell (Razor view), its assets and its own API.
-  `Dockerfile.runner` is the Playwright test runner of upstream's CI (`gh-runner` base and browsers), not the
-  application: not vendored into an image, not used.
-- **Everything lives under `/accessmanagement/`**: `/accessmanagement/ui/{*}` (the shell, `HomeController`),
-  `/accessmanagement/api/v1/...` (the BFF's API, 28 controllers), `/accessmanagement/assets/...` (the bundle) and
-  `/health`. The SPA's API base is `import.meta.env.BASE_URL` + `accessmanagement/api/v1/...` (relative, same origin).
-  The path prefix `/accessmanagement` is Access Management's API prefix on the main host, so the GUI needs **a host of
-  its own**, as in production: `am.ui.<host>` (`am.ui.local.altinn.cloud:8000`), the whole host routed to the BFF.
-- **Production feature set**: `ASPNETCORE_ENVIRONMENT` must not be `Development` (upstream's image sets it, production's
-  deployment overrides it): in Development the Razor view loads the SPA from Vite's dev server on `localhost:5173` and
-  `appsettings.Development.json` turns `MockSettings:AccessManagement` and every feature flag on and points at at22.
-  The image runs `Production`, for which there is no `appsettings.Production.json`: `appsettings.json` alone, every
-  `MockSettings` switch off and every `FeatureManagement` flag off.
-- **Three changes to upstream's code, as build-time patches** (`local: patches`, as Arbeidsflate: `vendor/` stays
-  upstream's tree, `vendor-sync.py check` applies the patches): the TypeScript one cannot be a directive, and the tool
-  takes one mode per component. The C# hunks are written as `#if LOCALTEST` / `#if !LOCALTEST` blocks, so they read as the
-  house's directive sites and `LOCALTEST` is defined by `localtest.build.props` as for every .NET component.
-  1. `Program.cs`: the shared service-discovery registration and the shared cookie policy right after
-     `WebApplication.CreateBuilder` (an additive block), and `RequireHttpsMetadata = false` for the JWT cookie's
-     metadata (an additive block; upstream turns it off in Development only, and the stack's Authentication is http).
-  2. `AccessTokenProvider.cs`: the platform access token's certificate is read from the stack's shared certificate
-     (`/certs/localtest-accesstoken.pfx`) instead of Key Vault (a replacement block).
-  3. `src/resources/utils/pathUtils.tsx`: on the stack the links the SPA builds (platform, inbox, start page, its own
-     base for `changeandredirect`) follow the page's origin; upstream maps every host it does not know to production.
-- **Fakes**: none of the component's own. Two copies of shared fakes, `fakes/ServiceDiscovery/LocaltestServiceDiscovery.cs`
-  and `fakes/Cookies/LocaltestCookiePolicy.cs`, compiled into the host by `localtest.build.targets`.
-- **Seed**: the GUI's end-user endpoints and Access Management's own end-user write API ask the PDP about Altinn's
-  system resources (`altinn_access_management` read/write, `..._hovedadmin`, `altinn_client_administration`,
-  `altinn_instance_delegation`, `altinn_maskinporten_scope_delegation`). The stack's Resource Registry does not have
-  them, so the PDP answers NotApplicable: the GUI shows the user as no administrator and Access Management refuses every
-  delegation. They go into the Resource Registry's seed (`fakes/Seed/<id>/`), copied from tt02 (fetched 2026-10-30), as
-  the seed's other system resources were. Data, not code.
-- **Links**: Arbeidsflate's patch 0002 grows two functions (its links to the GUI); Access Management gets two directive
-  sites (its consent and request links hard-code `https://am.ui.{Hostname}`); studioctl and the Aspire package set the
-  apps' `PlatformFrontendSettings__AccessManagementChangeAndRedirectUrl` and `__AccessManagementUrl` when the group runs.
 
 ## 1. Outbound calls of the BFF
 
@@ -218,37 +175,6 @@ Registry image needs a rebuild for the seed (it is embedded).
   (`internal/cmd/app/env.go`) and the Aspire package (`AppEnvironment.cs`) when the `access-management` group runs, left
   unset otherwise (as today). The BFF's `changeandredirect` takes `partyId` (or `partyUuid`, `P`) and `goTo`, writes the
   party cookies for `Hostname` and redirects to `goTo` when its host is in `AllowedRedirectDomains`.
-
-## 8. The component
-
-| Path                                              | What                                                                                                                                                                                                                                        |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vendor/`                                         | Upstream's whole repository at `76c599d` (1517 files, about 16 MB), pristine; `UPSTREAM.md` with `local: patches`                                                                                                                           |
-| `patches/0001-bff-localtest-hooks.patch`          | `Program.cs`: the discovery and cookie-policy hook, `RequireHttpsMetadata = false`                                                                                                                                                          |
-| `patches/0002-bff-access-token-certificate.patch` | `AccessTokenProvider.cs`: the shared certificate                                                                                                                                                                                            |
-| `patches/0003-spa-links-follow-origin.patch`      | `pathUtils.tsx`                                                                                                                                                                                                                             |
-| `fakes/ServiceDiscovery/`, `fakes/Cookies/`       | Copies of `../shared/fakes/`                                                                                                                                                                                                                |
-| `localtest.build.props`, `.targets`               | Define `LOCALTEST`, compile `fakes/` into `Altinn.AccessManagement.UI`, add `Microsoft.Extensions.ServiceDiscovery`                                                                                                                         |
-| `Dockerfile`                                      | Upstream's three stages with `localtest:` deviations: the `source` stage that applies the patches, the overrides in the backend stage, `NODE_EXTRA_CA_CERTS` for the install behind a proxy, `ASPNETCORE_ENVIRONMENT=Production`, port 8080 |
-| `smoke-test.sh`, `README.md`                      | As the other components                                                                                                                                                                                                                     |
-
-The manifest container `access-management-ui` (port 8080, health `/health`, both defaults), group
-`access-management` (`--with access-management`, `.WithAccessManagement()`), `dependsOn`: `access-management`,
-`authentication`, `authorization` (the GUI is useless before them; Access Management already waits for Postgres, the
-Register, the Resource Registry, Profile and the front door). The public subdomain `am.ui`, the front door's host route
-and 503 hint, studioctl's topology component and `env hosts add`, the Aspire package's hosts and group method; golden
-files and tests in both runtimes.
-
-## 9. Memory, build time, image size (estimates; measured values in the component README)
-
-- Memory: one ASP.NET Core process without a database, comparable to Receipt (45 MB) and Authentication (69 MB) in the
-  stack; under 150 MB expected. The 8 GiB machine had about 2.5 GB available with `--with everything` (TODO.md
-  section 68), so it fits.
-- Image: `aspnet:10.0-alpine` (131 MB) plus the BFF (about 40 MB with its Azure and Swagger packages) and the bundle
-  (a few MB): about 200 MB.
-- Build: the Vite build installs the whole Yarn workspace (Storybook, Vitest, Playwright's package, about 1 GB of
-  `node_modules` in the build stage, discarded) and `dotnet publish` restores the BFF. Several minutes on this machine;
-  the build stages need about 2 to 3 GB of disk while they exist.
 
 ## 10. Not done here, and why
 

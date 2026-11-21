@@ -157,7 +157,7 @@ front door, Arbeidsflate) to that tag and the rest to `sha-d3bbf4a`:
   Klientadministrasjon, Maskinportenadministrasjon, …); "Brukarar" listed Sophie Salt as "Dagleg leiar" and the others
   with access. In the inbox (`af.`), the menu's "Tilgangsstyring" and "Sjå mine fullmakter" link to
   `http://am.ui.local.altinn.cloud:8000/accessmanagement/ui…` and open the GUI signed in. Console: the `request/received/count`
-  404 (Known gaps). Screenshots in the task's evidence folder (`/home/agent/code/.handover/task68-access-management-ui/`).
+  404 (Known gaps).
 - **An app**: `studioctl app env` with the group up gives `AccessManagementChangeAndRedirectUrl` and
   `AccessManagementUrl` on `am.ui`, the smoke test's `changeandredirect` call is the template filled in.
 

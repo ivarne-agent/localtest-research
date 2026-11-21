@@ -12,11 +12,11 @@ gives an app and registers it with the front door, which routes it and provision
 ports and health, the certificate, the volumes, the app environment) are in
 [`localtest/CONVENTIONS.md`](../../CONVENTIONS.md); this README describes how the package implements them.
 
-Status (2026-10-23): task 27b done in code and tests (75) and **run under Podman** with the sample (`WithDialogporten()`,
+Status (2026-10-23): task 27b done in code and tests and **run under Podman** with the sample (`WithDialogporten()`,
 the pin `sha-6d928ad`): only the localtest container publishes a port (8000), the app is registered and provisioned
 through it, the smoke suites pass, and restarts reuse the containers; see [Run under Podman](#run-under-podman). Task
-30: two apps in one AppHost work, see [Several apps](#several-apps). Task 31: the package's volumes are its own (`altinn-localtest-<id>`), no
-longer shared with studioctl's (`localtest-v2-<id>`). Task 37: [minimal mode](#minimal-mode),
+30: two apps in one AppHost work, see [Several apps](#several-apps). The package's volumes are its own (`altinn-localtest-<id>`), not
+studioctl's (`localtest-v2-<id>`). Task 37: [minimal mode](#minimal-mode),
 `AddAltinnLocaltestMinimal()`, in code, tests and the parity golden, and run under Podman on the pin `sha-48648ec`.
 The documentation stays in this repository until the package is adopted.
 
@@ -136,9 +136,6 @@ var other = builder.AddAltinnLocaltest(configure: o => { o.PublicHost = "altinn.
   sibling, the documented procedure).
 - A host that is not a lower-case name (a port, an IP address) or a port outside 0 to 65535 throws when the stack is
   added.
-- The component images derive Arbeidsflate's origin from their platform endpoint since task 39; until the manifest's
-  pin includes that build, the inbox's sign-in (Authentication's seeded client) and Dialogporten's CORS still name
-  `af.local.altinn.cloud:8000` at a custom origin.
 
 ## How the manifest becomes resources
 
@@ -148,7 +145,7 @@ studioctl's loader (`internal/cmd/env/localtestv2/containers.go`) builds it:
 | Manifest or runner | Aspire | Differs from studioctl |
 | --- | --- | --- |
 | the key | `AddContainer(key, image, tag)`, persistent (`ContainerLifetime.Persistent`), a child of the parent resource; Aspire's network alias is the resource name | container names `<key>-<hash of the AppHost's path>` (`storage-0de70ea0`), Aspire's network |
-| `registry`, `tag` | registry and image split (`WithImageRegistry`), `WithImageSHA256` for a digest (Aspire then drops the tag; no container is digest-pinned since `sha-6d928ad`); a floating tag (`tt02`, `latest`) `WithImagePullPolicy(Always)` | studioctl keeps a stale local copy when the registry is unreachable |
+| `registry`, `tag` | registry and image split (`WithImageRegistry`), `WithImageSHA256` for a digest (Aspire then drops the tag); a floating tag (`tt02`, `latest`) `WithImagePullPolicy(Always)` | studioctl keeps a stale local copy when the registry is unreachable |
 | `envs` | `WithEnvironment`, literal | none |
 | the `services__<name>__http__0=http://<name>:<port>` of every selected HTTP container | the same, read when the AppHost starts, so a group added later is announced to every container | none |
 | the certificate | `<data>/certs` read-only at `/certs`, and its file at `/accesstoken/accesstokencredentials.pfx` | no SELinux relabel (not an Aspire option) |
@@ -289,7 +286,6 @@ them; the variables of [Use](#use) fix it at 18889.
 - Minimal sample: the front door (with its emulated Register, Authorization, Profile and Authentication spans), Storage,
   the workflow engine and both apps, all three signals; the app request's trace has 112 spans in three resources.
 - Restarts: the 18 persistent containers are reused (healthy in 3 s) once the key is kept.
-- Screenshots: `/home/agent/code/.handover/task52-aspire-otlp/`.
 
 ## Minimal mode
 
@@ -492,7 +488,7 @@ sample, `dotnet pack` as `0.1.0-alpha.<run number>`, the `.nupkg` as an artifact
 
 ## Tests and parity
 
-`dotnet test tests -c Release` (177 tests). Parity with studioctl means both runners build the same thing from the one
+`dotnet test tests -c Release`. Parity with studioctl means both runners build the same thing from the one
 manifest; the package's tests compare what it builds with studioctl's golden snapshots (under
 `localtest/studioctl/src/cli/`), which studioctl's own tests hold its loaders to:
 
@@ -532,7 +528,7 @@ ignores Ctrl-C sent with `kill -INT`).
 
 | Run | Platform healthy | App provisioned (from `dotnet run`) |
 | --- | --- | --- |
-| Containers created, volumes from an earlier studioctl stack (shared until task 31) | 22 s | 33 s |
+| Containers created, existing volumes | 22 s | 33 s |
 | Restart, all 18 containers reused (same creation times) | 4 s | 11 s |
 | First start after the `reset` command (no volumes; Postgres ran its nine `CREATE DATABASE`) | 32 s | 40 s |
 
@@ -566,24 +562,15 @@ dashboard's `reset` (Playwright) removed the 18 containers and the four `altinn-
 `localtest-v2-*` ones. SIGINT to the process group: the AppHost gone in 3 s, DCP and the apps within 45 s by
 themselves; nothing to kill.
 
-Found and fixed: the port guard refused every restart, because the persistent localtest container keeps port 8000
-between runs; it now accepts the port when this AppHost's own `localtest-<hash>` container runs.
-
 ## History
 
 Runs of the package before task 27b (21d to 21f, 2026-10-22, Podman 5.7 rootful, arm64), when it still carried its
 own proxy; the findings that still apply:
 
-- Persistent containers survive Ctrl-C of the AppHost and are reused by the next start (healthy in 3 s), unless their
-  configuration changed; a start that creates them on existing volumes took 27 s, a first start on empty volumes after
-  `reset` 36 s (the app provisioned at 47 s).
 - `--add-host ...:host-gateway` works under Podman; containers reach the public origin through the gateway.
-- Memory: the default stack plus `dialogporten` about 2.2 to 3.0 GB by `podman stats`, Aspire about 0.5 GB.
 - A browser signed in to the sample app and submitted it to the receipt
   ([`docs/sample-app-form.png`](docs/sample-app-form.png), [`docs/sample-app-receipt.png`](docs/sample-app-receipt.png));
-  app-frontend comes from the CDN. pdf3 could not reach the CDN through this sandbox's proxy (an environment limit).
-- The smoke suites passed against the sample with the containers found by `localtest/smoke/lib/containers.sh`: root 26,
-  authentication 34, Dialogporten 60, authorization 31, the localtest app 64 of 66 with `PROXY_CHECKS=0`.
+  app-frontend comes from the CDN.
 
 ## Not verified
 

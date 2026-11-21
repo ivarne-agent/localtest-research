@@ -111,7 +111,7 @@ stack, 4.2):
 ```sh
 cd "$L/components/shared"
 dotnet run --project Cookies.Smoke      # every line "ok", exit 0
-dotnet test Otlp.Tests                  # Passed: 10 (2026-10-29; the front door's LocaltestOtlp.cs since task 63)
+dotnet test Otlp.Tests                  # Passed: 10 (2026-10-29; it tests the front door's LocaltestOtlp.cs)
 ```
 
 ### 2.2 studioctl
@@ -291,7 +291,7 @@ ls "$STUDIOCTL_HOME/data/infra/localtest-v2/telemetry" 2>&1   # No such file or 
 - `env up`: five containers (`localtest`, `postgres`, `storage`, `workflow-engine`, `otel-files`), about 6 s (task 55);
   `env status` says "running (minimal mode)" and lists the emulated services (register, profile, authentication,
   authorization, access-management, events, resource-registry, notifications, pdf3).
-- Root smoke test, about 1 s: "minimal mode: …" first, then 26 `ok` (23 before task 66 added three mock checks), no `FAIL`, exit 0, and four `skip` lines: the
+- Root smoke test, about 1 s: "minimal mode: …" first, then 26 `ok`, no `FAIL`, exit 0, and four `skip` lines: the
   three checks that need real authorization decisions and the OTLP span check (no `monitoring` group). Without
   Podman the Storage log check is skipped too.
 - Telemetry: a folder per `service.name` (`localtest`, `storage`, `workflow-engine`) with `traces.jsonl`, `logs.jsonl`
@@ -301,7 +301,7 @@ ls "$STUDIOCTL_HOME/data/infra/localtest-v2/telemetry" 2>&1   # No such file or 
 - Memory: the five containers about 0.64 GB by `podman stats` (Postgres 249 MB, Storage 148, the engine 128,
   `otel-files` 81, the front door 33).
 
-Also useful in minimal mode: `localtest/smoke-test.sh` (one check per emulated service; 95 `ok` (92 before task 66) and the one known
+Also useful in minimal mode: `localtest/smoke-test.sh` (one check per emulated service; 95 `ok` and the one known
 `FAIL`, 6.1, on 2026-10-27) and
 `components/register/smoke-test.sh http://local.altinn.cloud:8000` (the emulated Register).
 
@@ -321,16 +321,16 @@ app registered (6.6).
 
 - `env up`: 13 containers, `env status` lists them `running`; 17 s with the images present (2026-10-27), 43 s with
   pulls (TODO.md task 27).
-- Root smoke test, about 3 s: 29 `ok` (26 before task 66), no `FAIL`, exit 0, one `skip` line (the OTLP span check;
+- Root smoke test, about 3 s: 29 `ok`, no `FAIL`, exit 0, one `skip` line (the OTLP span check;
   with the `monitoring` group it runs and makes 30).
-- `localtest/smoke-test.sh`, about 6 s: 86 `ok` (83 before task 66) and one `FAIL`, `app-frontend bundle with CORS (needs FRONTEND_DIST)`
+- `localtest/smoke-test.sh`, about 6 s: 86 `ok` and one `FAIL`, `app-frontend bundle with CORS (needs FRONTEND_DIST)`
   (6.1), exit 1.
 - Memory: the 13 containers 1.7 GB by `podman stats`. Release the .NET build servers that section 2 left behind
   before the stack levels, when no other agent is building: `dotnet build-server shutdown` (on 2026-10-27 the
   compiler server and three MSBuild nodes held 1.5 GB, and `free -m` showed 1.5 GB available with the default stack).
 
 After `env reset -r localtest-v2 --yes` (needed when an init script changed), the first `env up` runs every init script
-and migration: 21.6 s, then root 26 of 26 (task 27a).
+and migration: 21.6 s (task 27a).
 
 ### 4.3 The optional groups and the component smoke tests
 
@@ -341,15 +341,15 @@ if memory is short. `--with everything --with monitoring` was 27 containers with
 
 | Group (`env up -r localtest-v2 …`) | Suites, from `$L`                                                                                                                                                                                                                                                      | Last recorded result                                                                                                                                                                                   |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| none (default)                     | `components/{authentication,authorization,events,notifications,profile,resource-registry}/smoke-test.sh`, `components/register/smoke-test.sh http://local.altinn.cloud:8000`, `components/dialogporten-adapter/smoke-test.sh --off`, `components/shared/smoke-test.sh` | authentication 39 (41 with `dialogporten`; 32 and 34 before task 67), authorization 31, events 27, notifications 64, profile 52, resource registry 43, register 14, adapter `--off` 7, shared "all ok" |
+| none (default)                     | `components/{authentication,authorization,events,notifications,profile,resource-registry}/smoke-test.sh`, `components/register/smoke-test.sh http://local.altinn.cloud:8000`, `components/dialogporten-adapter/smoke-test.sh --off`, `components/shared/smoke-test.sh` | authentication 39 (41 with `dialogporten`), authorization 38 (task 70), events 27, notifications 64, profile 52, resource registry 43, register 15, adapter `--off` 7, shared "all ok" |
 | `--with dialogporten`              | `components/dialogporten-adapter/smoke-test.sh` **before** `components/dialogporten/smoke-test.sh` (6.7)                                                                                                                                                               | adapter 39, dialogporten 60                                                                                                                                                                            |
 | `--with correspondence`            | `components/correspondence/smoke-test.sh` (`CORRESPONDENCE_RESTART=1` adds the restart)                                                                                                                                                                                | 79 (task 65, 2026-10-29: `--with correspondence` alone, 17 containers)                                                                                                                                 |
 | `--with receipt`                   | `components/receipt/smoke-test.sh`                                                                                                                                                                                                                                     | 27                                                                                                                                                                                                     |
-| `--with arbeidsflate`              | `components/arbeidsflate/smoke-test.sh`                                                                                                                                                                                                                                | 59 (task 21b)                                                                                                                                                                                          |
+| `--with arbeidsflate`              | `components/arbeidsflate/smoke-test.sh`                                                                                                                                                                                                                                | 59 (task 68, 2026-10-30, with `--with everything`)                                                                                                                                                     |
 | `--with access-management`         | `components/access-management-ui/smoke-test.sh`                                                                                                                                                                                                                        | 40 (task 68, 2026-10-30: `--with access-management` alone and `--with everything`)                                                                                                                     |
-| `--with monitoring`                | every suite above adds one OTLP span check; root 27                                                                                                                                                                                                                    | task 53, 2026-10-26 (counts in TODO.md section 53)                                                                                                                                                     |
+| `--with monitoring`                | every suite above adds one OTLP span check; root 30                                                                                                                                                                                                                    | task 53, 2026-10-26 (counts in TODO.md section 53)                                                                                                                                                     |
 
-Counts are from 2026-10-21 to 2026-10-29 (README "Tests" and TODO.md tasks 21, 27, 53 and 65); they grow when a suite
+Counts are from 2026-10-21 to 2026-11-04 (README "Tests" and TODO.md tasks 21, 27, 53, 65, 68 and 69); they grow when a suite
 gains a check, so a different count is a reason to read the suite's history, a `FAIL` is a failure. Run Events before
 the adapter and Dialogporten suites (6.7). The workflow engine's own test (`smoke/workflow-engine.sh`, the image studioctl
 runs; the engine is not vendored) starts its own Postgres container: run it under the lock.
@@ -471,10 +471,9 @@ TODO.md, "Pinned check" in sections 55 and 56.
 Do not chase these; do report them.
 
 1. **`localtest/smoke-test.sh`: `/app-frontend/`** fails on every stack: the check needs the built frontend mounted
-   (`FRONTEND_DIST`), which neither runtime does. 86 of 87 is a pass (83 of 84 before task 66).
+   (`FRONTEND_DIST`), which neither runtime does. 86 of 87 is a pass.
 2. **studioctl-server's 13 `V8Tov9UpgradeTargetFrameworkTests`** fail (`app upgrade v9` moves apps to .NET 11, which this
-   machine lacks). They fail the same way on an unmodified altinn-studio checkout of the pinned commit
-   (`/home/agent/code/.handover/sync-35c9f5d/studioctl-server-failed.txt`).
+   machine lacks). They fail the same way on an unmodified altinn-studio checkout of the pinned commit.
 3. **devenv's `pkg/runtimes/kind`**: `TestGraph_IncludeMonitoring` and `TestMonitoringOverlaysRender` fail with
    `marker ".altinn-studio-root" not found`: they need the monorepo's root, which the vendored copy does not have.
 4. **pdf3 behind a proxy without `STUDIO_CA_BUNDLE`**: `process/next` answers 500 "Pdf generation failed" after 30 s,

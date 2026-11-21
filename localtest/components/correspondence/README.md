@@ -66,11 +66,10 @@ lines; the OpenTelemetry addition is under "Telemetry (OTLP)"):
 
 5. Service discovery (task 25): a pure `#if LOCALTEST` addition right after `WebApplication.CreateBuilder` calls
    `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` (`fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`), so
-   factory clients resolve `http://<service>/` from `services__<service>__http__0`; since task 40 without pass-through: a
+   factory clients resolve `http://<service>/` from `services__<service>__http__0`, without pass-through: a
    name without an entry fails at once, a real host (a dot, an IP, `localhost`) is used as it is ([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)).
 
-6. `vendor/src/Altinn.Correspondence.API/Helpers/RecurringJobRegistration.cs`, `Register` (task 63, in place of the fake
-   `LocaltestResourceManager`): `#if !LOCALTEST` the daily "Update IP restrictions to apimIp and current EventGrid IPs"
+6. `vendor/src/Altinn.Correspondence.API/Helpers/RecurringJobRegistration.cs`, `Register` (task 63): `#if !LOCALTEST` the daily "Update IP restrictions to apimIp and current EventGrid IPs"
    job `#else` `recurringJobManager.RemoveIfExists(...)` for the same id `#endif`. There is no container app whose IP
    restrictions could follow APIM and Event Grid, and without Azure Resource Manager the job failed ten Hangfire retries
    on `DefaultAzureCredential` every day; removing it also clears the job from a Hangfire database an older image
@@ -80,9 +79,8 @@ lines; the OpenTelemetry addition is under "Telemetry (OTLP)"):
 7. **Cookies without `Secure`.** The correlation and nonce cookies are already `SameAsRequest`/`Lax` in the fakes (11b).
    The one cookie left with a hard-coded `Secure = true` and `SameSite=None` is the expiry of those two on the "Correlation
    failed" retry path (`vendor/src/Altinn.Correspondence.API/Auth/DependencyInjection.cs`, `ExpireCookie`, a local function
-   inside upstream's OIDC events, which no `Configure` reaches). Task 63 replaced the cookie policy copy
-   (`fakes/Cookies/`, from task 21b, [`../../reviews/cookies.md`](../../reviews/cookies.md)) with a `#if !LOCALTEST` block
-   there: `#else` `Secure = false` and `SameSite = SameSiteMode.Lax`, so a browser applies the expiry over http. Unlike the
+   inside upstream's OIDC events, which no `Configure` reaches). A `#if !LOCALTEST` block there (task 63,
+   [`../../reviews/cookies.md`](../../reviews/cookies.md)): `#else` `Secure = false` and `SameSite = SameSiteMode.Lax`, so a browser applies the expiry over http. Unlike the
    policy it does not look at the request's scheme (the stack is plain http).
 
 ## The browser download of attachments (task 11b)
@@ -110,7 +108,7 @@ once with `oidcRetry=1`, and a second failure ends at `GeneralSettings:Arbeidsfl
 The cookie decision: `SameSite=Lax` is enough because the callback is a top-level GET redirect on the same site
 (`local.altinn.cloud`), and Lax cookies go with top-level GET navigations even across sites; `SecurePolicy=SameAsRequest` keeps
 `Secure` off over http and would set it behind https. Upstream's best-effort expiry of the cookies on the retry path hard-codes
-`Secure`/`None`, which a browser ignored over http until task 21b; a directive in `ExpireCookie` (task 63; the cookie policy in `fakes/Cookies/` from task 21b before it) now sends it without
+`Secure`/`None`, which a browser ignores over http; a directive in `ExpireCookie` (task 63) sends it without
 `Secure` and as `Lax` on http, so the expiry works (see "Directive sites"). The download needs
 Authentication and this group only; the inbox comes with `--with arbeidsflate`.
 
@@ -129,7 +127,7 @@ Authentication and this group only; the inbox comes with `--with arbeidsflate`.
 
 Not replaced, because production code serves them through the stack: Dialogporten (service-owner API, transmissions,
 activities, purge), Notifications (`future/orders`, status, shipments), Register (the `correspondence/parties/...` lookups),
-Profile's two `correspondence/` lookups (production Profile, the profile component, with its scope check; since task 14
+Profile's two `correspondence/` lookups (production Profile, the profile component, with its scope check;
 they have production semantics: organisations' official addresses from Profile's brreg mirror, seeded from the test data,
 and unit contact points only for addresses users registered for the organisation, not every role holder), the PDP, the Resource Registry, Events, KRR (a
 stand-in in the Register component's fakes, through the production client), Slack (upstream's dev client logs).
@@ -207,8 +205,8 @@ The inspection GUI (task 8) would use `correspondences` as the list and `corresp
 
 1. Here: `correspondence/api/localtest/correspondences`, and production's `GET correspondence/api/v1/correspondence/{id}/details`
    with the sender's token. Swagger is on in Development (path under the proxy not checked).
-2. Dialogporten: the dialog by id through the service-owner API, the end-user API with a code-flow token (task 2), later
-   Arbeidsflate (task 11).
+2. Dialogporten: the dialog by id through the service-owner API, the end-user API with a code-flow token (task 2), and
+   Arbeidsflate (the `arbeidsflate` group).
 3. Notifications: `notifications/api/localtest/inboxes` (Sophie Salt's e-mail, `1337@altinnstudiotestusers.com`, creator
    `digdir`, `sendersReference` `corr-…`).
 4. Events: `events/api/localtest/` (Correspondence's `app.correspondence.*` events; not verified that Events accepts them).
@@ -233,10 +231,9 @@ volume and its `correspondence-blobs` volume (`localtest-v2-correspondence-blobs
   no `initialize-service-owner` is needed (without a service-owner row the default store is used, as in production).
 - KRR (the Register's stand-in) answers `JA` for a person with `reserved: true` in the test data (Rik Forelder, 1003, in the
   seed) and `NEI` for every other seeded person; unknown persons get no entry (`../register/README.md`).
-- Profile's two `correspondence/` lookups are production Profile since task 14 (`../profile/README.md`): unit contact
+- Profile's two `correspondence/` lookups are production Profile (`../profile/README.md`): unit contact
   points are only addresses users registered for the organisation, not every role holder; official addresses come from
-  Profile's brreg mirror, seeded once per organisation from the test data. Run with this group on 2026-10-21 (task 14
-  phase 2, before task 7b): `smoke-test.sh` 43 ok and the 2 `KNOWN` party-id checks, unchanged.
+  Profile's brreg mirror, seeded once per organisation from the test data.
 - **Party ids of any length: no longer a difference.** Every PDP request Correspondence builds
   (`AltinnAuthorizationService.CreateDecisionRequest` → `XacmlRequestFactory.CreateResourceCategory`) looks the party up in
   Register; since upstream #2157 it names it `urn:altinn:partyid:{id}`, which the factory takes whatever its length, so the
@@ -300,12 +297,9 @@ attachment; the reused `session` (a new challenge, no bytes); no cookie (the pic
 at the callback (one restart with `oidcRetry=1`, then the bytes); the restart's expiry of the two cookies without `Secure`
 and not `SameSite=None` (task 21b); the callback without the correlation cookie (one restart, then
 the inbox). `CORRESPONDENCE_RESTART=1` restarts the container and checks that the data remain and no migration runs again.
-79 checks, 82 with the restart (78 and 81 before task 65's event check, 76 and 79 before task 21b); a `FAIL` makes it exit 1. The waits are generous since task 12 (attachments 60 s, a
+79 checks, 82 with the restart; a `FAIL` makes it exit 1. The waits are generous (attachments 60 s, a
 correspondence to `Published` 180 s, the notification 120 s, the activity jobs and the dialog's activities 90 s; each
-returns as soon as it holds): Hangfire polls every 5 s and the first jobs after `env up` are slow, and with the earlier
-limits one check failed on each of two first runs. With them the first run after a fresh `env up --with everything`
-passed 64 of 64 on 2026-10-21 (task 12, after the authorization, events, Dialogporten and adapter tests), and with
-`CORRESPONDENCE_RESTART=1` as the very first test after another fresh `env up`, 67 of 67.
+returns as soon as it holds): Hangfire polls every 5 s and the first jobs after `env up` are slow.
 
 Two orderings matter and are production behaviour: `markasread` needs a `Fetched` status first (`details` or `content` set it)
 and answers 400 once the correspondence is `Read`; and a `confirm` sent while one of the opened or download-started activity
@@ -313,7 +307,7 @@ jobs patches the same dialog gets Dialogporten's 409 (optimistic concurrency) an
 
 ## Telemetry (OTLP)
 
-The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site `src/Altinn.Correspondence.API/Program.cs:66-78`, a pure addition right after production's `ConfigureOpenTelemetry(generalSettings)`: the inlined rule (task 63, in place of the copy of `../shared/fakes/Otlp/`): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the pipeline that call builds in the Integrations project (the Hangfire source, ASP.NET Core with its filter, HttpClient, the Npgsql meters, `RequestFilterProcessor`, `WithLogging`); `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.18.0 (the host's version) in `localtest.build.targets`. The service name is `altinn-correspondence` unless `OTEL_SERVICE_NAME` is set. The Azure Monitor exporters stay off because the fakes force `GeneralSettings:ApplicationInsightsConnectionString` empty.
+The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site `src/Altinn.Correspondence.API/Program.cs:66-78`, a pure addition right after production's `ConfigureOpenTelemetry(generalSettings)`: the inlined rule (task 63): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the pipeline that call builds in the Integrations project (the Hangfire source, ASP.NET Core with its filter, HttpClient, the Npgsql meters, `RequestFilterProcessor`, `WithLogging`); `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.18.0 (the host's version) in `localtest.build.targets`. The service name is `altinn-correspondence` unless `OTEL_SERVICE_NAME` is set. The Azure Monitor exporters stay off because the fakes force `GeneralSettings:ApplicationInsightsConnectionString` empty.
 
 `dotnet build -c Release` of the API host with the overrides: 0 errors, the same 24 upstream warnings (2026-10-26). The host needs Postgres and Redis to start, so it was not run. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): `smoke-test.sh` passed with its OTLP check, and the stack's run left 302 spans, 1371 metric series and 605 log records under `service.name` `correspondence`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line.
 
@@ -328,7 +322,7 @@ this folder, with the Resource Registry's retarget; 82 s with both image builds)
 0 `FAIL`, among them app-lib's five calls on Digdir's party 500006 and the recipient's dialog-token path on party 501337,
 which needed the site before #2157; no "RecipientId is not a valid" in the log. Root 26 `ok`. The log's `fail:` lines are
 the suite's refusals (unknown resource, hash mismatch), the service-owner lookup without a row (the default store is
-used, see "Differences from production") and production's IP-range updater without Azure; none from the PDP path. Evidence `/home/agent/code/.handover/task58-followup/`.
+used, see "Differences from production") and production's IP-range updater without Azure; none from the PDP path.
 
 ### Task 11b, the browser download of attachments (2026-10-21)
 
@@ -342,27 +336,16 @@ correspondence --dev correspondence --dev authentication` on the existing volume
   `download?session=`, 200 with the bytes; Correspondence logged "Successfully validated token for session" and "Authentication
   succeeded with scheme: OpenIdConnect". A code of `localtest-smoke` at the callback: Authentication's `invalid_grant` "Code not
   issued to this client", upstream's restart, then the bytes. A forged `state` is a 404 (`SkipUnrecognizedRequests`, upstream's).
-- `smoke-test.sh`: 76 ok (the 12 new checks first on their own, then the whole test).
 - Chromium (`playwright-cli --browser chromium`): `http://af.local.altinn.cloud:8000`, the picker as Sophie Salt at level 3, the
   inbox, the dialog "Localtest smoke smoke-main" with "1 vedlegg" (`../arbeidsflate/docs/attachment.png`); a click on "Smoke"
   downloaded `smoke.txt` (byte-equal to the blob) with no picker and no further page; Correspondence's log shows the OIDC
   challenge and the validated session for it.
-- Regressions with both groups on: Authentication 32, Arbeidsflate 56, Dialogporten 60, root 26. On the default stack with `--dev
-  authentication`: the platform regression 44 of 44 (`run-platform-regression.sh --no-apps`, the three apps under `studioctl
-  run --dev-frontend`, the monorepo's `src/App/frontend/dist` served on 8080 with `Access-Control-Allow-Origin: *`).
 
 ### Task 7b, the party-id site (2026-10-21)
 
 On main 15813c3 (pin `sha-0485d0a`) with this branch on top, `studioctl env up -r localtest-v2 --with correspondence --dev
 correspondence` on the existing volumes (the rest from the pinned images):
 
-- Build: `dotnet build -c Release` of the API host with the fakes (the "Running without Docker" command, `--no-incremental`):
-  0 errors and the same 24 warnings as without the site (the warning lists compared). The image built in the `env up`.
-- `smoke-test.sh`: 64 ok; then with `CORRESPONDENCE_RESTART=1` 66 ok and 1 FAIL (the inspection API's job list showed a job
-  Hangfire was still creating, without a state; the check now tolerates that), then 67 ok, 67 ok, 67 ok. The first version of
-  the extended recipient path failed twice on production behaviour, both now part of the test: `markasread` after `content` is
-  400 1040 (the content call marks it `Read`), and a `confirm` within milliseconds of the download got Dialogporten's 409 on
-  the dialog patch (the opened and download-started activity jobs were writing the same dialog) and answered 500.
 - `signering-brukerstyrt` under `studioctl run --dev-frontend` (the monorepo's `src/App/frontend/dist` served on 8080 with
   `Access-Control-Allow-Origin: *`; `frontend-test` running beside it, so the Register serves the seed and the apps' data),
   driven with curl as Human Andrefiolin (user 10000, party 600000) with the `AltinnStudioRuntime` cookie and the XSRF header:
@@ -380,9 +363,6 @@ correspondence` on the existing volumes (the rest from the pinned images):
 - Cypress `signering-brukerstyrt/signing.ts` with the group on (the same frontend setup, `MONOREPO` set, nothing else running):
   1 of 1 passing (27 s). Its correspondences: call-to-sign for both persons and the organisation and two receipts, all
   `Published`.
-- With the group on: `../register/smoke-test.sh` 14 ok, `../resource-registry/smoke-test.sh` 43 ok,
-  `../notifications/smoke-test.sh` 64 ok, the root `../../smoke-test.sh` 23 ok, `../dialogporten/smoke-test.sh` 60 ok (after
-  the Correspondence test; it deletes every dialog).
 - With the group off (`env up -r localtest-v2` without `--with`): `/correspondence/...` answers `503` "Component not
   running"; `../../run-platform-regression.sh --no-apps` 44 of 44 (frontend-test, signering-brukerstyrt and
   process-transition-test with `studioctl run --dev-frontend`, the static frontend as above, `MONOREPO` set). It took 50
@@ -404,14 +384,10 @@ party lookup for that organisation; that run was not isolated from the missing f
 - Image build and start: on a fresh Postgres volume (`env reset`) the baked-in `70-correspondence.sh` created the role and
   database and the host applied all 69 EF migrations on Postgres 18.3 as the non-superuser owner; Hangfire created its schema.
   On the earlier volume the host failed with `28P01` until the script ran (see "Known gaps").
-- `smoke-test.sh` with `CORRESPONDENCE_RESTART=1`: 46 ok, 2 `KNOWN` (the party-id gap), 0 FAIL, twice (before and after a
-  machine restart, the second after the `ttd-localtest-correspondence` policy fix). Seen on the way: the publish needs the dialog
+- Seen on the way: the publish needs the dialog
   job first (statuses Initialized, ReadyForPublish, Published within seconds); the notification goes to Notifications as
   `future/orders` with creator `digdir`, `sendersReference` `corr-…`, and is captured and `Delivered`; the dialog-token keys are
   fetched on the first token (`localtest-primary`, `localtest-secondary`).
-- With the group on: `../register/smoke-test.sh` 34 ok (27 + 7 for KRR and the `correspondence/` lookups),
-  `../resource-registry/smoke-test.sh` 41 ok (35 + 6), `../notifications/smoke-test.sh` 64 ok, `../dialogporten/smoke-test.sh`
-  60 ok (before the machine restart, same code), the root `../../smoke-test.sh` 23 ok.
 - With the group off: `/correspondence/...` answers `503` problem details (`component` and `group` `correspondence`, the `--with`
   command) and, for `Accept: text/html`, the same as an HTML page; `../../run-platform-regression.sh --no-apps` 44 of 44
   (apps with `studioctl run --dev-frontend`, the monorepo's built frontend served on 8080 with `Access-Control-Allow-Origin: *`,

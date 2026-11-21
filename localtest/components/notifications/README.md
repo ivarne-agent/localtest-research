@@ -11,7 +11,7 @@ Nothing leaves the machine.
 
 | Path | What |
 | --- | --- |
-| `vendor/` | Unmodified upstream copy (`components/api/src`, `components/shared/src`, the root build files) except two `LOCALTEST` sites, below |
+| `vendor/` | Unmodified upstream copy (`components/api/src`, `components/shared/src`, the root build files) except the `LOCALTEST` sites below |
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: import upstream's root `Directory.Build.props`/`.targets` for the vendored projects, define `LOCALTEST`, compile `fakes/**/*.cs` into the host and embed `fakes/**/*.sql` |
 | `fakes/` | Compiled into the host assembly (namespace `Altinn.Notifications.Localtest`): configuration defaults, the capturing publishers, the responder, the instant endpoints, signing keys, the Maskinporten fake, startup scripts, the inspection API |
 | `postgres-init/60-notifications.sh` | Postgres init script: `notificationsdb` and the roles upstream's migrations expect (`platform_notifications_admin` superuser, `platform_notifications`), passwords from the Postgres container's environment (`PLATFORM_NOTIFICATIONS_ADMIN_PASSWORD`, `PLATFORM_NOTIFICATIONS_PASSWORD`, set from the manifest, which gives Notifications the same values as `PostgreSQLSettings__NotificationsDbAdminPwd` / `__NotificationsDbPwd`). Idempotent; for an existing volume, where Postgres skips init scripts, run it by hand: `podman exec -i localtest-v2-postgres sh < components/notifications/postgres-init/60-notifications.sh` |
@@ -20,7 +20,7 @@ Nothing leaves the machine.
 
 ## Directive sites in `vendor/`
 
-All three in `components/api/src/Altinn.Notifications/Program.cs`:
+All four in `components/api/src/Altinn.Notifications/Program.cs` (site 4 is under "Telemetry (OTLP)"):
 
 1. After `SetConfigurationProviders`, a pure addition: `#if LOCALTEST` `AddLocaltestConfiguration(builder.Configuration)`
    `#endif`. `ConfigureServices` reads `GeneralSettings`, `PlatformSettings` and the process loop settings eagerly, so
@@ -30,7 +30,7 @@ All three in `components/api/src/Altinn.Notifications/Program.cs`:
    string and starts hosted services that connect, so it cannot be neutralised by configuration or a later `Replace`.
 3. Service discovery (task 25): a pure `#if LOCALTEST` addition right after `WebApplication.CreateBuilder` calls
    `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` (`fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`), so
-   factory clients resolve `http://<service>/` from `services__<service>__http__0`; since task 40 without pass-through: a
+   factory clients resolve `http://<service>/` from `services__<service>__http__0`, without pass-through: a
    name without an entry fails at once, a real host (a dot, an IP, `localhost`) is used as it is ([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)).
 
 **Service names (task 40):** Profile, the Register and the PDP are called as `http://profile/profile/api/v1/`,
@@ -103,7 +103,7 @@ Bound from `Localtest:Notifications` (environment `Localtest__Notifications__…
 
 | Setting | Default | |
 | --- | --- | --- |
-| `PlatformEndpoint` | `http://local.altinn.cloud:8000/` | The platform origin; the OpenID endpoint and `GeneralSettings:BaseUri` (response links) derive from it (the services are called by name since task 40) |
+| `PlatformEndpoint` | `http://local.altinn.cloud:8000/` | The platform origin; the OpenID endpoint and `GeneralSettings:BaseUri` (response links) derive from it (the services are called by name, task 40) |
 | `ResetOnStart` | `false` | Empty the notificationsdb data tables and the capture at start (`fakes/Startup/reset-on-start.sql`). Off by default: orders, notifications and inboxes persist across restarts like Storage's data; `studioctl env reset` removes everything |
 | `ResultDelayMs`, `DeliveryReportDelayMs`, `ClaimCommitTimeoutSeconds` | 100, 500, 30 | The responder, above |
 
@@ -140,8 +140,7 @@ and numbers exactly as stored. Production Notifications then decides what it acc
 - **SMS numbers are validated.** Direct SMS recipients must be E.164 (`+4799123456`): a bare eight-digit number is
   answered `400`. For contact points from Profile, Notifications adds `+47` itself to a bare eight-digit number that
   starts with 4 or 9, and then validates it with libphonenumber; a number that fails is dropped
-  (`Failed_RecipientNotIdentified`, nothing captured). Before schema v3 that was the seed's `87654321` for Sophie Salt
-  (1337) and 1002, 1003, 12345 (`+4787654321` is not valid either). Since v3 ([`../../testdata/`](../../testdata/README.md))
+  (`Failed_RecipientNotIdentified`, nothing captured). In the seed ([`../../testdata/`](../../testdata/README.md))
   every seeded person has a valid `+47` number and gets both e-mail and SMS: Sophie Salt
   (`1337@altinnstudiotestusers.com`, `+4799001337`), Kari Nordvik (2002, `kari.nordvik@test.com` and `+4791234567`),
   Pengelens Partner (1001, `test@test.com` and `+4799315829`).
@@ -166,8 +165,7 @@ and numbers exactly as stored. Production Notifications then decides what it acc
 - **Behaviour change with production Profile (task 14): unit contact points are only self-registered addresses.**
   Production Profile's `units/contactpoint/lookup` returns the addresses users registered for the organisation
   themselves (professional notification settings: an address verified through Profile's verification code, then
-  registered for the party, optionally for given resources), not every holder of a role or access package there, which
-  the Register component's fake returned before. With the seed alone it returns no users, so an organisation order
+  registered for the party, optionally for given resources), not every holder of a role or access package there. With the seed alone it returns no users, so an organisation order
   reaches only the official addresses. A tester who wants a person's address on an organisation's orders registers it
   through Arbeidsflate or with curl as that user (`users/current/verification/send` and `verify`, the code is in this
   component's inbox for the address, then `PUT users/current/notificationsettings/parties/{partyUuid}`; the profile
@@ -198,7 +196,7 @@ likewise `platform_notifications`), `PostgreSQLSettings__MigrationScriptPath` as
 
 ## Telemetry (OTLP)
 
-The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site 4, `components/api/src/Altinn.Notifications/Program.cs:191-205`: `AddAzureMonitorTelemetryExporters` (production's own `OtelSettings:Endpoint` traces exporter and the Azure Monitor exporters) under `#if !LOCALTEST`, `#else` the inlined rule (task 63, in place of the copy of `../shared/fakes/Otlp/`): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (ASP.NET Core, HttpClient, Npgsql, Wolverine, the background source, `RequestFilterProcessor`, `WolverineActivityNameProcessor`, its meter, the logs). The host already references `OpenTelemetry.Exporter.OpenTelemetryProtocol` (1.19.1, central package management). The service name is `platform-notifications` unless `OTEL_SERVICE_NAME` is set. `OtelSettings__Endpoint` no longer does anything, and the fakes no longer force it or `ApplicationInsights:ConnectionString` empty.
+The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site 4, `components/api/src/Altinn.Notifications/Program.cs:191-205`: `AddAzureMonitorTelemetryExporters` (production's own `OtelSettings:Endpoint` traces exporter and the Azure Monitor exporters) under `#if !LOCALTEST`, `#else` the inlined rule (task 63): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (ASP.NET Core, HttpClient, Npgsql, Wolverine, the background source, `RequestFilterProcessor`, `WolverineActivityNameProcessor`, its meter, the logs). The host already references `OpenTelemetry.Exporter.OpenTelemetryProtocol` (1.19.1, central package management). The service name is `platform-notifications` unless `OTEL_SERVICE_NAME` is set. `OtelSettings__Endpoint` does nothing under `LOCALTEST`, and the fakes do not force it or `ApplicationInsights:ConnectionString` empty.
 
 `dotnet build -c Release` of the host with the overrides: 0 errors, no new warnings (2026-10-26). The host needs Postgres to start, so it was not run. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): `smoke-test.sh` passed with its OTLP check, and the stack's run left 10136 spans, 834 metric series and 5346 log records under `service.name` `notifications`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line.
 
@@ -227,10 +225,5 @@ after `env reset`, Postgres 18.3:
   `capturedAt`, and the log has no "applying the result anyway" (claim not committed in 30 s) and no "could not deliver"
   line; over all runs the database holds only `Delivered` and the three expected `Failed_RecipientNotIdentified` (Sophie's
   bare `87654321`), nothing left in `New` or `Sending`.
-- Superseded 2026-10-21 (schema v3 seed, task 18): Sophie's bare `87654321` and the organisation's 422 were seed data
-  (eight-digit numbers, no official addresses); every seeded person now has a valid `+47` number and DDG Fitness and
-  Digitaliseringsdirektoratet have official addresses (see "Recipients and the seed").
 - Restart: `podman restart` of the container keeps the 40 captured messages and the production tables (`ResetOnStart` is off).
 - Memory: `podman stats --no-stream` 133 MB, 5 % CPU idle with the six process loops at a 1 s delay.
-- Regressions with the component running: root `smoke-test.sh` 23 ok, `components/register/smoke-test.sh` 24 ok (20 before
-  the four contact point checks), `components/resource-registry/smoke-test.sh` 35 ok, `components/events/smoke-test.sh` 22 ok.

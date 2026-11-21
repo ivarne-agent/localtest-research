@@ -17,7 +17,7 @@ create or update the dialog in Dialogporten, and write `dialog.id` back into the
 
 | Path | What |
 | --- | --- |
-| `vendor/` | `Altinn/altinn-dialogporten-adapter` at `86364b8`: the WebApi host and the Contracts project, unmodified except four `#if !LOCALTEST` sites and three additive `#if LOCALTEST` hooks (listed in `vendor/UPSTREAM.md`, with the re-pin recipe) |
+| `vendor/` | `Altinn/altinn-dialogporten-adapter` at `86364b8`: the WebApi host and the Contracts project, unmodified except the `#if !LOCALTEST` sites and additive `#if LOCALTEST` hooks below (listed in `vendor/UPSTREAM.md`, with the re-pin recipe) |
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: import upstream's `Directory.Build.props` (net10.0, nullable, `AnalysisMode=Recommended`), define `LOCALTEST`, turn warnings-as-errors off, compile `fakes/` into the host |
 | `fakes/` | Compiled into the host (namespace `Altinn.DialogportenAdapter.WebApi.Localtest`): configuration defaults, the enqueue endpoint, the link helper, and `Maskinporten/`, an unchanged copy of `../shared/fakes/Maskinporten/` |
 | `.editorconfig` | Silences two analyzer rules (`CA1716`, `CA5351`) for the Maskinporten copy only, which upstream's `Recommended` analysis flags; the copy stays byte-equal to the shared one |
@@ -41,7 +41,7 @@ All in `vendor/src/Altinn.DialogportenAdapter.WebApi/`, lines in `vendor/UPSTREA
 4. `Features/Command/Sync/StorageDialogportenDataMerger.cs`, `element.SelfLinks.Platform` in the attachment and the
    transmission-attachment factory: Storage hard-codes `https://platform.{host}/storage/...` in its Interface package;
    `#else` `LocaltestLinks.ToLocalPlatformUrl` puts the same path on the stack's origin.
-5. `Program.cs`, four additions: service discovery right after `CreateBuilder` (task 25; since task 40 `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` from `fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`, without pass-through: a name without an entry fails at once, a real host is used as it is; [`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)), the configuration defaults before `ConfigureDialogportenAdapterServices` (which reads
+5. `Program.cs`, four additions: service discovery right after `CreateBuilder` (task 25; `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` from `fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`, without pass-through: a name without an entry fails at once, a real host is used as it is; [`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)), the configuration defaults before `ConfigureDialogportenAdapterServices` (which reads
    the settings eagerly), the service replacements after it (the Maskinporten fake must replace the package's `TryAdd`),
    and the localtest routes after the production ones.
 
@@ -133,8 +133,9 @@ The runtime starts the `dialogporten-adapter` container (studioctl: `localtest-v
 `Localtest__Adapter__PlatformEndpoint` set to the public origin. It listens on 5011 (no host port; its `/health` is
 checked from inside the stack's network) and the front door routes `/storage/dialogporten` to it by
 `services__dialogporten-adapter__http__0`, before Storage's `/storage`. Without the group there is no container and no
-`services__` address: `/storage/dialogporten/...` answers 503 problem details ("Component not
-running", `component: dialogporten-adapter`, `group: dialogporten`), which Storage's handler takes for "not running".
+`services__` address: the front door answers `/storage/dialogporten/...` with 503 problem details ("Component not
+running", `component: dialogporten-adapter`, `group: dialogporten`), and Storage's handler, which finds no address for
+the name, takes it for "not running".
 Image `ghcr.io/ivarne-agent/localtest-research/localtest-dialogporten-adapter` at the manifest's pin;
 `--dev-dialogporten-adapter` builds it from this folder.
 
@@ -165,7 +166,7 @@ hosts and Redis (318, 148, 177 and 7 MB at the same moment) the group takes abou
 
 ## Telemetry (OTLP)
 
-The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site `Common/Extensions/ServiceCollectionExtensions.cs:56-65`: production's `ConfigureTelemetry` (`UseAzureMonitor`, which brings its own ASP.NET Core and HttpClient instrumentation and throws without a connection string) under `#if !LOCALTEST`, `#else` `fakes/LocaltestAdapterTelemetry.cs`: when the variable is set, the same pipeline without Azure Monitor (the `HealthCheckFilterProcessor`, `service.name` `platform-dialogporten-adapter`, ASP.NET Core and HttpClient traces and metrics) plus `UseOtlpExporter()` (which adds the logs), the environment detector after that resource and the `System.Net.Http.HttpClient.Otlp` log category at Warning (inlined in task 63; a copy of `../shared/fakes/Otlp/` before); nothing otherwise. `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.15.3, the OpenTelemetry version `Azure.Monitor.OpenTelemetry.AspNetCore` 1.6.0 resolves, in `localtest.build.targets`. Production samples 5 % of traces; here the SDK default (everything) applies. The fakes no longer force `ApplicationInsights:Enabled=false`.
+The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site `Common/Extensions/ServiceCollectionExtensions.cs:56-65`: production's `ConfigureTelemetry` (`UseAzureMonitor`, which brings its own ASP.NET Core and HttpClient instrumentation and throws without a connection string) under `#if !LOCALTEST`, `#else` `fakes/LocaltestAdapterTelemetry.cs`: when the variable is set, the same pipeline without Azure Monitor (the `HealthCheckFilterProcessor`, `service.name` `platform-dialogporten-adapter`, ASP.NET Core and HttpClient traces and metrics) plus `UseOtlpExporter()` (which adds the logs), the environment detector after that resource and the `System.Net.Http.HttpClient.Otlp` log category at Warning (inlined in task 63); nothing otherwise. `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.15.3, the OpenTelemetry version `Azure.Monitor.OpenTelemetry.AspNetCore` 1.6.0 resolves, in `localtest.build.targets`. Production samples 5 % of traces; here the SDK default (everything) applies. The fakes do not force `ApplicationInsights:Enabled=false`.
 
 `dotnet build -c Release` of the host with the overrides: 0 errors, no new warnings (2026-10-26). The host was run without Docker against a fake OTLP/HTTP collector (2026-10-26): with the variable and `http/protobuf`, `/v1/traces`, `/v1/metrics` and `/v1/logs` arrived named `platform-dialogporten-adapter`; without it nothing arrived and the log has no exporter line. The `GET /health` span is exported although the health filter is meant to drop it: the filter sets `IsAllDataRequested = false` in `OnEnd`, which the OTLP exporter does not check (it exports what is `Recorded`); whether Azure Monitor drops it in production was not checked. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): `smoke-test.sh` passed with its OTLP check, and the stack's run left 123 spans, 985 metric series and 29 log records under `service.name` `dialogporten-adapter`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line.
 
@@ -182,21 +183,12 @@ Stack: `studioctl env up -r localtest-v2 --with dialogporten --dev dialogporten 
   503 problem details with `component: dialogporten-adapter` and `group: dialogporten`, the instance got no `dialog.id`, and
   Storage logged exactly one line for it: `Dialogporten sync of instance 500000/{guid} dropped: the Dialogporten adapter is
   not running (the dialogporten group is off?): 503 from http://local.altinn.cloud:8000/storage/dialogporten/api/localtest/enqueue`.
-- Regressions with the group on (2026-10-21, same images): `../events/smoke-test.sh` 22 of 22 (run first), `../dialogporten/smoke-test.sh`
-  60 of 60, this smoke test 39 of 39, the root `../../smoke-test.sh` 23 of 23; no outbox warning in Storage's log, nothing in the
-  adapter's error queue. `../storage/smoke-test.sh` was not run: it needs ports 8000 and 5433 free (the stack down).
 - On the default stack (group off, outbox on, `--dev storage`), 2026-10-21: `./smoke-test.sh --off` 7 of 7 and
   `../../run-platform-regression.sh --no-apps` (apps started with `studioctl run --dev-frontend`, the monorepo's built
   `src/App/frontend/dist` served on port 8080 with `Access-Control-Allow-Origin: *`): 44 of 44 Cypress tests in the six specs, no retries.
   The static server needs that CORS header: the app loads the bundle as a cross-origin module script, and without it every page renders
   empty (the first attempt failed every spec for that reason).
-- Found on the way, and fixed:
-  - Dialogporten refused every dialog the adapter made with 400 `'Url' is not a well-formatted HTTPS URL.` (GUI actions,
-    the API action): production's validators require https and the stack is http. Fixed with one `#if !LOCALTEST` site in
-    Dialogporten's Application project (`../dialogporten/README.md`, "Directive sites"), not in the adapter, so the dialogs
-    carry the real local links.
-  - Storage's first handler run logged a JasperFx warning ("Utilizing service location ...") because the client was a typed
-    `HttpClient`; it is now a singleton over a named client, and the default stack's log has no outbox warning.
+- Found on the way:
   - The smoke test's own instance events must carry `processInfo` as the app's do: an `EndTask` event without it makes the
     adapter's merger throw (`NullReferenceException` in `FindCreatedForDateElements`), which Wolverine moves to the error
     queue after the production policy. Production apps always send it.
@@ -208,11 +200,8 @@ Stack: `studioctl env up -r localtest-v2 --with dialogporten --dev dialogporten 
   few seconds after the Dialogporten one.
 - Order matters for `../events/smoke-test.sh`: right after this smoke test, Dialogporten's events for the test's dialog
   (`dialogporten.dialog.updated.v1`, `...transmission.created.v1`, `...deleted.v1` and others, six in all) arrive in the
-  Events component a few seconds later, after its reset, and its "stored once" check fails; run on its own it passes 22 of 22.
+  Events component a few seconds later, after its reset, and its "stored once" check fails; run on its own it passes.
 
 Not verified: Arbeidsflate (task 11) using the links, attachments opened through `authentication?goto=` in a browser,
-and an archived instance's go-to link followed to the receipt (the `receipt` group serves it since task 16; no test
+and an archived instance's go-to link followed to the receipt (the `receipt` group serves it; no test
 chains the two).
-
-Superseded 2026-10-21: the published image is pinned (`sha-3c9b03f`, proven with `--with everything`; since task 27 the
-pin is in the manifest, `sha-6d928ad` on 2026-10-23), so `--with dialogporten` no longer needs `--dev dialogporten-adapter`.

@@ -75,8 +75,7 @@ Register is an `AltinnServiceDefaults` host (`Altinn.Authorization.ServiceDefaul
     `RegisterHost.cs:249-251` once the other hook items are done too.
   - Upstream: [altinn-auth#4054](https://github.com/Altinn/altinn-auth/issues/4054) (canonical test-data corpus and
     seeding) and [altinn-auth#4060](https://github.com/Altinn/altinn-auth/issues/4060), open.
-  - Detail: [`../../planned-components/register/README.md`](../../planned-components/register/README.md),
-    [`../../planned-components/register/production-register-analysis.md`](../../planned-components/register/production-register-analysis.md).
+  - Detail: [`../../planned-components/register/production-register-analysis.md`](../../planned-components/register/production-register-analysis.md).
 
 - [ ] **Platform access token keys without Key Vault.** In `Altinn.Common.AccessToken` (`Altinn/altinn-accesstoken`),
       let `PublicSigningKeyProvider` read the `{issuer}-access-token-public-cert` certificates from a configured file

@@ -9,8 +9,7 @@ migrations, the KRR and organisation sync jobs, and the Register, PDP and Notifi
 Only the two registers outside the stack are replaced, by stand-ins that read the test data from the Register component,
 so test users' contact details and organisations' official addresses reach Profile through production's own sync code.
 
-Until task 14 the Register component answered `/profile` with three fake controllers; they are deleted, and the route is
-this component's (container port 5030, no host port; the front door routes `/profile` to it by
+The route `/profile` is this component's (container port 5030, no host port; the front door routes `/profile` to it by
 `services__profile__http__0`, see [`../../CONVENTIONS.md`](../../CONVENTIONS.md)).
 
 In the default stack it starts after Postgres and the Register (its only deps: the database, and the test data for the
@@ -20,7 +19,7 @@ request-time dependencies of Profile only, so they cannot be its deps.
 
 | Path | What |
 | --- | --- |
-| `vendor/` | Unmodified upstream copy (`src/`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.editorconfig`, `stylecop.json`) except two additive `LOCALTEST` sites, below |
+| `vendor/` | Unmodified upstream copy (`src/`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.editorconfig`, `stylecop.json`) except four `LOCALTEST` sites, below |
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: define `LOCALTEST` for the vendored projects and compile `fakes/**/*.cs` into the host (upstream has no `Directory.Build.props` to import) |
 | `fakes/` | Compiled into the host assembly (namespace `Altinn.Profile.Localtest`), table below |
 | `postgres-init/80-profile.sh` | Postgres init script: `profiledb` owned by `platform_profile_admin` (not a superuser) and the login role `platform_profile`, passwords from the Postgres container's environment (`PLATFORM_PROFILE_ADMIN_PASSWORD`, `PLATFORM_PROFILE_PASSWORD`, set from the manifest, which gives Profile the same values as `PostgreSqlSettings__ProfileDbAdminPwd` / `__ProfileDbPwd`). Postgres runs init scripts only on an empty volume, so **a volume created before this component needs `studioctl env reset -r localtest-v2 -y` once** (as Correspondence's does), or this script by hand: `podman exec -i localtest-v2-postgres sh < components/profile/postgres-init/80-profile.sh` |
@@ -29,7 +28,8 @@ request-time dependencies of Profile only, so they cannot be its deps.
 
 ## Directive sites in `vendor/`
 
-Three, all in `src/Altinn.Profile/Program.cs`, all pure additions; there is no `#if !LOCALTEST`:
+Four, all in `src/Altinn.Profile/Program.cs`: three pure additions, below, and the telemetry replacement (site 4,
+[Telemetry](#telemetry-otlp)):
 
 1. After `SetConfigurationProviders(builder.Configuration);`: `#if LOCALTEST`
    `AddLocaltestConfiguration(builder.Configuration)` `#endif`. `AddRegisterService` reads the connection string,
@@ -39,7 +39,7 @@ Three, all in `src/Altinn.Profile/Program.cs`, all pure additions; there is no `
    `AddRegisterService` and `AddMaskinportenClient`, whose KRR and brreg clients it replaces.
 3. Service discovery (task 25): a pure `#if LOCALTEST` addition right after `WebApplication.CreateBuilder` calls
    `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` (`fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`), so
-   factory clients resolve `http://<service>/` from `services__<service>__http__0`; since task 40 without pass-through: a
+   factory clients resolve `http://<service>/` from `services__<service>__http__0`, without pass-through: a
    name without an entry fails at once, a real host (a dot, an IP, `localhost`) is used as it is ([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)).
 
 **Service names (task 40):** the Register (`http://register/register/api/`, its localtest API for the seed included), the
@@ -61,7 +61,7 @@ PDP (`http://authorization/authorization/api/v1/`) and Notifications (`http://no
 | `Startup/LocaltestSync.cs` | 75 | | runs the KRR sync, the organisation sync (each under its job's lease) and the settings seed, at start and on demand |
 | `Inspection/LocaltestProfileController.cs` | 139 | nothing | `profile/api/localtest/` (below) |
 
-987 lines in all (the plan estimated about 660 without the organisation address seed and the brreg echo).
+987 lines in all.
 
 ## The seed: what is written when, and what wins
 
@@ -214,7 +214,7 @@ On a machine whose default SDK is a preview (11.0), pin 10.0 with a `global.json
 
 ## Telemetry (OTLP)
 
-The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site 4, in `src/Altinn.Profile/Program.cs`: `AddAzureMonitorTelemetryExporters` under `#if !LOCALTEST`, `#else` the inlined rule (task 63, in place of the copy of `../shared/fakes/Otlp/`): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (its source, ASP.NET Core, HttpClient, EF Core, `RequestFilterProcessor`, its meter, the logs); `OpenTelemetry.Exporter.OpenTelemetryProtocol` in `localtest.build.targets` at the host's OpenTelemetry version (1.20.0 since the sync to `d0cd92d`; `vendor-sync.py check profile` warns when the two part). The service name is `platform-profile` unless `OTEL_SERVICE_NAME` is set. The fakes no longer force `ApplicationInsights:ConnectionString` empty: nothing reads it under `LOCALTEST`.
+The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site 4, in `src/Altinn.Profile/Program.cs`: `AddAzureMonitorTelemetryExporters` under `#if !LOCALTEST`, `#else` the inlined rule (task 63): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (its source, ASP.NET Core, HttpClient, EF Core, `RequestFilterProcessor`, its meter, the logs); `OpenTelemetry.Exporter.OpenTelemetryProtocol` in `localtest.build.targets` at the host's OpenTelemetry version (1.20.0 since the sync to `d0cd92d`; `vendor-sync.py check profile` warns when the two part). The service name is `platform-profile` unless `OTEL_SERVICE_NAME` is set. The fakes do not force `ApplicationInsights:ConnectionString` empty: nothing reads it under `LOCALTEST`.
 
 After the sync to `d0cd92d` (2026-10-27, TODO.md task 58: OpenTelemetry and the exporter at 1.20.0), on a local image with `--dev-profile`: `smoke-test.sh` 52 of 52, 53 of 53 with `--with monitoring` and its OTLP span check; root 26 of 26. `dotnet build -c Release` of the host with the overrides: 0 errors, no new warnings (2026-10-26). The host needs Postgres to start, so it was not run. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): `smoke-test.sh` passed with its OTLP check, and the stack's run left 890 spans, 1146 metric series and 2028 log records under `service.name` `profile`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line.
 
@@ -224,20 +224,12 @@ After the sync to `d0cd92d` (2026-10-27, TODO.md task 58: OpenTelemetry and the 
 `studioctl env up -r localtest-v2 --dev profile --dev register --dev resource-registry --dev postgres`.
 
 - `smoke-test.sh`: 52 of 52, twice in a row (the second run against the first one's data), and again after the database
-  was dropped and recreated. Two fixes came out of the first run: brreg registry ids must fit Profile's `registry_id`
-  (`varchar(32)`), and the status endpoint must read the migration history as the admin role.
+  was dropped and recreated.
 - The six migrations ran on Postgres 18.3 with `platform_profile_admin` as owner, not a superuser.
 - Start: healthy 2.7 s after `podman start` on an empty `profiledb` (six migrations, KRR sync of 7 persons, both
   organisations' addresses, 8 settings rows, before Kestrel listens), 2.6 s on a restart with the data in place.
   `env up` of the whole default stack with the four `--dev` images built beforehand: 18 to 27 s.
 - Memory (`podman stats`): 160 to 180 MB after the smoke test, about 120 MB idle with every group up. Image 184 MB.
-- The other suites on the same stack: Register 14, Resource Registry 43 (41 + the 2 new), Authentication 30 (32 with
-  `--with everything`; the other 2 need Dialogporten), Authorization 30, Notifications 64 (organisation recipients, the
-  DDG Fitness Oslo fallback and Rik Forelder reserved, now through production Profile), root 23. All pass.
-- `--with everything`: Correspondence 43 ok + 2 `KNOWN` (unchanged), Receipt 27, Dialogporten 60, Authentication 32,
-  Dialogporten adapter 39 (34 on its first run straight after `env up`: the first service-owner `GET dialogs/{id}` answered
-  404, the known ordering flake in `../dialogporten-adapter/README.md`; 39 of 39 on the rerun; Profile is not on that
-  path).
 - `../../run-platform-regression.sh --no-apps` (apps under `studioctl run --dev-frontend`, the monorepo's built frontend on
   8080 with `Access-Control-Allow-Origin: *`): 44 of 44. `party-selection.ts` "Does not prompt for party when user has
   doNotPromptForParty=true even with multiple parties" logs in as 1001, whose setting comes from the seed through

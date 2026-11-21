@@ -10,7 +10,7 @@ registered clients (authorization code with PKCE, refresh, logout), with two cli
 
 | Path | What |
 | --- | --- |
-| `vendor/` | Unmodified upstream copy except two `#if` sites (`git diff` against the baseline commit shows them); syncing is described in `vendor/UPSTREAM.md` |
+| `vendor/` | Unmodified upstream copy except the `#if` sites below (`git diff` against the baseline commit shows them); syncing is described in `vendor/UPSTREAM.md` |
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: define `LOCALTEST`, relax the documentation rules, compile `fakes/` into the host |
 | `fakes/` | Compiled into the host assembly (its interfaces live there): configuration and DI composition (`LocaltestAuthenticationExtensions.cs`, `LocaltestAuthenticationOptions.cs`), the seeded OIDC clients (`LocaltestOidcClients.cs`), key providers (`Keys/`), the level table (`Login/LocaltestAuthLevels.cs`), in-memory repositories (`Persistence/`), cookies without `Secure` on http (`Cookies/`, a copy of `../shared/fakes/Cookies/`) |
 | `smoke-test.sh` | Against the running stack: the browser sign-in, and the OIDC provider for the seeded clients (see [Verified](#verified)) |
@@ -20,8 +20,7 @@ registered clients (authorization code with PKCE, refresh, logout), with two cli
 
 Service discovery (task 25) needs no site: `AltinnHost.CreateWebApplicationBuilder` already registers
 `AddServiceDiscovery()` and `ConfigureHttpClientDefaults(... AddServiceDiscovery())` through `AddAltinnServiceDefaults`
-([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)). Since task 40
-`AddLocaltestAuthentication` removes its pass-through provider (`LocaltestServiceDiscovery.AddLocaltestServiceEndpointProviders`,
+([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)). `AddLocaltestAuthentication` removes its pass-through provider (`LocaltestServiceDiscovery.AddLocaltestServiceEndpointProviders`,
 `fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`; ServiceDefaults has no setting for it): a service name without
 an entry fails at once, a real host (the public origin, altinncdn.no, a client's logout URL) is used as it is.
 
@@ -45,7 +44,7 @@ an entry fails at once, a real host (the public origin, altinncdn.no, a client's
 cookie it writes: `AltinnPartyId`, `AltinnPartyUuid`, `AltinnStudioRuntime` and `altinnsession` at sign-in and on
 re-issue (`OidcServerService.cs`, `AuthenticationController.cs`), their expiries at logout and on a failed refresh, and
 the deletions of `AltinnLogoutInfo` and `AltinnStudioRuntime` (`LogoutController.cs`); twelve places in four files. The
-stack is plain http, where a browser refuses a `Secure` cookie, so the front doors used to remove the flag. Instead of
+stack is plain http, where a browser refuses a `Secure` cookie. Instead of
 twelve `#if !LOCALTEST` blocks, `fakes/Cookies/LocaltestCookiePolicy.cs` (a copy of `../shared/fakes/Cookies/`) adds
 ASP.NET Core's cookie policy middleware in front of the host's pipeline through an `IStartupFilter`, registered from
 `AddLocaltestAuthentication`: on a request that is not https every cookie appended or deleted loses `Secure`, and a
@@ -79,16 +78,14 @@ Everything else is configuration (`fakes/LocaltestAuthenticationExtensions.cs`):
   `consumer` organisation number. `MaskinportenWellKnownConfigEndpoint` and the alternative are still forced to the
   fake, and read by nothing on the stack.
 - `PlatformSettings:ApiProfileEndpoint` points at the profile component (production Profile, `http://profile/profile/api/v1/`),
-  which answers `internal/user` (`Localtest:Authentication:ProfileEndpoint` overrides it). Until task 14 the register component
-  answered it.
+  which answers `internal/user` (`Localtest:Authentication:ProfileEndpoint` overrides it).
 - Everything derived from `GeneralSettings:PlatformEndpoint` is forced (the vendored `appsettings.json` carries at22
   values); `PlatformEndpoint` itself comes from the environment. The calls to other services are forced to service
-  names (task 40, replacing `Localtest:Authentication:InternalPlatformEndpoint`): Notifications, Profile, the Resource
+  names (task 40): Notifications, Profile, the Resource
   Registry, the Register (v1 and v2 internal), the PDP and Access Management (`AccessManagementSettings:ApiAccessManagementEndpoint`,
   at22 upstream) as `http://<service>/<prefix>/…`; its own OpenID metadata for the JwtCookie handler stays public.
 - `GeneralSettings:OidcRefreshTokenPepper` is `bG9jYWx0ZXN0LXBlcHBlcg==`, base64 of `localtest-pepper`: production
-  decodes it (`Convert.FromBase64String`) to hash client secrets and refresh tokens. (It was the plain string until
-  2026-10-20, which made every client-secret check answer `invalid_client` "Server configuration error".)
+  decodes it (`Convert.FromBase64String`) to hash client secrets and refresh tokens.
 - `OidcProviders:idporten:LogoutEndpoint` is the fake ID-porten's `endsession`, where `openid/logout` sends the browser.
 - `Localtest:Authentication:OidcClients` seeds the registered clients (`LocaltestOidcClients.cs`).
 - No database, no migrations, no audit log, no Key Vault.
@@ -192,7 +189,7 @@ design (`isAuthCookie`). Dialogporten's end-user API identifies a person by `pid
 - **`post_logout_redirect_uri` is not honoured.** With a session the redirect is always the upstream logout; production
   never reads the client's post-logout URIs (its repository does not even map them). They are seeded for completeness.
 - **Front-channel logout is server-side**, so `authentication` must resolve the client's host: `af.local.altinn.cloud`
-  is an ingress host of studioctl's topology since task 11, which every container maps to the host gateway. A failed
+  is one of the stack's public host names, which every container maps to the host gateway. A failed
   call is logged and logout continues.
 - **A revoked family is never replaced** for the same (client, subject, session): production's unique constraint keeps
   it and `GetOrCreateFamilyAsync` throws, so after reuse detection a code issued from the same session (browser session
@@ -211,19 +208,12 @@ tail sampling), Npgsql tracing through `AddAltinnPostgresDataSource`, Authentica
 without it, and only with a connection string, which localtest never has). Its resource detector sets
 `service.name` `authentication` after the SDK's environment detector, so `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` are
 ignored and `service.instance.id` is the container's host name. Both runtimes set `OTEL_SERVICE_NAME` to that same
-name (the manifest name), so localtest adds nothing and no vendored file changes. Until task 61 (2026-10-28) the fakes'
-hook called `AddLocaltestOtlpResource` (a copy of `../shared/fakes/Otlp/`) to let the variables win; it changed no
-name under studioctl or Aspire, so it was removed ([`TODO.md`](../../../TODO.md) section 61). `AddLocaltestOtlp` was never an option:
+name (the manifest name), so localtest adds nothing and no vendored file changes ([`TODO.md`](../../../TODO.md) section 61). `AddLocaltestOtlp` is not an option:
 `UseOtlpExporter()` throws next to ServiceDefaults' own exporters.
 
-Verified without the call (2026-10-28, task 61, a local image, `env up -r localtest-v2 --with monitoring`): `smoke-test.sh` 33 `ok` with its OTLP check;
+Verified (2026-10-28, task 61, a local image, `env up -r localtest-v2 --with monitoring`): `smoke-test.sh` 33 `ok` with its OTLP check;
 under `service.name` `authentication` and `service.instance.id` the container's host name, 308 spans, 670 metric series, 31 log records in VictoriaTraces,
-VictoriaMetrics and VictoriaLogs (evidence `/home/agent/code/.handover/otlp-resource-workaround-removal/`).
-
-Verified 2026-10-26, with the call, without the stack (the host run as a process with `ASPNETCORE_ENVIRONMENT=Development`, a fake OTLP/HTTP collector on a loopback
-port, `http/protobuf`): with the variable and `OTEL_SERVICE_NAME=from-env`, `/v1/traces`, `/v1/metrics` and `/v1/logs`
-arrive with `service.name` `from-env`; with the variable alone, `authentication`; without it nothing reaches the collector or the
-SDK defaults (4317, 4318). Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): `smoke-test.sh` passed with its OTLP check, and the stack's run left 566 spans, 724 metric series and 128 log records under `service.name` `authentication`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line. A 150 s capture of SYNs and UDP in its network namespace during the smoke tests showed no lookup of `otel-collector` and nothing to 4317 or 4318.
+VictoriaMetrics and VictoriaLogs.
 
 ## Verified
 
@@ -237,35 +227,17 @@ exchange with its secret and verifier; the helper's tokens for user 1337 (`pid` 
 identity number, `nonce`, `sid`, `aud`); `invalid_client` for a wrong secret, `invalid_grant` for a spent code;
 refresh rotation and reuse detection; logout through `endsession` and `handleloggedout`, after which the session's
 refresh token is refused; and, with the dialogporten group up, Dialogporten's end-user dialog list with the code-flow
-access token (the cookie JWT, without `pid`, is refused with 403). Since task 21b also the sign-in's callback straight on
-Authentication (`authentication:5101`, from inside the stack's network since task 27a): its four cookies without `Secure`, and the same attributes through the front door. That
-is 34 checks with the group and 32 without it, where the last two are skipped. Since task 67 seven more for the
-Maskinporten exchange: an app's local client (`ttd-localtest`) exchanges to `ttd` without `test=true`, another client of
+access token (the cookie JWT, without `pid`, is refused with 403). Also the sign-in's callback straight on
+Authentication (`authentication:5101`, from inside the stack's network): its four cookies without `Secure`, and the same
+attributes through the front door. Seven more for the Maskinporten exchange: an app's local client (`ttd-localtest`) exchanges to `ttd` without `test=true`, another client of
 991825827 to `digdir`; a token signed by a key of our own is refused under the fake's, test Maskinporten's and
-production Maskinporten's issuer and under an untrusted one; the fake's tokens still exchange afterwards (41 and 39).
+production Maskinporten's issuer and under an untrusted one; the fake's tokens still exchange afterwards. That is 41
+checks with the group and 39 without it, where the two Dialogporten checks are skipped.
 
 2026-10-30 (task 67, `--dev-authentication`, default stack and `--host local.altinn.test --port 18000`): 39 ok at both
 origins. Authentication's log shows each refusal tried against its own issuer's keys: the fake's key, test
 Maskinporten's (`kid` `Cz39ByeN…`) and production's (`LBkn0bwa…`, both the live JWKS's on that day), and no keys for the
 untrusted issuer. A real test or production token was not available: its acceptance is unverified.
-
-On the stack (2026-10-20, `env up -r localtest-v2 --with dialogporten --dev authentication --dev localtest`): 32 ok,
-none failing. User 1337's access token carries `pid` `01839012345`, the Register's national identity number for
-Sophie Salt; `GET dialogporten/api/v1/enduser/dialogs?party=urn:altinn:person:identifier-no:01839012345` answers 200
-with her dialogs (without `party` or a service resource it is a 400 validation error, not an authorization one).
-Regressions on the same stack: root `smoke-test.sh` 23 ok; the localtest app's smoke test with `PROXY_CHECKS=0` 64 ok,
-every `identity providers` and `home` check passing; `run-platform-regression.sh --no-apps` 44 tests, all specs
-passed.
-
-2026-10-21 (task 14, production Profile from the profile component answering `internal/user`): 30 ok on the default
-stack and 32 with `--with everything` (the other two need Dialogporten), as recorded in `../profile/README.md` and
-`../../README.md`.
-
-2026-10-21 (task 11b, the third seeded client, `--with arbeidsflate --with correspondence --dev authentication --dev
-correspondence`): this test 32 ok; `correspondence-localtest` exercised by Correspondence's smoke test (its 12 browser-download
-checks: `authorize` with the session cookie answers a code at once, the token exchange from inside Correspondence, a code
-of `localtest-smoke` refused with `invalid_grant` "Code not issued to this client"); the platform regression 44 of 44 on
-the default stack with `--dev authentication`. Scratch `dotnet build -c Release` of the host: 0 errors, no warning in `fakes/`.
 
 ## Run a changed component
 

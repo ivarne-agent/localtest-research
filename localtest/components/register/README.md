@@ -1,8 +1,7 @@
 # register
 
 Production Altinn Register (`vendor/`, see `UPSTREAM.md`) running on an in-memory register seeded from
-`testdata/testData.json` plus the `testData.json` of registered apps. Until task 14 it also answered Profile's
-endpoints; production Profile is now its own component ([`../profile/`](../profile/README.md)), which reads the test
+`testdata/testData.json` plus the `testData.json` of registered apps. Production Profile is its own component ([`../profile/`](../profile/README.md)), which reads the test
 data through this component's localtest API (`test-users`, `organizations` and the KRR stand-in).
 
 | Path | What |
@@ -11,7 +10,7 @@ data through this component's localtest API (`test-users`, `organizations` and t
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: define `LOCALTEST`, link the fakes project |
 | `fakes/Altinn.Register.Localtest/` | In-memory `IPartyPersistence`, `IPartyExternalRolePersistence` over a swappable `RegisterStore` snapshot (`RegisterStoreProvider`), test-data merging, static role definitions, rate limiter, signing keys from the shared test certificate, the localtest-only controllers, DI composition |
 | `testdata/testData.json` | Seed: the old localtest's built-in users with valid synthetic identifiers (see [`testdata/README.md`](testdata/README.md) for the conversion, the old→new identifier mapping and what v3 added). The format, shared with apps' `testData.json`, is documented in [`../../testdata/`](../../testdata/README.md) with its JSON Schema (v3) |
-| `smoke-test.sh` | Curl checks against a running register, with a stub app for registration: the seed, the party list, the system users with their access packages, the KRR stand-in (15 checks; the Profile checks moved to `../profile/smoke-test.sh`) |
+| `smoke-test.sh` | Curl checks against a running register, with a stub app for registration: the seed, the party list, the system users with their access packages, the KRR stand-in (15 checks; the Profile checks are in `../profile/smoke-test.sh`) |
 | `Dockerfile` | Mirrors the upstream `vendor/Dockerfile` (same pinned Alpine images, build and publish, tzdata, non-root `dotnet` user); each difference is marked `localtest:` |
 
 Directive sites in `vendor/`: one, in `RegisterHost.cs` (`AddLocaltestRegister(builder)` after the production
@@ -25,7 +24,7 @@ signing them with the shared certificate. A setting ServiceDefaults must see has
 Service discovery (task 25) needs no site: the Register registers it natively through `AltinnServiceDefaults`
 (`AddServiceDiscovery()` with the factory clients' defaults), so a name resolves from `services__<name>__http__0`
 ([`../../CONVENTIONS.md`](../../CONVENTIONS.md#service-discovery)). It listens on 5020 in the stack, with no host port.
-Since task 40 `AddLocaltestRegister` removes ServiceDefaults' pass-through provider
+`AddLocaltestRegister` removes ServiceDefaults' pass-through provider
 (`LocaltestServiceDiscovery.AddLocaltestServiceEndpointProviders`, `fakes/Altinn.Register.Localtest/ServiceDiscovery/`, a
 copy of `../shared/fakes/`; ServiceDefaults has no setting for it), and the manifest names the PDP
 `http://authorization/authorization/api/v1/`; the OpenID metadata stays on the public origin.
@@ -57,9 +56,7 @@ Per user in `test-users`:
   for the main unit). Each entry has `partyType` (`person`, `organization`, `self-identified`), `orgNumber`/`ssn`,
   `unitType`.
 
-`/profile` is routed to the Profile component. The three Profile controllers this component had
-(`LocaltestProfileController`, `LocaltestProfileContactPointsController`, `LocaltestProfileCorrespondenceController`:
-users, the four contact point lookups of Notifications, the two `correspondence/` lookups) were deleted in task 14;
+`/profile` is routed to the Profile component;
 production Profile serves those routes with its own semantics (see [`../profile/README.md`](../profile/README.md)).
 
 ## KRR stand-in
@@ -86,25 +83,16 @@ tail sampling), Register's own source and meter and adds the OTLP exporter for e
 without it, and only with a connection string, which localtest never has). Its resource detector sets
 `service.name` `register` after the SDK's environment detector, so `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` are
 ignored and `service.instance.id` is the container's host name. Both runtimes set `OTEL_SERVICE_NAME` to that same
-name (the manifest name), so localtest adds nothing and no vendored file changes. Until task 61 (2026-10-28) the fakes'
-hook called `AddLocaltestOtlpResource` (a copy of `../shared/fakes/Otlp/`) to let the variables win; it changed no
-name under studioctl or Aspire, so it was removed ([`TODO.md`](../../../TODO.md) section 61). `AddLocaltestOtlp` was never an option:
+name (the manifest name), so localtest adds nothing and no vendored file changes ([`TODO.md`](../../../TODO.md) section 61). `AddLocaltestOtlp` is not an option:
 `UseOtlpExporter()` throws next to ServiceDefaults' own exporters.
 
-Verified without the call (2026-10-28, task 61, a local image, `env up -r localtest-v2 --with monitoring`): `smoke-test.sh` 15 `ok` with its OTLP check;
+Verified (2026-10-28, task 61, a local image, `env up -r localtest-v2 --with monitoring`): `smoke-test.sh` 15 `ok` with its OTLP check;
 under `service.name` `register` and `service.instance.id` the container's host name, 100 spans, 345 metric series, 23 log records in VictoriaTraces,
-VictoriaMetrics and VictoriaLogs (evidence `/home/agent/code/.handover/otlp-resource-workaround-removal/`).
-
-Verified 2026-10-26, with the call, without the stack (the host run as a process with `ASPNETCORE_ENVIRONMENT=Development` and `Localtest__Register__TestDataPath` at `testdata/testData.json`, a fake OTLP/HTTP collector on a loopback
-port, `http/protobuf`): with the variable and `OTEL_SERVICE_NAME=from-env`, `/v1/traces`, `/v1/metrics` and `/v1/logs`
-arrive with `service.name` `from-env`; with the variable alone, `register`; without it nothing reaches the collector or the
-SDK defaults (4317, 4318). Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): `smoke-test.sh` passed with its OTLP check, and the stack's run left 374 spans, 666 metric series and 75 log records under `service.name` `register`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line.
+VictoriaMetrics and VictoriaLogs.
 
 ## Verified (schema v3)
 
-Task 14 (2026-10-21, with production Profile on `/profile`): `smoke-test.sh` through the proxy 14 of 14.
-
-Before task 14 (the Profile checks were still here), 2026-10-21, on main 902ddfc with this branch on top, `studioctl env up -r localtest-v2 --dev register` (the other
+2026-10-21, on main 902ddfc with this branch on top, `studioctl env up -r localtest-v2 --dev register` (the other
 components from the pinned `sha-3c9b03f` images; Notifications unchanged): `smoke-test.sh` 27 of 27; Notifications'
 smoke test 64 of 64 with person, reserved-person and organisation recipients resolved here; the platform regression 44 of
 44. Details in [`../../testdata/README.md`](../../testdata/README.md#verified).

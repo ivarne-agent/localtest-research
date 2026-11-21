@@ -1,8 +1,6 @@
 # Test apps whose policy or test data production code rejects (2026-10-21)
 
-> **Superseded 2026-10-23 by task 26:** provisioning (step 3b included) moved from studioctl-server's `AppProvisioner` into the localtest container, run on `PUT localtest/api/apps/{org}/{app}`; the policy findings themselves are unchanged; see [`localtest/CONVENTIONS.md`](../CONVENTIONS.md).
-
-The monorepo's test apps under `altinn-studio/src/test/apps/` (read at `origin/main` `6e5a6a9920`, 2026-10-21), checked
+The monorepo's test apps under `altinn-studio/src/test/apps/` (read at `origin/main` `6e5a6a9920`, 2026-10-21; the eight policies are unchanged at `fff935d837`, 2026-11-20), checked
 against what production code in the stack does with them. Not fixed here (`TODO.md` task 12, decision of 2026-10-21):
 each finding is for an upstream fix in the monorepo.
 
@@ -18,7 +16,8 @@ a subject, action or resource `AnyOf` (null reference) and on an action `AllOf` 
 hits those. The XACML itself is valid: the PDP evaluates these rules as written, so apps run, instantiate and delete
 as intended. Only the registry's flattened views fail.
 
-**Not affected:** `policy/subjects?reloadFromXacml=true` (studioctl's provisioning step 3b) collects subject attributes
+**Not affected:** `policy/subjects?reloadFromXacml=true` (the provisioning's step 3b, run by the localtest container on
+`PUT localtest/api/apps/{org}/{app}`) collects subject attributes
 with `GetAttributeDictionaryByCategory`, not the flattener, so it answers 200 for these policies (seen for
 `signing-test` in `../components/resource-registry/README.md`, "Verified"). `v2/resource/{id}/policy/rights` uses
 `DelegationCheckHelper.DecomposePolicy`, which skips what it cannot read instead of throwing (200 on the stack).
@@ -49,7 +48,7 @@ resourceregistry/api/v1/resource/app_ttd_<app>/policy/rules`, `/policy/rights`, 
 and `api/v2/resource/app_ttd_<app>/policy/rights`. The stack agrees with the replay for all 13: the eight apps above
 answer 500 on `rules` and `rights` and 200 on the other two; the five that pass answer 200 on all four.
 
-**Provisioning is not affected.** studioctl-server's `AppProvisioner` (step 3b, `GET …/policy/subjects?reloadFromXacml=true`)
+**Provisioning is not affected.** The localtest container's provisioning (step 3b, `GET …/policy/subjects?reloadFromXacml=true`)
 does not reach the flattener, so it succeeds for all of these. Were it to fail, `Send` throws, the rest of that app's
 provisioning (step 4, Access Management's refresh; step 5, the Dialogporten sync) is skipped, and the app is retried
 with a warning on every refresh of the app list; nothing else fails.

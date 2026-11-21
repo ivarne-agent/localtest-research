@@ -27,7 +27,7 @@ Three pure additions. Two in `src/apps/Altinn.ResourceRegistry/src/Altinn.Resour
 2. Right before `return builder.Build();`: `#if LOCALTEST … LocaltestResourceRegistryExtensions.AddLocaltestResourceRegistry(builder)`,
    which replaces registrations after the production ones and adds the seed.
 
-The third (task 63, in place of the fake `LocaltestApplicationsClient`) in
+The third (task 63) in
 `src/apps/Altinn.ResourceRegistry/src/Altinn.ResourceRegistry.Integration/Clients/ApplicationsClient.cs`,
 `GetApplicationList`: `_memoryCache.Remove(cacheKey)` before the cache lookup, so Storage's application list is read on
 every call and `resourcelist` and `resource/app_{org}_{app}` reflect a push at once.
@@ -36,8 +36,7 @@ every call and `resourcelist` and `resource/app_{org}_{app}` reflect a push at o
 
 Service discovery (task 25) needs no site: `AltinnHost.CreateWebApplicationBuilder` already registers
 `AddServiceDiscovery()` and `ConfigureHttpClientDefaults(... AddServiceDiscovery())` through `AddAltinnServiceDefaults`
-([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)). Since task 40
-`AddLocaltestResourceRegistry` removes its pass-through provider (`LocaltestServiceDiscovery.AddLocaltestServiceEndpointProviders`,
+([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)). `AddLocaltestResourceRegistry` removes its pass-through provider (`LocaltestServiceDiscovery.AddLocaltestServiceEndpointProviders`,
 `fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`; ServiceDefaults has no setting for it): a service name without
 an entry fails at once, a real host (altinncdn.no, the public origin) is used as it is. Storage, the Register and Access
 Management are called by service name; the issuer and the OpenID metadata stay on the public origin.
@@ -82,7 +81,7 @@ has none, so a restart changes nothing. The provisioner does not push platform s
 
 ## Used by
 
-- The app provisioning (the front door's `Provisioning/` since task 26; studioctl-server's `AppProvisioner` before), as step 3b, after the policy push and before the Access
+- The app provisioning (the front door's `Provisioning/`), as step 3b, after the policy push and before the Access
   Management refresh: `GET resourceregistry/api/v1/resource/app_{org}_{app}/policy/subjects?reloadFromXacml=true`,
   as Designer does at deploy. It reads the pushed policy from the policy store and upserts the app's subject pairs
   (soft-deleting removed ones). Anonymous in production and here.
@@ -100,7 +99,7 @@ Defaults, with `{platform}` = `Localtest:ResourceRegistry:PlatformEndpoint` (def
 
 | Key | Default |
 | --- | --- |
-| `PostgreSQLSettings:AdminConnectionString`, `ConnectionString` | `Host=postgres;Port=5432;Database=resourceregistrydb;Username=platform_authorization_admin` / `platform_authorization`, `{0}` replaced by the `…Pwd` settings (`localtest`); the manifest sets them explicitly |
+| `PostgreSQLSettings:AdminConnectionString`, `ConnectionString` | `Host=postgres;Port=5432;Database=resourceregistrydb;Username=platform_authorization_admin` / `platform_authorization`, `{0}` replaced by the `…Pwd` settings, which only the manifest sets (`{{password:…}}`); the manifest sets the connection strings explicitly too |
 | `PlatformSettings:StorageApiEndpoint`, `ApiRegisterEndpoint`, `ApiAccessManagementEndpoint` | `http://storage/storage/api/v1/`, `http://register/register/api/v1/`, `http://access-management/accessmanagement/api/v1/` (service names) |
 | `OidcProviders:altinn:Issuer`, `WellKnownConfigEndpoint` | `{platform}authentication/api/v1/openid/` and its `.well-known/openid-configuration` |
 | `Localtest:ResourceRegistry:PolicyStorePath` | `/policy-store` |
@@ -126,18 +125,12 @@ tail sampling), Npgsql tracing through `AddAltinnPostgresDataSource` and adds th
 without it, and only with a connection string, which localtest never has). Its resource detector sets
 `service.name` `resource-registry` after the SDK's environment detector, so `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` are
 ignored and `service.instance.id` is the container's host name. Both runtimes set `OTEL_SERVICE_NAME` to that same
-name (the manifest name), so localtest adds nothing and no vendored file changes. Until task 61 (2026-10-28) the fakes'
-hook called `AddLocaltestOtlpResource` (a copy of `../shared/fakes/Otlp/`) to let the variables win; it changed no
-name under studioctl or Aspire, so it was removed ([`TODO.md`](../../../TODO.md) section 61). `AddLocaltestOtlp` was never an option:
+name (the manifest name), so localtest adds nothing and no vendored file changes ([`TODO.md`](../../../TODO.md) section 61). `AddLocaltestOtlp` is not an option:
 `UseOtlpExporter()` throws next to ServiceDefaults' own exporters.
 
-Verified without the call (2026-10-28, task 61, a local image, `env up -r localtest-v2 --with monitoring`): `smoke-test.sh` 44 `ok` with its OTLP check;
+Verified (2026-10-28, task 61, a local image, `env up -r localtest-v2 --with monitoring`): `smoke-test.sh` 44 `ok` with its OTLP check;
 under `service.name` `resource-registry` and `service.instance.id` the container's host name, 372 spans, 561 metric series, 599 log records in VictoriaTraces,
-VictoriaMetrics and VictoriaLogs (evidence `/home/agent/code/.handover/otlp-resource-workaround-removal/`).
-
-Verified 2026-10-26, with the call, the localtest build (`dotnet build -c Release` with the overrides) and the shared helper's
-tests (`../shared/Otlp.Tests`, `-p:OtelVersion=1.15.3`). The host needs Postgres at start, so it was not run outside the
-stack; the same call was run in Authentication and Register. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): `smoke-test.sh` passed with its OTLP check, and the stack's run left 660 spans, 680 metric series and 1026 log records under `service.name` `resource-registry`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line.
+VictoriaMetrics and VictoriaLogs.
 
 ## Verified
 
@@ -149,29 +142,7 @@ studioctl home from the branch, `env up -r localtest-v2 --dev-resource-registry`
 skip (OTLP); Authorization's suite (the PDP reads the policies from here) 31 `ok`; the shared suite "all ok". With
 `--with correspondence --dev-correspondence` on top: Correspondence's suite 78 `ok` (it reads the resources and
 `policy/rights` from here), root 26. No `fail:`/`crit:` in the log; the one exception is the suite's tampered platform
-token (401). Evidence `/home/agent/code/.handover/task58-followup/`.
-
-2026-10-21 (task 14): `smoke-test.sh` 43 of 43, including the 2 checks of the seeded `altinn-profil-api-varslingsdaresser-for-virksomheter`, whose policy the PDP applied to Profile's organisation address endpoints (read as DAGL at level 3, 403 without a role).
-
-2026-10-21 (task 7, from `../correspondence/README.md`): with the `correspondence` group on, `smoke-test.sh` 41 ok (35 + 6
-for the three Correspondence resources: types, owner, the `ttd` deviation in the rights).
-
-2026-10-20 (task 5):
-
-- Yuniql ran all eleven migrations on Postgres 18.3 against an empty volume with the init script baked into the `--dev`
-  Postgres image (the volume was reset, `env reset`, so the script ran as the image's init step), and the host
-  started healthy on the first start. Running the script by hand against the running database changes nothing.
-- `./smoke-test.sh`: 35 ok, 0 FAIL. It covers the fresh-app push reaching `resourcelist` at once, `app_ttd_testapp` as an `AltinnApp`
-  of `ttd` with organization `991825827`, 404 for unknown ids, the policy byte-equal to the pushed one (the PDP's
-  endpoint drops the fixture's byte order mark), `policy/subjects?reloadFromXacml=true` (dagl, regna, `urn:altinn:org:ttd`),
-  the `updated` feed paged one row at a time (14 pairs, every pair once, equal to the unpaged feed), a re-pushed policy
-  without regna giving `deleted: true` with a newer `updatedAt` and back again, `resource/orgs`, `bysubjects`,
-  `policy/rights` of the seeded resource, a platform access token accepted (and a missing or tampered one refused)
-  on `access-lists/get-by-member`, and writes needing a token.
-- A restart of the container leaves the seed and the 14 feed rows untouched (`already present`, same `updatedAt`).
-- `studioctl run` of `signing-test` (built from the monorepo checkout): the provisioner's step 3b (`GET …/policy/subjects?reloadFromXacml=true`,
-  200 in the studioctl-server log) produced the app's pairs (`dagl`, `a0237` to `a0241`, `urn:altinn:org:ttd`).
-- No regression: `../../smoke-test.sh` 23 ok, `../authorization/smoke-test.sh` 30 ok, `../events/smoke-test.sh` 22 ok.
+token (401).
 
 ## Known gaps
 

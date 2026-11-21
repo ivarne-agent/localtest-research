@@ -322,7 +322,7 @@ OCI images drop it, so the runtimes do the check themselves (see [The runtimes](
 
 | Container | Port | Health |
 | --- | --- | --- |
-| `localtest`, `dialogporten-webapi`, `dialogporten-graphql`, `dialogporten-service` | 8080 (default) | `/health` for localtest; `/health/readiness` for Dialogporten |
+| `localtest`, `access-management-ui`, `dialogporten-webapi`, `dialogporten-graphql`, `dialogporten-service` | 8080 (default) | `/health` for localtest and the Access Management GUI; `/health/readiness` for Dialogporten |
 | `storage` 5010, `dialogporten-adapter` 5011, `register` 5020, `profile` 5030, `authorization` 5070, `access-management` 5080, `events` 5080, `notifications` 5090, `resource-registry` 5100, `authentication` 5101, `receipt` 5060, `correspondence` 2525 | own port | `/health` (default) |
 | `arbeidsflate-bff` | 80 | `/api/readiness` |
 | `arbeidsflate` (nginx) | 80 | `/` |
@@ -376,14 +376,13 @@ An id is lower-case letters and digits in hyphen-separated words; both readers r
 localtest-v2` deletes the `localtest-v2-*` volumes only, Aspire's `reset` command on `altinn-localtest` the
 `altinn-localtest-*` volumes only. Postgres runs its init scripts only on an empty volume, so each runtime's databases
 are created separately, on its first start or after its reset; a component that adds a script needs a reset (in each
-runtime) or the script by hand. studioctl's names are the ones it used before the ids, so its data carries over.
+runtime) or the script by hand.
 studioctl removes each container with its anonymous volumes; no image in the stack needs one, since the runners mount
 every data path (none of our images declares a `VOLUME`; Postgres and Redis inherit one from their base images, which
 is removed with the container).
 
-**Why.** The runtimes shared the volumes until task 31, and a stopped Aspire container still holding a shared volume
-blocked studioctl's `env reset` twice. With a prefix each, the runtimes' data no longer mixes: a reset in one leaves the
-other alone.
+**Why.** A stopped Aspire container still holding a shared volume blocks studioctl's `env reset`. With a prefix each,
+the runtimes' data does not mix: a reset in one leaves the other alone.
 
 **Code.** The ids and their check: `manifest.go` (`VolumeIDs`, `volumeID`); studioctl's prefix `volumePrefix` in
 `internal/cmd/env/localtestv2/containers.go`, used by `containerVolumes` and `Env.Reset`; Aspire's
@@ -412,7 +411,7 @@ environment ([`internal/cmd/app/env.go`](studioctl/src/cli/internal/cmd/app/env.
   `container` and `container-arbeidsflate`): Kestrel on `http://0.0.0.0:5005`, the secrets directory read-only at
   `/mnt/app-secrets`, the keys directory at `/mnt/keys`, the certificate directory read-only at `/certs` with the
   `AccessTokenSettings__*` below pointing there, and the same URLs on the public origin, which resolves inside the
-  container because the public host and its four subdomains are mapped to the host gateway (`--add-host
+  container because the public host and its subdomains are mapped to the host gateway (`--add-host
   <host>:host-gateway`, where the front door publishes the public port, as for the components). The container is on
   the stack's network ([The runtimes](#the-runtimes)) under the alias `<org>-<app>` and keeps its port on loopback for
   studioctl-server's discovery; its label `altinn.studio/front-door-url` is the address it is registered at;

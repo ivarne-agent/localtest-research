@@ -28,12 +28,8 @@ Upstream: [Altinn/altinn-correspondence](https://github.com/Altinn/altinn-corres
 ## Localtest (done 2026-10-26)
 
 Superseded 2026-10-29 (task 63's follow-up, TODO.md section 63): the `fakes/Otlp/` copy is gone and the site inlines
-the rule (the endpoint check, `UseOtlpExporter()` after the environment detector, the `HttpClient.Otlp` filter). What
-follows is the record of 2026-10-26.
+the rule (the endpoint check, `UseOtlpExporter()` after the environment detector, the `HttpClient.Otlp` filter).
 
-The fakes compile into the API project only, so the site is in `src/Altinn.Correspondence.API/Program.cs:66-71`: a pure
-`#if LOCALTEST` addition right after `ConfigureOpenTelemetry(generalSettings)`, calling `LocaltestOtlp.AddLocaltestOtlp`
-(`fakes/Otlp/`) on the same providers. Production's call stays and adds no Azure Monitor exporter (the fakes force the
-connection string empty). The OTLP package at the host's 1.18.0 in `localtest.build.targets` (restored: every
-OpenTelemetry package at 1.18.0). Build: 0 errors, the same 24 upstream warnings. Not run: Postgres and Redis needed.
-Proven on the stack (2026-10-26, images `sha-609c646`, `--with everything`): the smoke test passed with its OTLP span check.
+The fakes compile into the API project only, so the site is in `src/Altinn.Correspondence.API/Program.cs`: a pure
+`#if LOCALTEST` addition right after `ConfigureOpenTelemetry(generalSettings)`. Production's call stays and adds no Azure
+Monitor exporter (the fakes force the connection string empty).

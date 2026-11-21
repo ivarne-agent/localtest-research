@@ -20,7 +20,7 @@ other localtest components.
 
 Service discovery (task 25): a pure `#if LOCALTEST` addition (the package comes transitively from `Altinn.Authorization.ServiceDefaults`) right after `WebApplication.CreateBuilder` calls
 `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` (`fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`), so
-factory clients resolve `http://<service>/` from `services__<service>__http__0`; since task 40 without pass-through: a
+factory clients resolve `http://<service>/` from `services__<service>__http__0`, without pass-through: a
 name without an entry fails at once, a real host (a dot, an IP, `localhost`) is used as it is ([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)).
 
 **Service names (task 40):** the Register, Storage, the Resource Registry, Access Management and Profile are called as
@@ -61,14 +61,13 @@ Two small additions in place of fakes (task 63, the user's rule of 2026-10-29: a
 replace becomes the directive):
 
 - `Services/Implementation/OedRoleAssignmentWrapper.cs`, first thing in `GetOedRoleAssignments`: `return [];`. No
-  digitalt dødsbo role assignments locally; production asks the OED API through Maskinporten. Replaced
-  `NoOedRoleAssignments`.
+  digitalt dødsbo role assignments locally; production asks the OED API through Maskinporten.
 - `Services/Implementation/PolicyRetrievalPoint.cs`, `GetPolicyAsync(org, app)`: `_memoryCache.Remove(policyPath)`
   before the read, so the file store is read for every decision and a policy the app runner pushes applies to the next
-  one (production: after the cache timeout, at least a minute). Replaced `LocaltestPolicyRetrievalPoint`.
+  one (production: after the cache timeout, at least a minute).
 
 The audit queue needs neither: `FeatureManagement:AuditLog` is forced off, so the production `EventsQueueClient` is
-registered but never called (the no-op `NoopEventsQueueClient` was deleted in task 63).
+registered but never called.
 
 ## Telemetry (task 53)
 
@@ -84,7 +83,7 @@ its own (production sends traces and logs through the classic Application Insigh
 - logs: the OpenTelemetry logger provider, after production's `ClearProviders()` and console setup, so the console
   stays and the `Microsoft`/`System` filters apply to both;
 - `service.name` `platform-authorization` (the role name production's `CustomTelemetryInitializer` sets), which
-  `OTEL_SERVICE_NAME` overrides; then `UseOtlpExporter()` with the environment detector after that resource and the `System.Net.Http.HttpClient.Otlp` log category at Warning (inlined in task 63; a copy of `../shared/fakes/Otlp/` before).
+  `OTEL_SERVICE_NAME` overrides; then `UseOtlpExporter()` with the environment detector after that resource and the `System.Net.Http.HttpClient.Otlp` log category at Warning (inlined in task 63).
 
 Not carried over: `IdentityTelemetryFilter`'s user, party and organisation properties on request telemetry.
 
@@ -154,9 +153,6 @@ requests built from the token claims as the PEP does, roles and packages from Ac
 - Authorized parties from Access Management: Sophie's five top-level parties with sub-units, `dagl` on DDG Fitness and
   its sub-units with `includeRoles=true`; 401 without a token; the PDP's `parties?userid=1337` returns the same ids.
 
-Again on 2026-10-21 (task 14, `internal/user` from the profile component): 30 of 30, as recorded in
-`../profile/README.md` and `../../README.md`.
-
 Task 69 (2026-11-04, `--dev-register --dev-access-management`, the rest on `sha-2dd18e5`): 36 of 36. The new checks push
 `ttd/pkg-lonn` and `ttd/pkg-skattegrunnlag` (the testapp policy with its DAGL/REGNA rules on
 `urn:altinn:accesspackage`) and ask with the subject `urn:altinn:systemuser:uuid` of the seed's system user
@@ -173,11 +169,10 @@ NotApplicable for him on `ttd/pkg-lonn` on 512345 (both new checks).
 
 The "store:" listing (`podman exec`) and the closing check on the log (`podman logs` since the start of the run) find the
 container through [`../../smoke/lib/containers.sh`](../../smoke/lib/containers.sh) (studioctl's `localtest-v2-authorization`
-or the Aspire package's `authorization-<hash>`; `CONTAINER=` overrides it). The log check is the 31st check: it
+or the Aspire package's `authorization-<hash>`; `CONTAINER=` overrides it). The log check
 expects no `fail:`/`crit:` entry other than the three the run provokes itself (the unknown instance's 404, logged
 twice, and the app without a policy) and prints the first ones when there are. Without podman or the container both
-say "skipped" and do not fail the run (changed 2026-10-21, task 12; the compose-era name made them show nothing and 0
-before). 31 of 31 on 2026-10-21 (pin `sha-735e5d2`, `--with everything`). The full log: `studioctl env logs -r localtest-v2 --component authorization`.
+say "skipped" and do not fail the run. The full log: `studioctl env logs -r localtest-v2 --component authorization`.
 
 ## Run a changed component
 

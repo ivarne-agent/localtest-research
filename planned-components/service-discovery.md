@@ -1,75 +1,13 @@
 # Service discovery for the components
 
-**Superseded 2026-10-23 by task 27:** the runtime side is built (task 26: the localtest container's resolver without pass-through; task 27: manifest v2 without placeholders or host ports, every container aliased by its name and given `services__<name>__http__0` for every running HTTP container), so the `{{…}}` placeholders, `hostPort` and `Proxy__Upstreams__*` quoted below describe the v1 manifest; the per-component URL migrations of sections 6 and 9 are done since task 40 (below); see [`localtest/CONVENTIONS.md`](../localtest/CONVENTIONS.md).
-
-**Status 2026-10-23 (task 40, phase 1, branch `feat/service-names`):** every component calls the others by service name
-and runs without the pass-through provider, through one shared registration (`localtest/components/shared/fakes/ServiceDiscovery/`:
-core, the configuration provider, and an explicit fallback for real hosts, because the configuration provider refuses
-every host it has no entry for, altinncdn.no and the public origin included). The shared bases of Dialogporten and
-Correspondence stay public and their requests are moved to the owning service by `LocaltestPrefixRouting`; flagged site
-1 (Access Management's `ResourceRegistryClient`) goes through the factory; the BFF reaches the platform through the front
-door by name. Proven on a stack on 2026-10-23 (phase 2): dev builds of the fifteen changed images with `--with
-everything`: root 26/26, Register 14, Profile 52, Authentication 34, Authorization 31, Resource Registry 43, Events 27,
-Notifications 64, Dialogporten 60, the adapter 39, Correspondence 78 (after the fix below), Receipt 27, Arbeidsflate 59,
-shared 12, the localtest app 65 of 67 (the 503-for-an-off-group and `FRONTEND_DIST` checks, which need an off group and
-the bundle); a browser instantiate of the sample app (sign-in, party, form, receipt) with its dialog in Dialogporten
-(`Awaiting`, one transmission, three activities). `--minimal` with `--dev-localtest --dev-storage`: root 23 + 3 skipped,
-a browser instantiate, and Storage's HttpClient log showing `POST http://authorization/…/decision` sent to
-`http://localtest:8080/…` and `POST http://register/…/parties/lookup` likewise; its outbox drops the sync with "The
-endpoint collection contains no endpoints". One fix came out of it: Correspondence's dialog-token key fetch used the
-synchronous `HttpClient.Send`, which the resolving handler does not override, so the name went to DNS on port 80; it
-uses `GetAsync` now. The tables below describe the state before.
-
-## Status (2026-10-22)
-
-- **Research done, prototype on a branch**, task 25: can every vendored component resolve the other services by name
-  (`http://storage/`, `http://authentication/`, ...) through `Microsoft.Extensions.ServiceDiscovery`, so that the runtime
-  injects `services__<name>__http__0` instead of a hand-written URL per setting.
-- Written against this repository at `7583be9b` (main). The prototype is on branch `research/service-discovery`
-  (commits from `d0d109c2` on). Package versions are from nuget.org on 2026-10-22: Microsoft.Extensions.ServiceDiscovery,
-  `.Abstractions` and `.Yarp` **10.11.0** latest (published 2026-10-14); the prototype pins **10.8.0**, the version
-  `Altinn.Authorization.ServiceDefaults` 6.0.0 already brings into Authentication and the Resource Registry.
-- **Built and run:**
-  - The prototype registration in every .NET component without one. Each was compile-checked with SDK 10.0.401, one
-    build at a time, in a scratch copy of the Dockerfile's build context with the component's `localtest.build.props`
-    and `.targets` (see [Build results](#5-build-results)). The scratch copies were deleted after each build.
-  - The localtest app was also published Native AOT (linux-arm64, glibc; the image builds musl) with
-    `TreatWarningsAsErrors`.
-  - A resolver probe ([`service-discovery-probe/`](service-discovery-probe/), output in
-    [`output.txt`](service-discovery-probe/output.txt)): a console app that drives a factory `HttpClient` and the YARP
-    destination resolver against in-memory `services:*` configuration, with a capturing handler instead of the network.
-- **Read only:** the component sources, Dockerfiles and the manifest (the per-component inventory used six read-only
-  subagents; the line numbers were checked against the branch); the decompiled `Microsoft.Extensions.ServiceDiscovery`
-  10.8.0, `.Yarp` 10.11.0, `Altinn.Authorization.ServiceDefaults` 5.5.0 and 6.0.0, `JWTCookieAuthentication` 4.0.4,
-  `Altinn.AspNet.HealthChecks` 0.4.0 and `Aspire.Hosting` 13.6.2.
-- **Not run:** no image builds, no Podman, no stack, no Aspire AppHost, no request between real containers (see
-  [Not verified](#11-not-verified)).
-- **Supersedes nothing.** One correction to the manifest's notes: Arbeidsflate's nginx resolves the BFF on every request
-  (`nginx-start.sh` writes a `resolver`), not once at start.
-
-## 1. Answer in short
-
-- **The mechanism works for every .NET component**, but only for `HttpClient`s that come from `IHttpClientFactory`. That
-  covers almost every server-to-server call in the stack.
-- **Four components already have it in production code.** Register, Authentication, Access Management and the Resource
-  Registry call `AltinnHost.CreateWebApplicationBuilder`. That runs `AddAltinnServiceDefaults`, which registers
-  `AddServiceDiscovery()` and `ConfigureHttpClientDefaults(http => { AddStandardResilienceHandler(); AddServiceDiscovery(); })`.
-  They need configuration only. The other ten .NET hosts and the localtest app got a three-line `#if LOCALTEST` block
-  on this branch, and every one compiles.
-- **What stops "only `services__*` in the environment" today is not the resolver; it is the settings.**
-  - **Shared base URLs.** Most components derive every URL, public and internal, from one `Localtest__<X>__PlatformEndpoint`
-    in their fakes. Three production settings serve several services at once and are also issuers or links:
-    Correspondence's `AltinnOptions:PlatformGatewayUrl`, Dialogporten's `Infrastructure:Altinn:BaseUri` and the BFF's
-    `PLATFORM_BASEURL`. Each has to be split before its clients can go direct.
-  - **Metadata fetches cannot go direct.** Every token-metadata fetch (JwtCookie, JwtBearer, `HttpDocumentRetriever` in
-    fakes) bypasses the factory. The document it fetches names a public `jwks_uri` anyway, so these stay on the public
-    origin.
-  - **Non-.NET clients need DNS names.** Node, nginx, the data stores and the clients that bypass the factory resolve
-    through DNS. They need real network aliases and ports, not `services__*`.
-- **One manifest assumption breaks.** "The runtime only injects `services__*` for `dependsOn`" does not hold, because the
-  call graph has cycles: Storage ⇄ Authorization, Authorization ⇄ Access Management, Register ⇄ Authorization. The
-  runtime must inject entries for every component it runs (or a separate `references` list), with `dependsOn` kept for
-  start order.
+**Status (2026-10-23).** Research of task 25 (2026-10-22), built since: the runtimes alias every container by its name
+and inject `services__<name>__http__0` for every running HTTP container (tasks 26 and 27), and every component calls the
+others by service name without the pass-through provider (task 40). The rule is in
+[`localtest/CONVENTIONS.md`](../localtest/CONVENTIONS.md#service-discovery). What remains here: the inventory of the
+components' call sites as it was before task 40 (section 2, the detail behind the "Service discovery" items in
+[`localtest/upstreaming/`](../localtest/upstreaming/README.md)), the registration's behaviour as decompiled and probed
+(section 3), the per-component settings (section 6) and the port and health changes that are still open (section 7).
+The `{{…}}` placeholders, `hostPort` and `Proxy__Upstreams__*` quoted below are the v1 manifest.
 
 ## 2. Inventory per component
 
@@ -377,7 +315,6 @@ These never see the resolver. Per the brief, none was changed. Each has a propos
 | # | Site (from `localtest/`) | Calls | Status | Proposed minimal change |
 | --- | --- | --- | --- | --- |
 | 1 | `components/access-management/vendor/src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Integration/Clients/ResourceRegistryClient.cs:25` | Resource Registry (consent, requests, instance delegation) | **active** | Two directive sites in the same file. The field becomes `#if !LOCALTEST private readonly HttpClient _httpClient = new(); #else private readonly HttpClient _httpClient; #endif`. The constructor (`:37`) gets `IHttpClientFactory httpClientFactory` under `#else` and sets `_httpClient = httpClientFactory.CreateClient(nameof(ResourceRegistryClient));` before `:40`. The singleton registration (`IntegrationDependencyInjectionExtensions.cs:37`) stays; the container can resolve the factory. |
-| 2 | `localtest/Proxy/Forwarder.cs:15` (own code) | everything the localtest app's own proxy forwards | active only without studioctl | Wrap the handler: `new HttpMessageInvoker(new ResolvingHttpDelegatingHandler(resolver, options, new SocketsHttpHandler{...}))`, with `HttpServiceEndpointResolver` from DI. Or let the later YARP front door replace this forwarder with `AddServiceDiscoveryDestinationResolver` ([section 8](#8-the-front-doors-resolver)). |
 | 3 | `components/correspondence/vendor/src/Altinn.Correspondence.API/Auth/IdportenTokenValidator.cs:27,30` | Authentication metadata and JWKS | active | None: the authority is shared with the browser flow, and `jwks_uri` is public. |
 | 4 | JwtCookie metadata in Register, Profile, Authentication, Authorization, Access Management, Resource Registry, Storage, Events, Notifications, Receipt (JWTCookieAuthentication 4.0.4, package code; vendored under `components/authentication/vendor/src/pkgs/`) | Authentication metadata and JWKS | active | None. Keep `{platform}`. A factory client would only move the metadata hop, because the document's `jwks_uri` is public. |
 | 5 | `components/access-management/fakes/Infrastructure/LocaltestOidcMetadata.cs:32`, `components/resource-registry/fakes/Infrastructure/LocaltestOidcMetadata.cs:32`, `components/dialogporten/fakes/WebApi/Authentication/LocaltestTokenIssuerCache.cs:58`, `components/dialogporten/fakes/GraphQL/Authentication/LocaltestTokenIssuerCache.cs:56` (fakes) | metadata | active | None, for the reason in row 4. If wanted, `new HttpDocumentRetriever(factory.CreateClient())` is a one-line fake change. |
@@ -443,19 +380,10 @@ Two cautions about names:
 
 | Registration | What happens | When | Type |
 | --- | --- | --- | --- |
-| `AddServiceDiscovery()` (configuration + pass-through), what every component on this branch uses | The name passes through unchanged, so the request goes to `http://register:80` through DNS. Without a DNS name or a listener on 80 it fails like any unreachable host. | At the request, not at start; resolution is lazy and cached per authority. | Whatever `SocketsHttpHandler` throws: `HttpRequestException`. Not run against a real network. |
+| `AddServiceDiscovery()` (configuration + pass-through) | The name passes through unchanged, so the request goes to `http://register:80` through DNS. Without a DNS name or a listener on 80 it fails like any unreachable host. | At the request, not at start; resolution is lazy and cached per authority. | Whatever `SocketsHttpHandler` throws: `HttpRequestException`. Not run against a real network. |
 | `AddServiceDiscoveryCore()` + configuration provider only | No endpoint. The handler throws (probe: `System.InvalidOperationException: The endpoint collection contains no endpoints`). | At the request | `InvalidOperationException` |
-| The YARP resolver with configuration only | The cluster resolves to **0 destinations** (probe) | When the proxy configuration loads, and again on configuration change | none; see [section 8](#8-the-front-doors-resolver) |
+| The YARP resolver with configuration only | The cluster resolves to **0 destinations** (probe) | When the proxy configuration loads, and again on configuration change | none |
 | The YARP resolver with pass-through | One destination `http://register/` (probe) | | DNS failure at the proxied request |
-
-So for the components, an optional group that is off behaves like today's "not running":
-
-- Storage's adapter client already treats `HttpRequestException` as "not running"
-  (`fakes/Dialogporten/LocaltestDialogportenAdapterClient.cs`).
-- Clients that do not expect it log their usual failure.
-
-For the front door, register only the configuration provider, so that an absent group is an empty cluster, not a DNS
-lookup.
 
 Configuration reloads through change tokens. The 60-second `RefreshPeriod` applies to providers that poll; the
 configuration provider uses the configuration's reload token.
@@ -511,69 +439,6 @@ The localtest app is our own code, so it gets a plain `PackageReference` in `Loc
 - **`ConfigurePrimaryHttpMessageHandler`** (the localtest app's Authentication client, Correspondence's APIM bypass) is
   compatible: the resolver is a delegating handler.
 
-## 4. The prototype
-
-Branch `research/service-discovery`. The block, placed directly after `WebApplication.CreateBuilder(args)` (inside the
-existing `#if LOCALTEST` block in the three Dialogporten hosts):
-
-```csharp
-#if LOCALTEST
-// localtest: resolve other components by name (http://<service>/...) from services__<service>__http__0; names
-// without an entry pass through to DNS (planned-components/service-discovery.md).
-builder.Services.AddServiceDiscovery();
-builder.Services.ConfigureHttpClientDefaults(http => http.AddServiceDiscovery());
-#endif
-```
-
-| Component | File (under `localtest/components/<c>/`) | Package |
-| --- | --- | --- |
-| storage | `vendor/src/Storage/Program.cs:58-63` | targets, `Version` |
-| events | `vendor/src/Events/Program.cs:59-64` | targets, `Version` |
-| profile | `vendor/src/Altinn.Profile/Program.cs:54-59` | targets, `Version` |
-| receipt | `vendor/src/backend/Altinn.Receipt/Program.cs:36-41` | targets, `Version` |
-| correspondence | `vendor/src/Altinn.Correspondence.API/Program.cs:44-49` | targets, `Version` |
-| notifications | `vendor/components/api/src/Altinn.Notifications/Program.cs:40-45` | targets, `VersionOverride` |
-| authorization | `vendor/src/apps/Altinn.Authorization/src/Altinn.Authorization/Program.cs:53-58` | none (transitive 9.5.2) |
-| dialogporten-adapter | `vendor/src/Altinn.DialogportenAdapter.WebApi/Program.cs:31-36` | targets, `Version` |
-| dialogporten (WebApi, GraphQL, Service) | `vendor/src/Digdir.Domain.Dialogporten.{WebApi,GraphQL,Service}/Program.cs`, inside the existing `#if LOCALTEST` after `Apply(builder)` | targets (`Version`, `RestoreLockedMode=false`) + the restore line of each Dockerfile |
-| localtest app | `localtest/localtest/Program.cs:42-45` (no directive) | `Localtest.csproj` |
-| register, authentication, access-management, resource-registry | none: `AltinnHost.CreateWebApplicationBuilder` registers it in production code | already there |
-
-Each changed component's `vendor/UPSTREAM.md` lists the new site with the moved line numbers of the later sites, and
-every component README with a site list mentions the registration in one line (Authentication, Access Management and
-the Resource Registry say they need no site).
-
-Not changed: **the call sites.** No setting was pointed at a service name. With no `services__*` injected, every request
-goes where it goes today, through pass-through. So the branch changes no behaviour until the runtime and the settings
-move.
-
-## 5. Build results
-
-Each check copied the paths the Dockerfile's build stage copies into a scratch directory, set `DirectoryBuildPropsPath`
-and `DirectoryBuildTargetsPath` as the Dockerfile does, ran `dotnet build -c Release` of the host project with SDK
-10.0.401 (`global.json` pinned, because the machine's default SDK is an 11.0 preview), checked that
-`Microsoft.Extensions.ServiceDiscovery.dll` is in the output, and deleted the copy. The script is
-`/home/agent/code/.scripts/sd-build.sh` on this machine. One build ran at a time.
-
-| Component | Result | Warnings |
-| --- | --- | --- |
-| storage | built, 0 errors | 4 |
-| events | built, 0 errors | 0 |
-| profile | built, 0 errors | 0 |
-| receipt | built, 0 errors | 0 |
-| correspondence | built, 0 errors | 24 |
-| notifications | built, 0 errors | 0 |
-| authorization | built, 0 errors | 22 |
-| dialogporten-adapter | built, 0 errors | 0 |
-| dialogporten Service | as `Dockerfile.service`: `dotnet restore "src/Digdir.Domain.Dialogporten.Service/Digdir.Domain.Dialogporten.Service.csproj"` in `vendor/`, then `dotnet publish "Digdir.Domain.Dialogporten.Service.csproj" -c Release -o <scratch>/publish /p:UseAppHost=false --no-restore`: both exit 0, ServiceDiscovery in the output | — |
-| dialogporten WebApi, GraphQL | built (0 errors) in the first round, against lock files that were dropped later; not rebuilt after the switch to `RestoreLockedMode=false` | 2, 0 |
-| dialogporten with upstream's `--locked-mode` kept | NU1004, with or without `RestoreLockedMode=false` in the targets | — |
-| localtest app | built, 0 warnings (`TreatWarningsAsErrors`, `IsAotCompatible`); `dotnet publish -r linux-arm64` Native AOT succeeded | 0 |
-| register, authentication, access-management, resource-registry | not built: no file changed | — |
-| workflow-engine, pdf3, arbeidsflate | not built: not .NET hosts we build, or not .NET | — |
-
-The warnings are the components' existing ones. The diagnostics were not compared with a build of `main`.
-
 ## 6. What moves into the images, and what stays in `envs`
 
 **Where "baked in" lives.** Most of these settings are already baked into the images: they are the defaults the fakes
@@ -603,59 +468,7 @@ fakes themselves.
 | correspondence | `ContactReservationRegistryBaseUrl`, Maskinporten token and exchange URLs, the dialog JWKS URL (needs its own key), and the nine typed clients. Those clients need `PlatformGatewayUrl` split: per-client `ConfigureHttpClient(c => c.BaseAddress = new("http://register/"))` in a fake hook registered after upstream's, plus a directive at `ResourceRegistryService.cs:26`, which sets the base in its constructor. | `Localtest__Correspondence__PlatformEndpoint` (`PlatformGatewayUrl` as authority and expected issuer, `CorrespondenceBaseUrl`, blob links) |
 | dialogporten | `Infrastructure:Altinn:EventsBaseUri = http://events/`, Maskinporten token and exchange URLs. The four clients on `Infrastructure:Altinn:BaseUri` need it split, because `MetadataLinkProvider` builds client-facing links from it: per-client base overrides in the fakes, or a fake handler that rewrites `{platform}<prefix>/` to `http://<service>/<prefix>/`. | `Localtest__Dialogporten__PlatformEndpoint` (dialog-token issuer, JWT well-known URLs, `BaseUri` links) |
 | dialogporten-adapter | `InternalStorageEndpoint = http://storage/`, `InternalRegisterEndpoint = http://register/`, `Dialogporten:BaseUri = http://dialogporten-webapi/dialogporten`, Maskinporten token and exchange URLs. Upstream already separates internal from public, so this is the easiest component. | `Localtest__Adapter__PlatformEndpoint` (`Altinn:BaseUri`, `Adapter:BaseUri` dialog links, JwtBearer well-known) |
-| localtest app | `Proxy__Upstreams__authentication = http://authentication`, `Proxy__Upstreams__register = http://register` (these also feed its own proxy, flagged site 2) | `Localtest__PlatformEndpoint`, `Localtest__AccessTokenCertificatePath` |
-
-**Values that could also become constants:**
-
-- **The certificate path** (`AccessTokenSettings__AccessTokenSigningCertificateFullPath = {{certPath}}`) could become a
-  constant if the mount point (`/certs/localtest-accesstoken.pfx`, manifest `certificate.containerDir`) is part of the
-  image contract. The mount itself stays a runtime `volumes` entry.
-- **The Postgres and Redis connection strings** (`Host={{alias:postgres}};Port={{port:postgres}}`) could become
-  `Host=postgres;Port=5432` constants if both runtimes guarantee those network aliases and ports. The manifest declares
-  `networkAliases: ["postgres"]` and `["redis"]` today; I did not check the Aspire package's names. Npgsql and
-  StackExchange.Redis use DNS, not the resolver.
-
-**`envs` per .NET component after the change:**
-
-- One public-origin value: `Localtest__<X>__PlatformEndpoint`, or `GeneralSettings__PlatformEndpoint` in Storage and
-  Authentication.
-- Receipt also keeps `GeneralSettings__Hostname`.
-- The certificate path and connection strings, unless they become constants as above.
-- Plus the `services__*` entries the runtime adds.
-
-**Node, nginx, pdf3 and the workflow engine have no resolver**, so the runtime must still substitute these values or
-provide these names:
-
-- **arbeidsflate-bff**
-  - `HOSTNAME`, `OIDC_PLATFORM_URL`, `AUTH_CONTEXT_COOKIE_DOMAIN`, `MASKINPORTEN_ISSUER` (public, or a DNS name of the
-    localtest app) and `PLATFORM_BASEURL`.
-  - `PLATFORM_BASEURL` serves six services by path, so it can only go direct by pointing at an in-network path router:
-    the future front door by its network alias (for example `http://localtest:8080`), or one variable per service in a
-    new `localtest:` patch.
-  - `DIALOGPORTEN_URL` must be split into GraphQL (`http://dialogporten-graphql:8080`) and WebApi health
-    (`http://dialogporten-webapi:8080/dialogporten`) by a patch.
-  - DNS aliases for every name it calls. Today only `postgres`, `redis` and `arbeidsflate-bff` have one; the containers
-    are named `localtest-v2-<name>`.
-- **arbeidsflate SPA (nginx):** `DIALOGPORTEN_STREAM_URL` stays public; its `/api/` proxy already uses the BFF's alias.
-- **pdf3:** `PDF3_LOCALTEST_PUBLIC_BASE_URL` stays public.
-- **workflow engine:** `AppCommandSettings__CommandEndpoint` stays `{{url:app}}`, because the app is on the host.
-
-**What the runtime injects.** For every .NET component, `services__<name>__http__0 = http://<container DNS name>:<port>`
-for each component the stack runs.
-
-- **Under studioctl** the container name `localtest-v2-<name>` resolves on the user-defined network. That is Podman
-  behaviour I did not test here.
-- **Under Aspire** a container-to-container reference injects the same shape. Not verified in 13.6.2.
-- **Not only `dependsOn`.** The call graph has cycles:
-  - Storage → Authorization → Storage;
-  - Authorization → Access Management → Authorization;
-  - Register → Authorization → Register.
-
-  `dependsOn`, which orders start-up, cannot carry it. Two options:
-  - inject the entries for all running components;
-  - or add a separate `references` list next to `dependsOn` in the manifest.
-- **Optional groups.** Leave out the entries of a group that is off. The pass-through then fails at the request, as in
-  section 3.
+| localtest app | `Proxy__Upstreams__authentication = http://authentication`, `Proxy__Upstreams__register = http://register` | `Localtest__PlatformEndpoint`, `Localtest__AccessTokenCertificatePath` |
 
 ## 7. Port and health convention
 
@@ -696,74 +509,3 @@ the injection belong in the same runtime change.
 - So the container's own health is ignored. A container is healthy for `WaitFor` only through `WithHttpHealthCheck`
   (or another health-check annotation), which the Aspire package adds from the manifest's `healthPath`.
 - In addition, Podman builds OCI images, which drop `HEALTHCHECK`, as every Dockerfile here notes.
-
-## 8. The front door's resolver
-
-`Microsoft.Extensions.ServiceDiscovery.Yarp` is 10.11.0 latest (`net8.0`, `net9.0`, `net10.0`; depends on
-`Yarp.ReverseProxy` ≥ 2.3.0). `AddServiceDiscoveryDestinationResolver()` on `IReverseProxyBuilder` registers
-`ServiceDiscoveryDestinationResolver` as YARP's `IDestinationResolver` and calls only `AddServiceDiscoveryCore()`, so
-the caller must add the providers. The resolver works like this (decompiled 10.11.0; behaviour run with 10.8.0 in the
-probe):
-
-- It resolves each destination's `scheme://authority` through `ServiceEndpointResolver`.
-- It emits one destination per endpoint, named `<original>[<endpoint>]`, with the endpoint's scheme, host and port and
-  the original path. `http://storage/storage` became `http://localtest-v2-storage:5010/storage`.
-- It rewrites a destination's `Health` address the same way, and keeps an explicit `Host`.
-- It follows the configuration's change token, so a changed `services__*` value re-resolves.
-- For a name with no entry it returns:
-  - with the configuration provider alone: **zero destinations** (probe);
-  - with `AddServiceDiscovery()`: a pass-through destination `http://register/`, which fails per request in DNS.
-
-For the predictable 503 of a group that is off, the front door should register
-`AddServiceDiscoveryCore().AddConfigurationServiceEndpointProvider()` and not the pass-through provider. YARP answers
-503 for a cluster without available destinations. That is its documented behaviour; I did not run a proxy here.
-
-## 9. Recommendation
-
-1. **Merge the registration** (this branch). It changes no behaviour on its
-   own (section 4) and makes every later step a configuration change.
-2. **Runtime: port, health, `services__*`.** Do these in one change to the manifest, studioctl and the Aspire package.
-   - Move the images to 8080 and `/health` (section 7; the Notifications loopback URLs with it).
-   - Inject `services__<name>__http__0` for every running component, not only `dependsOn` (section 6).
-   - Give every container a network alias equal to its service name, for the non-.NET clients and the data stores.
-3. **Per component, change the fakes' defaults to service names**, easiest first:
-   - **Simple:** the adapter (internal and public are already separate); Storage, Events, Notifications, Profile,
-     Receipt, Authorization, the Resource Registry, Register.
-   - **Then:** Access Management (with the flagged `ResourceRegistryClient` `#else`), Authentication (split
-     `InternalPlatformEndpoint`).
-   - **Last:** Dialogporten (split `Infrastructure:Altinn:BaseUri`) and Correspondence (split `PlatformGatewayUrl`).
-   - Run each component's smoke test after its step. The public-origin values stay as they are throughout.
-4. **The YARP front door** with the configuration-only resolver (section 8), the later task. Then the BFF's
-   `PLATFORM_BASEURL` can point at the front door's in-network name instead of the host.
-5. **Leave every metadata fetch on the public origin** (flagged rows 3-6). Nothing is gained while `jwks_uri` is public,
-   and the containers need `local.altinn.cloud` for the browser-facing values anyway.
-
-## 10. Effort estimate
-
-An estimate from what was read, not measured:
-
-| Step | Estimate |
-| --- | --- |
-| Registration and its site documentation (done here) | 0.5 day |
-| Runtime: ports and health in 13 Dockerfiles and the manifest, `services__*` injection and aliases in studioctl and the Aspire package, their tests | 2-3 days |
-| Fakes defaults, simple components (8) | 2-3 days in all, mostly smoke-test runs |
-| Access Management (including the `ResourceRegistryClient` site), Authentication | 1.5 days |
-| Dialogporten, Correspondence (base splits, per-client overrides, one directive) | 2 days |
-| BFF patch (split variables, `/health`, port) and nginx | 1 day |
-| **Total** | **about 9-11 days** |
-
-## 11. Not verified
-
-- **Real network behaviour.** No request ran between real containers. The pass-through failure mode
-  (`HttpRequestException` for an unknown name), that `localtest-v2-<name>` resolves on the Podman network, and that a
-  hyphenated `services__resource-registry__http__0` reaches the process under Podman are expectations, not observations.
-- **Aspire.** That Aspire 13.6.2 injects `services__*` for container-to-container references in this shape: not run. Its
-  ignoring of the image `HEALTHCHECK` is read from decompiled code, not run.
-- **YARP's 503** for a cluster with zero destinations: documented behaviour, not run.
-- **The `.NET` base images' `ASPNETCORE_HTTP_PORTS=8080`** in each pinned digest: not inspected.
-- **Dialogporten's `/health`:** from the decompiled defaults of `Altinn.AspNet.HealthChecks` 0.4.0, not requested.
-- **The localtest app's AOT publish** ran for linux-arm64 glibc. The image publishes linux-musl, which was not built.
-- **Register, Authentication, Access Management and the Resource Registry** were not rebuilt (no change). That their
-  service discovery is active at runtime rests on reading `AltinnServiceDefaultsExtensions`, not on a request.
-- **Build warnings** were not compared with a build of `main`.
-- **No smoke test ran.** The branch is not in an image, and the stack was not started.

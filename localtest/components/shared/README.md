@@ -22,9 +22,6 @@ Consumers of the cookie policy (`fakes/Cookies/`, copies identical to the files 
 | --- | --- | --- |
 | `components/authentication/fakes/Cookies/` | the runtime, party and session cookies and their expiries (hard-coded `Secure`) | `AddLocaltestAuthentication` |
 
-Correspondence had a copy for one cookie expiry until task 63, which made it a directive in its `ExpireCookie`
-(`components/correspondence/README.md`, "Directive sites").
-
 Consumers of the service-discovery registration (`fakes/ServiceDiscovery/`, task 40; copies identical to the files here):
 
 | Copy | Used by | Registered from |
@@ -35,15 +32,14 @@ Consumers of the service-discovery registration (`fakes/ServiceDiscovery/`, task
 
 The localtest app's tests compile both files (`localtest/localtest/tests/ComponentServiceDiscoveryTests.cs`).
 
-The OTLP helper (`fakes/Otlp/`, TODO.md task 53) is gone from here since task 63 (2026-10-29): every component inlined
-it in its directive (Storage, Events, Profile, Notifications, Receipt, Correspondence) or its telemetry fake
-(Authorization, the Dialogporten adapter), the same rule in about six lines (below). The one copy left is the front
-door's, `localtest/localtest/Telemetry/LocaltestOtlp.cs` (not vendored code; called from `FrontDoorTelemetry.Add`), and
-`Otlp.Tests/` now tests that file.
+Every component inlines the OTLP rule in its directive (Storage, Events, Profile, Notifications, Receipt,
+Correspondence) or its telemetry fake (Authorization, the Dialogporten adapter), the same rule in about six lines
+(below). The one helper is the front door's, `localtest/localtest/Telemetry/LocaltestOtlp.cs` (not vendored code;
+called from `FrontDoorTelemetry.Add`), and `Otlp.Tests/` tests that file.
 
 | Path | What |
 | --- | --- |
-| `fakes/Maskinporten/` | `LocaltestMaskinportenService` (an `IMaskinportenService` for `Altinn.ApiClients.Maskinporten` 10.1.0), its options (`Localtest:Maskinporten`: `TokenEndpoint`, `ExchangeEndpoint`, by service name since task 40) and `AddLocaltestMaskinporten` |
+| `fakes/Maskinporten/` | `LocaltestMaskinportenService` (an `IMaskinportenService` for `Altinn.ApiClients.Maskinporten` 10.1.0), its options (`Localtest:Maskinporten`: `TokenEndpoint`, `ExchangeEndpoint`, by service name) and `AddLocaltestMaskinporten` |
 | `Maskinporten.Smoke/` | A net10.0 console host that compiles those three files against the package and asks the fake for a token |
 | `fakes/Cookies/` | `LocaltestCookiePolicy`: `AddLocaltestCookiePolicy()` registers an `IStartupFilter` that puts ASP.NET Core's cookie policy middleware in front of the host's pipeline; on plain http it removes `Secure` and turns `SameSite=None` into `Lax` |
 | `fakes/ServiceDiscovery/` | `LocaltestServiceDiscovery`: core, the configuration provider and a provider for real hosts (a dot, an IP, `localhost`; the configuration provider alone refuses any host it has no entry for), no pass-through, so a service name without `services__<name>__http__0` fails at once; `NoAddress` recognises that failure. `LocaltestPrefixRouting`: a handler that moves a request on the public origin to the service owning its path prefix, by the front door's table |
@@ -80,8 +76,8 @@ its service with `TryAdd`).
 ## Cookie policy (`fakes/Cookies/`)
 
 Production code hard-codes `Secure = true` on cookies (Authentication's runtime, party and session cookies; Correspondence's
-retry-path expiry is a directive since task 63) or `SameSite=None` with it. The stack is plain http, where a browser refuses both, and since task 21b the
-front doors no longer remove `Secure` from a platform component's `Set-Cookie`. Call `services.AddLocaltestCookiePolicy()` from
+retry-path expiry is a directive) or `SameSite=None` with it. The stack is plain http, where a browser refuses both, and the
+front door does not remove `Secure` from a platform component's `Set-Cookie`. Call `services.AddLocaltestCookiePolicy()` from
 the consumer's additive hook; no vendored file changes.
 
 - The middleware runs first in the pipeline (an `IStartupFilter`), so it sees every cookie the host appends or deletes through
@@ -94,7 +90,7 @@ the consumer's additive hook; no vendored file changes.
 - The options go to `UseCookiePolicy` directly; a host's own `CookiePolicyOptions` (and its own `UseCookiePolicy`, if any) are
   untouched.
 
-## The OTLP rule (inlined in each component since task 63)
+## The OTLP rule (inlined in each component)
 
 The stack's rule (TODO.md task 53): a component sends traces, metrics and logs over OTLP exactly when
 `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_SERVICE_NAME`, and sends nothing
@@ -131,7 +127,7 @@ host does not have it yet (at the host's OpenTelemetry version; with central pac
 - `UseOtlpExporter()` can be called once per service collection and never next to a signal-specific `AddOtlpExporter`
   (`NotSupportedException` when the providers are built). So the rule is not for a host that already exports OTLP:
   the `Altinn.Authorization.ServiceDefaults` hosts, Dialogporten and the workflow engine take neither (the
-  ServiceDefaults hosts took `AddLocaltestOtlpResource` until task 61; their own name is the manifest's).
+  ServiceDefaults hosts' own name is the manifest's).
 - Nearly every component hard-codes `service.name` (`AddService` or `AddAttributes`), and a later resource wins over the
   SDK's environment detector, so `OTEL_SERVICE_NAME` alone is ignored (a test without the detector fails). The rule adds
   the environment detector after the component's resource, so it goes after the component's `ConfigureResource`.

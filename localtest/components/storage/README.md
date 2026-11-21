@@ -8,7 +8,7 @@ as in production and ends in a localtest handler that posts each command to the 
 
 | Path | What |
 | --- | --- |
-| `vendor/` | Unmodified upstream copy except three `LOCALTEST` sites, two in `Program.cs` and one in `InstancesController.cs` (`git diff` against the baseline commit shows them); syncing is described in `vendor/UPSTREAM.md` |
+| `vendor/` | Unmodified upstream copy except five `LOCALTEST` sites, four in `Program.cs` and one in `InstancesController.cs` (`git diff` against the baseline commit shows them); syncing is described in `vendor/UPSTREAM.md` |
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: import the vendored `Directory.Build.props` when it is there (not in the image), define `LOCALTEST`, bypass CSharpier, compile `fakes/` into the host |
 | `fakes/` | Compiled into the host assembly (its interfaces live there): file blob repository, file-scan client, signing-key provider, DI and configuration composition |
 | `postgres-init/10-storage.sh` | Postgres init script: does what upstream's `infra/postgres_init.sql` does (watched in `vendor/UPSTREAM.md`, not copied) with any superuser name: the roles `platform_storage_admin` and `platform_storage`, `storagedb` and its `storage` schema owned by the admin role, the grants, `max_connections` 200; the passwords from the Postgres container's environment |
@@ -16,7 +16,8 @@ as in production and ends in a localtest handler that posts each command to the 
 
 ## Directive sites in `vendor/`
 
-Three in `src/Storage/Program.cs`, one in `src/Storage/Controllers/InstancesController.cs`:
+Four in `src/Storage/Program.cs` (the telemetry site is under [Telemetry](#telemetry-otlp)), one in
+`src/Storage/Controllers/InstancesController.cs`:
 
 1. `SetConfigurationProviders`: `#if !LOCALTEST` around `await ConnectToKeyVaultAndSetApplicationInsights(config)`,
    `#else LocaltestStorageExtensions.AddLocaltestConfiguration(config)`. Runs before any setting is read, so the
@@ -30,7 +31,7 @@ Three in `src/Storage/Program.cs`, one in `src/Storage/Controllers/InstancesCont
    `Altinn.Platform.Storage.Interface` package and nothing follows those links.
 4. Service discovery (task 25): a pure `#if LOCALTEST` addition right after `WebApplication.CreateBuilder` calls
    `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` (`fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`), so
-   factory clients resolve `http://<service>/` from `services__<service>__http__0`; since task 40 without pass-through: a
+   factory clients resolve `http://<service>/` from `services__<service>__http__0`, without pass-through: a
    name without an entry fails at once, a real host (a dot, an IP, `localhost`) is used as it is ([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)).
 
 **Service names (task 40):** the PDP, the Register and the Dialogporten adapter are called as
@@ -73,16 +74,16 @@ They are inserted just below the environment variables, so they override the ven
 | Key | Default |
 | --- | --- |
 | `GeneralSettings:OpenIdWellKnownEndpoint` | `{platform}authentication/api/v1/openid/` |
-| `PlatformSettings:ApiAuthorizationEndpoint` | `{platform}authorization/api/v1/` |
-| `RegisterServiceSettings:ApiRegisterEndpoint` | `{platform}register/api/v1/` |
+| `PlatformSettings:ApiAuthorizationEndpoint` | `http://authorization/authorization/api/v1/` |
+| `RegisterServiceSettings:ApiRegisterEndpoint` | `http://register/register/api/v1/` |
 | `GeneralSettings:Hostname` | host of the platform URL (self links become `https://platform.{host}/…`, unchanged production format) |
-| `GeneralSettings:OndemandEndpoint`, `PdfGeneratorEndpoint` | `{platform}storage/api/v1/`, `{platform}pdf/` (A2 only) |
+| `GeneralSettings:OndemandEndpoint`, `PdfGeneratorEndpoint` | `http://storage/storage/api/v1/`, `{platform}pdf/` (A2 only) |
 | `GeneralSettings:AppMetadata/TextResource/AppTitleCacheLifeTimeInSeconds` | 30 (production 300/3600/3600) |
 | `Localtest:Storage:BlobRootPath` | `/data/blobs` |
 | `WolverineSettings:EnableSending` | `true` (upstream's `appsettings.json` has `false`; production turns it on): the outbox runs in every stack |
 | `WolverineSettings:LowPriorityDelaySecs` / `HighPriorityDelaySecs` | 2 / 0 (production 60 / 5); `UrgentPriorityDelaySecs` stays 0 |
 | `WolverineSettings:EnableA2Migration` | `false` (A2 endpoints are disabled) |
-| `Localtest:Storage:DialogportenAdapterEndpoint` | `{platform}storage/dialogporten/`, the adapter's public prefix |
+| `Localtest:Storage:DialogportenAdapterEndpoint` | `http://dialogporten-adapter/storage/dialogporten/`, the adapter by service name under its public prefix |
 | `Logging:LogLevel:Altinn.Platform.Storage.Localtest.Dialogporten` | `Information` (the host logs at `Warning`), for the one line per command |
 
 Forced (cannot differ without Azure): `kvSetting:SecretUri` empty,
@@ -106,13 +107,12 @@ is no directive site for it.
 The localtest part is in `fakes/Dialogporten/`: `LocaltestDialogportenSyncHandler` (a public `*Handler` class with a
 static `Handle`, which Wolverine discovers in the host assembly) takes the command off the local queue and
 `LocaltestDialogportenAdapterClient` posts `{ appId, partyId, instanceId, instanceCreatedAt, isMigration }` to
-`{DialogportenAdapterEndpoint}api/localtest/enqueue`, anonymous, through the front door. The adapter puts it on its own
+`{DialogportenAdapterEndpoint}api/localtest/enqueue`, anonymous, by the adapter's service name. The adapter puts it on its own
 queue, where its production handler and retry policies take over (`../dialogporten-adapter/README.md`).
 
 Storage always sends, whether or not the adapter runs; nothing in its configuration depends on the `dialogporten` group.
-When the group is off the front door (the localtest container) answers the adapter's route with 503 problem details
-("Component not running": `dialogporten-adapter` has no `services__` address); a refused connection, 404 (no route claims the path, so it would reach Storage's own `/storage`), 502 and 504
-count the same: one line at
+When the group is off, `dialogporten-adapter` has no `services__` address and the resolver fails before any
+connection (`LocaltestServiceDiscovery.NoAddress`); a refused connection, 404, 502, 503 and 504 count the same: one line at
 Information, `Dialogporten sync of instance {partyId}/{guid} dropped: the Dialogporten adapter is not running ...`, and
 the command is dropped. Nothing is retried and the handler never throws, so Wolverine never retries either. Any other
 non-success answer is a warning, also dropped. An instance changed while the adapter was down is synced by its next
@@ -139,8 +139,8 @@ The runtime (studioctl's `localtest-v2`, or the Aspire package) runs Storage on 
 creates `storagedb` and its roles with `postgres-init/10-storage.sh`) and their passwords,
 `GeneralSettings__PlatformEndpoint`, the shared certificate at `/certs`
 (`AccessTokenSettings__AccessTokenSigningCertificateFullPath`) and a blob volume at `/data/blobs`. Storage reaches the
-OpenID metadata, the PDP, Register and the apps through `local.altinn.cloud:8000`, the front door (the localtest
-container), which routes `/storage/` to Storage by `services__storage__http__0` without stripping the prefix (Storage's
+PDP and the Register by service name, and the OpenID metadata through `local.altinn.cloud:8000`, the front door (the
+localtest container), which routes `/storage/` to Storage by `services__storage__http__0` without stripping the prefix (Storage's
 routes start with `/storage/api/v1/`); see [`../../CONVENTIONS.md`](../../CONVENTIONS.md). To run a change made here:
 `cd localtest/components/storage && studioctl env up -r localtest-v2 --dev-storage`.
 
@@ -163,40 +163,24 @@ marked `localtest:`:
   reason. A check here would also have to be exec form (`CMD ["program", …]`), because the chiseled image has no shell,
   `wget` or `curl`. The runtimes check `/health` over HTTP from inside the stack's network instead (a probe container under
   studioctl, an `exec` in the Postgres container under Aspire).
-- Compose era (until 2026-10-20): a `storage-blobs` volume created by the earlier root-run image was owned by root and
-  had to be handed to the app user once: `podman run --rm -v localtest_storage-blobs:/d docker.io/library/postgres:16-alpine chown -R 1654:1654 /d`.
-  studioctl's volume is `localtest-v2-storage-blobs`, created for the non-root image.
 - Npgsql logs `libgssapi_krb5.so.2: cannot open shared object file` at startup: the chiseled image has no Kerberos
   library, as in production, and nothing uses it.
 
 ## Telemetry (OTLP)
 
-The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site `Program.cs:248-264`: production's Azure Monitor exporters under `#if !LOCALTEST`, `#else` the inlined rule (task 63, in place of the copy of `../shared/fakes/Otlp/`): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (ASP.NET Core, HttpClient, Npgsql, `RequestFilterProcessor`, its meters, the logs of `ConfigureApplicationLogging`); `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.19.1 in `localtest.build.targets`. The service name is `platform-storage` unless `OTEL_SERVICE_NAME` is set.
+The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site `Program.cs:248-264`: production's Azure Monitor exporters under `#if !LOCALTEST`, `#else` the inlined rule (task 63): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (ASP.NET Core, HttpClient, Npgsql, `RequestFilterProcessor`, its meters, the logs of `ConfigureApplicationLogging`); `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.19.1 in `localtest.build.targets`. The service name is `platform-storage` unless `OTEL_SERVICE_NAME` is set.
 
 `dotnet build -c Release` of the host with the overrides: 0 errors, no new warnings (2026-10-26). The host needs Postgres to start, so it was not run. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): the root `../../smoke-test.sh` passed with its OTLP check, and the stack's run left 1285 spans, 893 metric series and 24 log records under `service.name` `storage`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line. A 150 s capture of SYNs and UDP in its network namespace during the smoke tests showed no lookup of `otel-collector` and nothing to 4317 or 4318.
 
 ## Verified
 
 Storage is checked by the root `../../smoke-test.sh` through the front door, and for the outbox by
-`../dialogporten-adapter/smoke-test.sh` (with `--off` for the default stack). The component's own standalone
-`smoke-test.sh` (host build, fresh Postgres, register, authentication and a PDP stub) was deleted on 2026-10-21 (task 12):
-it could not run since 2026-10-20, when the `/Home` token helpers it called moved from Authentication to the localtest
-app and the `Localtest__Authentication__RegisterLocaltestEndpoint` setting it set went away, and porting it would have
-meant a second stack. The checks the root test lacked moved there: texts read back, the org's application list, and no
-`fail`/`crit` lines in Storage's log. What it verified on 2026-10-17 and 2026-10-18, on the host build:
-
-- migrations to `v0.38` run on the fresh database at startup (16 tables);
-- `POST applications?appId=ttd/testapp` and `POST applications/ttd/testapp/texts` with a service-owner token
-  (`smoke/apps/ttd/testapp`), then `GET` them back from Postgres;
-- `POST instances?appId=ttd/testapp` for party 500000 as user 1337 (Register lookup through the register component);
-- `GET instances/{partyId}/{guid}`; `POST …/data?dataType=attachment` writes `{org}/{org}/{app}/{instanceGuid}/data-elements/{blobVersionId}`
-  in the blob folder and `GET …/data/{id}` returns the bytes; the element's `fileScanResult` is `Clean`;
-- `GET instances?org=ttd` with the `altinn:serviceowner/instances.read` token; no errors in the Storage log.
+`../dialogporten-adapter/smoke-test.sh` (with `--off` for the default stack).
 
 The image (`podman build -t localtest-storage:dev .`) starts against a Postgres container on a podman network,
 migrates and answers `/health` 200 in about 3 s.
 
-The image built from upstream `9e72a9f1` (2026-10-19) passes the root `../../smoke-test.sh` (23 checks then, 26 since task 12: real PDP
+The image built from upstream `9e72a9f1` (2026-10-19) passes the root `../../smoke-test.sh` (real PDP
 decisions, instance create, process start and end by the app, upload, read-back, file scan `Clean`, denial, service-owner
 listing) with a fresh Postgres and blob volume; blobs are written as uid 1654. The full app-lib lifecycle runs in the
 Cypress suite, see `../../README.md`.

@@ -3,7 +3,8 @@
 Upstream `Altinn/altinn-register` at `f6b5c603`, `src/apps/Altinn.Register/`.
 
 **Classification: trivial** upstream for the host (it already exports over OTLP when the variable is set); the
-family-wide improvement in ServiceDefaults is small. **Localtest: done** (task 53, the name only).
+family-wide improvement in ServiceDefaults is small. **Localtest: nothing** (task 53's name workaround was removed in
+task 61).
 
 ## Telemetry today (all four ServiceDefaults hosts alike)
 
@@ -48,30 +49,9 @@ Risk: low; (1) changes behaviour only where both are configured, (2) only where 
 Localtest does not propose either (decided 2026-10-28, TODO.md task 61): neither has a local effect, see
 [`../../upstreaming/authorization-utils.md`](../../upstreaming/authorization-utils.md), "Not needed".
 
-## Localtest change (removed in task 61)
+## Localtest
 
 **Current state (2026-10-28):** no localtest telemetry code in this host. ServiceDefaults exports with the variable,
 named `register` by its own detector, which is what studioctl and Aspire set as `OTEL_SERVICE_NAME`; `service.instance.id` is
-the container's host name and `OTEL_RESOURCE_ATTRIBUTES` is ignored (accepted). The call below and the `fakes/Otlp/`
-copy were removed in TODO.md task 61, which re-verified all three signals on the stack. What follows is the record of
-task 53.
-
-No vendored file changes. `AddLocaltestRegister` (`fakes/Altinn.Register.Localtest/LocaltestRegisterExtensions.cs`, called from the existing `#if LOCALTEST` site `RegisterHost.cs:249-251`) calls
-`LocaltestOtlp.AddLocaltestOtlpResource(services.AddOpenTelemetry(), builder.Configuration)` (`fakes/Altinn.Register.Localtest/Otlp/`, a copy of
-`../shared/fakes/Otlp/`): with the variable set it adds the environment detector after ServiceDefaults' resource, so
-`OTEL_SERVICE_NAME` / `OTEL_RESOURCE_ATTRIBUTES` win; without it nothing. Not `AddLocaltestOtlp`: `UseOtlpExporter()`
-throws next to the signal-specific exporters. Under studioctl the variable is the manifest name, `register`, the same as
-the host's own, so the visible difference is only for another runner's name (Aspire, a manual run).
-The hook lives in its own project, which referenced only `Altinn.Register.Core`; it now references
-`OpenTelemetry.Extensions.Hosting` 1.17.0 and `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.15.3, the versions the host
-resolves (unchanged in `obj/project.assets.json`).
-
-Checks (2026-10-26, no containers):
-- `dotnet build -c Release` with the overrides (as the Dockerfile): 0 errors, 0 warnings.
-- The host as a process (`ASPNETCORE_ENVIRONMENT=Development`, test data from `testdata/testData.json`) against a fake OTLP/HTTP collector on a loopback port, `http/protobuf`: with
-  `OTEL_SERVICE_NAME=from-env`, traces, metrics and logs arrive with `service.name` `from-env`; without it, `register`;
-  without the endpoint, nothing at the collector or at the SDK defaults 4317/4318.
-- `components/shared/Otlp.Tests -p:OtelVersion=1.17.0` and `1.15.3`: 9/9 each.
-
-Still to run: `podman build -t localtest-register:dev localtest/components/register`, `smoke-test.sh http://local.altinn.cloud:8000`
-(plus the OTLP span check with `--with monitoring`; skipped in minimal mode and against a plain process).
+the container's host name and `OTEL_RESOURCE_ATTRIBUTES` is ignored (accepted). The `AddLocaltestOtlpResource` call of task 53 and its `fakes/Otlp/` copy
+were removed in TODO.md task 61, which re-verified all three signals on the stack.

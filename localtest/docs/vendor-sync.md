@@ -7,8 +7,7 @@ tests, the stack) is [`verify-after-sync.md`](verify-after-sync.md).
 
 Built in [`../../TODO.md`](../../TODO.md) task 58 (2026-10-27), from the plan this page replaced, with the user's
 decisions: the metadata lives in each `UPSTREAM.md`; line endings are tolerated, not fixed; syncs are triggered by hand
-because each needs an agent's triage; the tool never commits; no CI and no schedule; workflow-engine is no longer
-vendored. studioctl is out of scope: its copy is ordinary commits on a baseline
+because each needs an agent's triage; the tool never commits; no CI and no schedule. studioctl is out of scope: its copy is ordinary commits on a baseline
 ([`../studioctl/UPSTREAM.md`](../studioctl/UPSTREAM.md)), moved by re-applying a patch series.
 
 ## 1. The model
@@ -198,9 +197,7 @@ summary's TODO note with the results. After the merge the images workflow builds
 [--group G]`. The base of each merge is the old repository's file at the old pin, theirs the new repository's at the
   new commit, matched by path under `vendor/`; a site file whose path is not in the new tree is a conflict. `--group`
   joins a group, and then `--to` defaults to the group's commit. The commit list is the new repository's last 20 on the
-  paths. Done: the Resource Registry to `Altinn/altinn-auth` (task 58's follow-up, 2026-10-27: the archived
-  repository's `src/Directory.*` became the vertical's own `src/apps/Altinn.ResourceRegistry/Directory.*`, the one site
-  file merged clean). Pending: Register after
+  paths. Pending: Register after
   [altinn-auth#4056](https://github.com/Altinn/altinn-auth/issues/4056).
 - **A new component**: copy upstream's paths blob for blob (or start from an empty `vendor/` and `sync --to <commit>`
   with the metadata in place), write the metadata block and both marker pairs into `vendor/UPSTREAM.md`, `render`, then
@@ -218,20 +215,3 @@ The parser's accepted and refused shapes, CRLF, BOM, the metadata, the generated
 `render` and `sync` on throwaway repositories (a blobless clone of a local upstream): a one-line edit failing with file
 and line, an added block passing, modes, symlinks, a space in a path, a merge, a re-anchored merge, a conflict left
 unmerged, a group, a repository move, Arbeidsflate-style patches refreshed and refused.
-
-## 6. What the plan measured (2026-10-27)
-
-Kept for its findings; `status --all` reproduces the inventory. All path lists reproduced `vendor/` blob for blob.
-Three site files (Notifications, Resource Registry, Storage) had one blank line more than upstream next to a block:
-removed in task 58. Register's two `.sln` files are CRLF here and LF upstream (copied with `rsync` of a checkout whose
-`.gitattributes` converts them): tolerated. Arbeidsflate needed `hash-object --no-filters` for the same reason, and
-`git archive` drops `export-ignore` paths: hence blobs only. Authorization's release moved to `docker-bake.hcl` and
-`containers/Dockerfile.api` on 2026-10-27 (`0a905aa`, `6228127`; watched). The Resource Registry's repository was
-archived at our pin, the code lives in `Altinn/altinn-auth` `src/apps/Altinn.ResourceRegistry/` (its host file merges
-clean against it). Correspondence's party-id site was made removable by upstream #2157 (`d2dc912`). Profile's `main`
-moved OpenTelemetry to 1.20.0 past the exporter our overrides pinned: the first sync, below. workflow-engine (183
-commits behind in the monorepo, 9 in its paths) was vendored but never run by the stack, and was removed.
-
-**The first sync (Profile, 2026-10-27).** `sync profile`: `d1f9871` to `d0cd92d` ("Update nuget non-major dependencies
-(#1069)"), 5 csproj files, the site file unchanged upstream; `check` passed; the host build passed and `check` warned
-about the exporter; the fixes commit moved it to 1.20.0. Verification: see TODO.md task 58.

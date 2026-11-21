@@ -302,7 +302,7 @@ by app configuration the platform can read: Fiks, Nets, eFormidling, the library
 | --- | --- | --- | --- | --- |
 | What it sees | every `HttpClient` call (`System.Net.Http` spans carry `server.address`, `url.full`), Npgsql, the caller's `service.name` | every DNS query and every connection start, from any process or container; TLS SNI and HTTP `Host` name the destination | every request through the proxy, by CONNECT host | every attempt that is refused |
 | Attribution | the service, the instrumentation scope, the path | container by bridge address; host process through an `ss -p` poll | by client address only (all host processes share one) | by container; host processes not at all |
-| Misses | uninstrumented clients (JWT metadata through IdentityModel's static client, Fiks AMQP, raw sockets), the browser, DNS; every container in the stack, because no image exports OTLP on localtest (pdf3, workflow engine: off; the .NET components: no endpoint) | names resolved before the capture and IP literals (both show as "unnamed": the address is still recorded), connections shorter than the poll for the process, encrypted ClientHello (not used by these clients) | anything that ignores `HTTP(S)_PROXY`: Node's `fetch` (Arbeidsflate's BFF), Chromium unless started with `--proxy-server`, AMQP; service names and the public origin must be in `NO_PROXY`; containers would need the variables, which the manifest cannot carry today (`envs` are literals for the service, and a runner flag would be new code) | it only says what breaks, not what is used; needs runner changes |
+| Misses | uninstrumented clients (JWT metadata through IdentityModel's static client, Fiks AMQP, raw sockets), the browser, DNS; every container in the stack at the time (no image exported OTLP on localtest before task 53) | names resolved before the capture and IP literals (both show as "unnamed": the address is still recorded), connections shorter than the poll for the process, encrypted ClientHello (not used by these clients) | anything that ignores `HTTP(S)_PROXY`: Node's `fetch` (Arbeidsflate's BFF), Chromium unless started with `--proxy-server`, AMQP; service names and the public origin must be in `NO_PROXY`; containers would need the variables, which the manifest cannot carry today (`envs` are literals for the service, and a runner flag would be new code) | it only says what breaks, not what is used; needs runner changes |
 | Cost now | a collector container on loopback; the app run with `AppSettings__UseOpenTelemetry=true` | `tcpdump`, `tshark` (installed), `ss`; root | a proxy and environment changes for every process | studioctl and Aspire changes |
 
 **Chosen:** the **capture** as the ground truth for every process (it cannot be bypassed and covers containers,
@@ -333,24 +333,7 @@ The host-side half was tried on 2026-10-23 without a stack (`CTR=true`, `curl` t
 `example.com`): both names came out with their addresses in `dns-host.tsv` and `out-host.tsv`, the `ss` poll
 attributed host connections to `claude`, `dotnet`, `gh` and `curl` (shown as `-` for a connection shorter than the
 poll), and an API connection opened before the capture landed in `unnamed.tsv`, as designed. The browser script was
-checked on a trace of a page that loads an `altinncdn.no` image. Nothing has run against the stack.
-
-### 5.3 The phase 2 run
-
-1. `podman ps` empty; `env up -r localtest-v2 --with everything` on the pins (`/home/agent/sh`, the dev studioctl).
-2. `otel.sh start` and `capture.sh start` **before** the app starts, so start-up calls are seen; then the app
-   `ttd/expression-validation-test` with `AppSettings__UseOpenTelemetry=true` in its environment (the app runner keeps
-   values the app's environment sets; to confirm, since `studioctl app env` prints the effective set).
-3. The suites: the root suite, each component suite that has one, a browser flow under a Playwright trace (sign-in,
-   instantiate, fill in, upload an attachment, submit, receipt, PDF, back to the inbox with the arbeidsflate group), a
-   Correspondence send, a Notifications order, a Dialogporten sync, a PDF through pdf3; then five minutes idle for
-   the background refreshers.
-4. `capture.sh stop`, `otel.sh stop`, `summarize.sh`, `otel.sh summarize`, `browser-hosts.sh`; the small `.tsv` files
-   to `localtest/reviews/egress/`, the pcaps stay outside the repository.
-5. Reconcile: every observed name must be a row in section 3 with its caller; every row not observed gets "not
-   exercised" and the feature that would exercise it. Host noise (this sandbox's own agents and tools) is named and
-   left out.
-6. `env down`, leftovers by pid, `podman ps` empty, the four `localtest-v2-*` volumes untouched, `bin`/`obj` cleaned.
+checked on a trace of a page that loads an `altinncdn.no` image. Phase 2 (section 8) ran them against the stack.
 
 ## 6. Open questions for the owner
 
@@ -468,10 +451,6 @@ after its first round (a probe container gone between `ps` and `inspect`), so th
 showed as bare addresses; the pollers now run without `errexit`, `stop` takes a last snapshot, and the bridge capture
 waits for the network, so a capture can start before `env up`. The container names in the tables come from
 the last snapshot `stop` takes, before `env down`.
-
-**Clean-up**: the app stopped, `env down` (the network removed), the collector removed, `podman ps -a` empty, the five
-`localtest-v2-*` volumes and the hosts entries untouched, the static server, the browser session and studioctl-server
-stopped by pid, the `altinn-studio` worktree (with its `bin`/`obj`) removed.
 
 So the **final list per process**, observed or predicted, for production:
 

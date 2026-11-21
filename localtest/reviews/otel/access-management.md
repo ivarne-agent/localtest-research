@@ -3,7 +3,8 @@
 Upstream `Altinn/altinn-auth` at `3d518103`, `src/apps/Altinn.AccessManagement/`.
 
 **Classification: trivial** upstream for the host (it already exports over OTLP when the variable is set); the
-family-wide improvement in ServiceDefaults is small. **Localtest: done** (task 53, the name only).
+family-wide improvement in ServiceDefaults is small. **Localtest: nothing** (task 53's name workaround was removed in
+task 61).
 
 ## Telemetry today (all four ServiceDefaults hosts alike)
 
@@ -56,25 +57,9 @@ Risk: low; (1) changes behaviour only where both are configured, (2) only where 
 Localtest does not propose either (decided 2026-10-28, TODO.md task 61): neither has a local effect, see
 [`../../upstreaming/authorization-utils.md`](../../upstreaming/authorization-utils.md), "Not needed".
 
-## Localtest change (removed in task 61)
+## Localtest
 
 **Current state (2026-10-28):** no localtest telemetry code in this host. ServiceDefaults exports with the variable,
 named `access-management` by its own detector, which is what studioctl and Aspire set as `OTEL_SERVICE_NAME`; `service.instance.id` is
-the container's host name and `OTEL_RESOURCE_ATTRIBUTES` is ignored (accepted). The call below and the `fakes/Otlp/`
-copy were removed in TODO.md task 61, which re-verified all three signals on the stack. What follows is the record of
-task 53.
-
-No vendored file changes. `AddLocaltestAccessManagement` (`fakes/LocaltestAccessManagementExtensions.cs`, called from the existing `#if LOCALTEST` site `AccessManagementHost.cs:168-170`) calls
-`LocaltestOtlp.AddLocaltestOtlpResource(services.AddOpenTelemetry(), builder.Configuration)` (`fakes/Otlp/`, a copy of
-`../shared/fakes/Otlp/`): with the variable set it adds the environment detector after ServiceDefaults' resource, so
-`OTEL_SERVICE_NAME` / `OTEL_RESOURCE_ATTRIBUTES` win; without it nothing. Not `AddLocaltestOtlp`: `UseOtlpExporter()`
-throws next to the signal-specific exporters. Under studioctl the variable is the manifest name, `access-management`, the same as
-the host's own, so the visible difference is only for another runner's name (Aspire, a manual run).
-
-Checks (2026-10-26, no containers):
-- `dotnet build -c Release` with the overrides (as the Dockerfile): 0 errors, no warnings in `fakes/` (9 upstream).
-- Not run as a process: the host needs Postgres at start (Yuniql migrations). The same call is verified in Authentication and Register.
-
-Still to run: `podman build -t localtest-access-management:dev localtest/components/access-management`; the component has no
-`smoke-test.sh`, so check a span on the stack with `--with monitoring` (`../../smoke/lib/traces.sh`, service `access-management`)
-and run the Authorization and root smoke tests, which go through it.
+the container's host name and `OTEL_RESOURCE_ATTRIBUTES` is ignored (accepted). The `AddLocaltestOtlpResource` call of task 53 and its `fakes/Otlp/` copy
+were removed in TODO.md task 61, which re-verified all three signals on the stack.

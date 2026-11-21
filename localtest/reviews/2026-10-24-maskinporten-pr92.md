@@ -9,6 +9,11 @@ UTC, head `4e0946e`, closes [#91](https://github.com/Altinn/altinn-apiclient-mas
 at `15d3c63`. #92 has no comments or reviews yet. Nothing was posted on GitHub and neither branch was changed; #92 was
 fetched into the reference clone as the local branch `pr-92`.
 
+> **Status (2026-11-21):** #92 was merged and released in 10.2.0 on 2026-10-26; the consumer bumps are open items in
+> `../upstreaming/`. The owner posted the review suggestions; the author fixed blank values (they fall back, with a
+> warning) and the `&test=true` join in `ea75d56`, so probes C and F below describe the reviewed head `4e0946e` only.
+> The draft review comment is removed from this record.
+
 ## Recommendation
 
 **Support #92 and withdraw ours** (it was never opened, so withdrawing means only not opening it). #92 does what task
@@ -88,9 +93,7 @@ origin with the trailing `/`):
 
 Nothing is missing for us: the exchange URL is configurable, `http` is accepted, the test-org flag works on our URL (it
 has no query), and the exchange answer is read. The follow-up then is the hand-over's: bump the package once a release
-has #92, set the values above, delete the `IMaskinportenService` fakes and `shared/fakes/Maskinporten/`. Task 15's
-status line in `TODO.md` should change from "owner opens the PR" to "supporting #92" (for the coordinator; this task
-does not edit `TODO.md`).
+has #92, set the values above, delete the `IMaskinportenService` fakes and `shared/fakes/Maskinporten/`.
 
 ## 3. Differences that matter
 
@@ -106,23 +109,10 @@ container configuration, where an empty value is easy to produce), validation wi
 of `UriFormatException`, the correct query join for `test=true`, and an `aud` default that lets `Environment` go.
 Naming: both follow the package's style; the two shared names are identical.
 
-**Worth adopting from ours into #92** (all optional, none needed by us): empty or whitespace as unset; the absolute
+**Worth adopting from ours into #92** (all optional, none needed by us; posted, the first and third adopted in `ea75d56`): empty or whitespace as unset; the absolute
 `http`/`https` check with `ArgumentException` naming the setting; `&` when the exchange endpoint has a query. Deriving
 the audience from `TokenEndpoint` is a design choice the author made differently on purpose (#91 names
 `AssertionAudience` explicitly); at most, a clearer error when `TokenEndpoint` is set and neither `Environment` nor
 `AssertionAudience` is (today: "Invalid environment setting").
 
 **Nothing in #92 to adopt into ours**, since ours is withdrawn.
-
-## 4. Draft review comment (for the owner to post if wanted)
-
-```text
-Thanks, this covers our case too: localtest-v2 points the package at its Maskinporten fake and Authentication's
-exchange on plain http, and with TokenEndpoint/TokenExchangeEndpoint (Environment kept) it works without our fakes.
-Three small suggestions, none blocking:
-- Treat empty or whitespace values as unset: an empty env var binds as "" and currently gives UriFormatException.
-- Validate the overrides as absolute http/https URLs and throw an ArgumentException naming the setting.
-- With UseAltinnTestOrg, append "&test=true" when TokenExchangeEndpoint already has a query (now "?x=1?test=true").
-Possibly also a clearer error when TokenEndpoint is set without Environment or AssertionAudience; today it says
-"Invalid environment setting".
-```

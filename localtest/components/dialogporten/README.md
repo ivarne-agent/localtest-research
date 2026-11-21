@@ -44,7 +44,7 @@ One per host, right after `var builder = WebApplication.CreateBuilder(args);` in
 `LocaltestWebApi.Apply(builder)`, `LocaltestGraphQl.Apply(builder)` and `LocaltestService.Apply(builder)`. Each (1) inserts the
 configuration defaults below the environment variables and above the JSON files, and (2) installs a service-provider factory that applies the replacements to the
 finished service collection, so they win over production's registrations whatever their order. The same three blocks also
-register service discovery (task 25; since task 40 `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` from `fakes/ServiceDiscovery/`,
+register service discovery (task 25; `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` from `fakes/ServiceDiscovery/`,
 a copy of `../shared/fakes/` compiled into each host, without pass-through: a name without an entry fails at once, a real host is used as
 it is), so factory clients resolve `http://<service>/` from `services__<service>__http__0`; the package is added in `localtest.build.targets`,
 which turns the locked restore off, and the Dockerfiles restore without `--locked-mode` ([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)).
@@ -56,7 +56,7 @@ production's rule refused every such dialog with a 400. A service owner may ther
 production refuses: a difference testers should know about.
 
 One more `#if !LOCALTEST` block in each of the WebApi's and the GraphQL host's `Common/Authentication/TokenIssuerCache.cs`
-(task 63, in place of two copies of the class in `fakes/`): the `ConfigurationManager` that reads each JWT scheme's issuer
+(task 63): the `ConfigurationManager` that reads each JWT scheme's issuer
 gets `new HttpDocumentRetriever { RequireHttps = false }`, because the stack's Authentication, Maskinporten and ID-porten
 publish their metadata over http.
 
@@ -93,7 +93,7 @@ together, nothing is cleared that would not be anyway.
 
 ## Provisioning: step 5
 
-The front door (the localtest app's `Provisioning/`, since task 26) provisions each app registered with it
+The front door (the localtest app's `Provisioning/`) provisions each app registered with it
 (`../../README.md`, "What the app runner pushes"). With the group
 up it adds **step 5, `POST dialogporten/api/v1/localtest/sync`**, after step 4 (Access Management's refresh): the subject sync reads
 what step 3b made the registry derive from the pushed policy, and the cache clear also drops the authorized-parties cache, which
@@ -101,12 +101,10 @@ then reads the test users Access Management has just refreshed. A freshly pushed
 instead of after the 20-minute resource cache (the gap 9a documented).
 
 - **Whether the group runs** is whether `dialogporten-adapter` has a `services__dialogporten-adapter__http__0` address in
-  the localtest container (since task 26; no probe and no copy of the group list). Without it the step is skipped.
-  (Until task 26 studioctl-server's `AppProvisioner` read it from its route table and logged
-  `Dialogporten sync for ttd/stateless-app skipped: the dialogporten group is not running`.)
+  the localtest container (no probe and no copy of the group list). Without it the step is skipped.
 - **The group can come later, but needs a registration.** The localtest app runs the sync only while it provisions an app
   (`Provisioning/LocaltestProvisioner.cs`); nothing syncs on its own when `env up --with dialogporten` runs after the apps
-  were registered (studioctl-server's refresh loop that did, until task 26, is gone). Register the app again (restart
+  were registered. Register the app again (restart
   `studioctl run`, the Aspire `provision` command, or the `PUT`), or call `POST dialogporten/api/v1/localtest/sync`.
 - **A failure does not fail the provisioning** (Dialogporten is optional): it is logged as a warning and the registration
   reports `dialogporten` `Failed` (which happens while the hosts are still starting); register again to retry.
@@ -129,19 +127,12 @@ How the Events component classifies them (plan question 9):
   Events for other resources (`altinn_keyrole_access`) have no org or app. This is the inspection API's choice, not production
   behaviour, and is harmless.
 - **Production's own code treats an event as an app event by its resource** (`urn:altinn:resource:app_`), as in production: a dialog
-  for an app's resource is authorized as an app event in both. The difference is the source filter the authorization result is
-  cached under: `GetSourceFilter` cuts every source on the `AppsDomain` host to its first two path segments. In production
-  `platform.altinn.no` is not under `apps.altinn.no`, so the whole dialog URL is the key; here `AppsDomain` is the platform host and
-  every dialog event becomes `http://local.altinn.cloud:8000/dialogporten/api`, so one consumer's cached decision for one app's dialog
-  events is reused for every other app's for the cache lifetime (5 seconds here). Likewise a subscription whose source filter is
-  `.../dialogporten/...` without a resource filter counts as an app subscription for "org" `dialogporten`, app `api`, where
-  production would refuse it (generic subscriptions need a resource filter and the subscribe scope).
-- **Fixed 2026-10-21 (task 12):** two `#if !LOCALTEST` sites in the Events component, `OutboundService.GetSourceFilter`
+  for an app's resource is authorized as an app event in both.
+- **The source filter (task 12):** two `#if !LOCALTEST` sites in the Events component, `OutboundService.GetSourceFilter`
   and `SubscriptionController.IsAppSubscription`, treat a source on the platform host as an app source only when its first
   path segment is not a platform component's prefix (`dialogporten`, `correspondence`, ...). Dialogporten's events are
   cached per dialog URL and a Dialogporten source filter is a generic subscription, as in production (report and sites in
-  `../events/README.md`, "Directive sites"; checked by `../events/smoke-test.sh`). The paragraph above describes the
-  behaviour before the fix.
+  `../events/README.md`, "Directive sites"; checked by `../events/smoke-test.sh`).
 
 ## GraphQL and CORS
 
@@ -245,49 +236,33 @@ adapter's smoke test (`../dialogporten-adapter/`) creates, updates and deletes d
 
 ## Verified (2026-10-20, task 9b)
 
-- `./smoke-test.sh`: 60 ok, 0 FAIL, twice in a row. It now counts every check: `... | check` ran in a subshell before (`shopt -s lastpipe`
-  fixes it), so 9a's "22 ok" undercounted its own checks (they were 30, all passing) and a failing piped check did not fail the script. New: `sync` after the fixture
+- `./smoke-test.sh`: 60 ok, 0 FAIL, twice in a row. Among them: `sync` after the fixture
   push (non-zero subject pairs for `app_ttd_testapp`, policy information, the caches cleared); an app pushed after the resource list was cached is refused
   (422) until `sync`, then created (201) without a restart, and the same with `caches/clear` (both apps removed from Storage again); the
   `dialogporten.dialog.created.v1` event for the dialog in the Events inspection API (source, subject, org/app, no deliveries); GraphQL with the org
   token (schema, `{ __typename }`, an end-user query refused); CORS (preflight, allow headers, another origin, the actual POST); `GET localtest/dialogs`
   (the deleted smoke dialog with its title, paging); `DELETE localtest/dialogs` (count, the party's service-owner search empty, the live dialog 404,
   the list empty).
-- Provisioning with a real app (`studioctl run -d` of `src/test/apps/stateless-app`): the studioctl-server log shows `Dialogporten synced the Resource
-  Registry for ttd/stateless-app: 17 subject-resource pair(s), 3 resource policies, caches cleared`, and a dialog for `app_ttd_stateless-app` was created
-  (201) right after. After `env up` without the group: `Dialogporten sync for ttd/stateless-app skipped: the dialogporten group is not running`. After
-  `env up --with dialogporten` with the app running: one warning while the WebApi was starting, then `... for the provisioned apps: ...` 11 seconds later.
 - The cache clear on the backplane, see "Localtest endpoints".
-- No regression: root `smoke-test.sh` 23 ok, `components/resource-registry/smoke-test.sh` 35 ok, `components/events/smoke-test.sh` 22 ok (0 FAIL each),
-  studioctl `go test ./...` and the studioctl-server tests (983 passed, 2 skipped).
 
 ## Verified (2026-10-20, task 9a)
 
 - The three images build from a clean cache (about 1 minute each; the NSwag step of the WebApi build runs) with `--locked-mode` restore and the fakes
   compiled in; with `env reset` and `--dev postgres` the baked-in init script creates the database and the 70 migrations ran on Postgres 18.3, healthy in about 30 seconds.
-- `./smoke-test.sh`: 22 ok, 0 FAIL, repeatable. Readiness of the three hosts (GraphQL and Service on their host ports); the JWKS with the two committed keys and the issuer; the fixture app pushed
-  and its subjects reloaded; an org token (`/Home/GetTestOrgToken`, `digdir:dialogporten.serviceprovider` and `.search`); `POST serviceowner/dialogs` for `app_ttd_testapp` and party
-  `01839012345` gives 201 and a UUIDv7; a token without the scope 403, no token 401, a resource owned by `skd` 403 ("Not allowed to reference the following unowned resources"); read by id; search by party and
-  external reference (for the Digdir resource, see above); DELETE 204 and the soft-delete marker; `/dialogporten/graphql` answers 401 as the GraphQL host does on `/graphql`, so the rewrite reached it.
 - The Service host's outbox consumer published the created event to the Events component with the faked Maskinporten token (`POST events/api/v1/events` 200 after a
   token request and an exchange in the log). Asserted by the smoke test since 9b.
 - Dialogs survive `env up` after `env up` (no reset); `env up` without the flag removes the four containers and their routes and the stack is healthy.
-- No regression: root `smoke-test.sh` 23 ok, `components/resource-registry/smoke-test.sh` 35 ok (one run in three failed the `grep -q` after a `curl` pipe on its seeded-policy check, a SIGPIPE under `pipefail`
-  that predates this component; it passed twice more).
 
 ## Known gaps
 
 - **The end-user API is barely tested.** Since task 2 the code-flow token carries `pid` (the cookie token omits it by design); the last check of
   `../authentication/smoke-test.sh` lists Sophie Salt's dialogs with it (`enduser/dialogs`, 200) when this group is up. The rest of `enduser/*` and
   GraphQL queries are untested; this smoke test checks GraphQL with the org token only (schema, introspection, the refusal).
-  Superseded 2026-10-21: until task 2 no token the stack issued carried `pid`, so the end-user API was unreachable.
 - The `ttd`/`digdir` search mismatch (see "Differences from production"): production behaviour, not fixed here.
 - `DELETE localtest/dialogs` leaves the MassTransit outbox: events of dialogs created just before the truncate can still be published, and the Service host's
   search indexer can log a failure for a dialog that is gone. The same outbox makes `components/events/smoke-test.sh` fail
   when it runs right after this smoke test (seen 2026-10-20: its event list had one dialog event more than the two it
   expects): run the Events smoke test first, or wait a few seconds.
 - GraphQL subscriptions (server-sent events or WebSockets through the proxy) are untested; they need an end-user dialog token (task 2, task 11).
-- The Events inspection API shows `registeredTime` two hours behind the actual UTC time (seen on Dialogporten's events: `time` 19:44:05Z,
-  `registeredTime` 17:44:13+00:00); not investigated, it is the Events component's.
 - A host that fails its start (a failed migration) stays up at high CPU without listening instead of exiting, as upstream's host does; look at `env logs --component dialogporten-webapi`.
 - Npgsql logs "libgssapi_krb5.so.2" at start (Kerberos probe); harmless.

@@ -148,11 +148,9 @@ the proxy is the only exit and raw sockets are blocked too.
 
 ## 7. Open questions for the owner
 
-1. ~~Default for an app without the field~~ Decided: missing = observe, present = enforce.
 2. **The implied list:** is `altinncdn.no` acceptable as implied, or should the platform serve the org list (task 44
    question 3) so apps have no CDN egress at all?
 3. **Ports and wildcards** in the declaration: ports only where not 443; one-level wildcards only?
 4. **Should the declaration also carry the browser's hosts** (one field with a `browser` flag) or stay server-side only?
-5. ~~Proxy for the components?~~ Decided: a firewall on the stack network, `altinncdn.no` the only hole (section 3c).
 6. **Proxy credentials or a port per app** for attribution (section 3a): credentials are the recommendation; confirm
    .NET sends them from the environment URL in phase 1.

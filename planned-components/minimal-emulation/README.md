@@ -1,6 +1,10 @@
 # Minimal mode: the platform emulated in the localtest container
 
-Research for task 33 ([`../../TODO.md`](../../TODO.md)), 2026-10-23. Design only: nothing here is built. **Scope as the
+Research for task 33 ([`../../TODO.md`](../../TODO.md)), 2026-10-23. **Status (2026-11-21):** phases 1 and 2 are built
+(tasks 35 and 37): the code's side is [`localtest/localtest/Emulation/`](../../localtest/localtest/Emulation/README.md),
+the rule is [`localtest/CONVENTIONS.md`, "Minimal mode"](../../localtest/CONVENTIONS.md#minimal-mode) (five containers
+under studioctl since `otel-files`, task 55, four under Aspire). Phase 3 and the open questions of section 8 are open.
+This page stays the spec: the reasons, the calls the emulation must answer and what is lost. **Scope as the
 owner decided it on 2026-10-23**, replacing the brief's "one container, everything in memory":
 
 - **Storage and the workflow engine are not emulated.** They are too central to apps to fake, so the real `storage`
@@ -78,20 +82,10 @@ callbacks). So the emulation must serve **four** things for the real services: t
 
 ### 1.2 How their calls reach the localtest container
 
-**Today no component reads `services__*` for its URLs.** Every factory client still calls the public origin through
-pass-through, and Storage derives its URLs from one `GeneralSettings__PlatformEndpoint=http://local.altinn.cloud:8000/`
-([`LocaltestStorageExtensions.cs:35-66`](../../localtest/components/storage/fakes/LocaltestStorageExtensions.cs);
-[`CONVENTIONS.md`, "Service discovery"](../../localtest/CONVENTIONS.md#service-discovery), rule 4). That name resolves
-to the host gateway and so to the front door's published port. So in minimal mode **Storage needs no setting
-changed**: its three calls already arrive at the front door on `/authentication`, `/authorization` and `/register`.
-
-The runtime still injects, as the owner asked, `services__<name>__http__0=http://localtest:8080` for every emulated
+The runtime injects, as the owner asked, `services__<name>__http__0=http://localtest:8080` for every emulated
 name (`register`, `profile`, `authentication`, `authorization`, `access-management`, `events`, `resource-registry`,
 `notifications`, `pdf3`), into every container. The resulting paths are unchanged:
 
-- When Storage's settings migrate to service names (`http://register/register/api/v1/`,
-  [`service-discovery.md`](../service-discovery.md)), the resolver turns them into
-  `http://localtest:8080/register/api/v1/…`.
 - The front door treats any host name other than its four dedicated ones as the main host and routes by path prefix
   ([`PlatformRoutes.cs:90-116`](../../localtest/localtest/Proxy/PlatformRoutes.cs)), so `Host: localtest` reaches the
   same emulated endpoints. No prefix collides: they are the public paths, with `/storage/dialogporten` matched before
@@ -188,8 +182,6 @@ the image's token code), and only where the real service would.
 
 | Option | How | 503 behaviour | Verdict |
 | --- | --- | --- | --- |
-| A. One switch `Localtest__Emulate=true` | Emulate the whole set; forward nothing in it | Unchanged for services outside the set | Simple, but a second source of truth beside `services__*`: the switch and the runtime's variables can disagree |
-| B. Emulate whatever has no `services__` entry | Absence means "emulate" | **Lost**: an optional group that is off would be emulated silently instead of "not running" | Rejected: it hides the "not running" answer that tasks 25 and 26 introduced |
 | **C. Emulate a service whose `services__<name>__http__0` is the front door's own address** | The runtime already decides every address; `http://localtest:8080` (the front door's alias and port) means "here" | Unchanged: no entry is still 503 "not running", a foreign address is still forwarded | **Recommended** |
 
 Option C keeps one decision in one place, the runtime's variables, which is what the owner asked the runtime to set.
@@ -244,15 +236,6 @@ The claim sets come from the production Authentication component's `exchange` an
 `AuthenticationService.GenerateTokenForProfile`/`ForOrg` (`OLD/Services/Authentication/Implementation/AuthenticationService.cs:99-203`).
 The key can be the shared test certificate
 ([`certs/`](../../localtest/certs/README.md)), so one key signs both user and platform tokens.
-
-### 3.4 Image size and start-up
-
-- **Size.** The emulation is managed code in the existing AOT binary. 2,000 lines of minimal APIs and source-generated
-  JSON add well under 2 MB; the static PDF is 602 bytes and the seed 30 KB. Estimate: under 40 MB, from 36.5 MB. Not
-  measured.
-- **Start.** The front door is healthy in 36 to 180 ms today (studioctl log, 2026-10-22). Parsing the 30 KB seed adds
-  milliseconds.
-- **The mode's start time** is set by Postgres, Storage and the workflow engine (section 6.2).
 
 ## 4. What "minimal" means per service
 
@@ -439,17 +422,9 @@ strict mode and extracts the text. Recommendation:
 
 ### 6.1 Ephemeral storage
 
-**What "ephemeral" needs.** Leaving the manifest's `volumes` unmounted is not enough:
-
-- The Postgres image declares `VOLUME /var/lib/postgresql`, and the localtest image `VOLUME /data`
-  ([`Dockerfile:26`](../../localtest/localtest/Dockerfile)). An unmounted declared volume becomes an **anonymous
-  volume**.
-- studioctl removes containers without removing their anonymous volumes: `podman rm` without `-v`
-  (`devenv/pkg/container/podman/podman.go:767-771`), Docker `RemoveOptions` without `RemoveVolumes`
-  (`dockerapi/docker_engine_api.go:856-858`).
-- So anonymous volumes would pile up, one set per start.
-
-The mode therefore mounts **tmpfs** at each path the manifest names a volume for, in the containers it starts:
+**What "ephemeral" needs.** Leaving the manifest's `volumes` unmounted is not enough: the Postgres image declares
+`VOLUME /var/lib/postgresql` and the localtest image `VOLUME /data`, and an unmounted declared volume becomes an
+anonymous volume. The mode therefore mounts **tmpfs** at each path the manifest names a volume for, in the containers it starts:
 
 | Container | Path | Default stack | Minimal mode |
 | --- | --- | --- | --- |
@@ -492,28 +467,6 @@ stack: switching from `default` to `minimal` and back finds the default stack's 
 mounts it.
 
 ### 6.2 Start-up time
-
-Measured on this machine with studioctl on 2026-10-22, every image already pulled. The times are from the
-`healthy after` lines; each container is measured from its own start:
-
-| Container | Existing volumes | Empty volumes |
-| --- | --- | --- |
-| postgres | 0.33 s | 3.21 s (initdb plus nine init scripts) |
-| storage (Yuniql, migrations v0.00 to v0.38) | 1.26 s | 2.67 s |
-| workflow-engine (EF, 9 migrations) | 1.57 s | 2.75 s |
-| localtest | 0.04 to 0.18 s | same |
-| the default stack, `env up` to healthy | about 20 s | 21.6 s ([`localtest/README.md`](../../localtest/README.md)); Access Management alone 10.4 s |
-
-In minimal mode every start is an empty-volume start. Storage and the workflow engine wait for Postgres and start in
-parallel, so the critical path is **Postgres 3.2 s, then the slower of Storage and the workflow engine, 2.8 s: about
-6 s to healthy on studioctl**, plus the front door's health check and the pulls. Under Aspire on empty volumes, the
-2026-10-22 measurement with all 18 containers ([Aspire README](../../localtest/aspire/Altinn.App.Aspire/README.md))
-had Postgres at 6 s and Storage and the workflow engine at 9 and 10 s, measured from the AppHost's start. Expect
-about 10 s there, against 32 s for the default stack. On tmpfs it should be faster. **These are estimates from
-per-container times measured beside other containers**; phase 1 measures the mode itself.
-
-The workflow engine's `tt02` tag is pulled again on every start (its digest check), as today
-([`CONVENTIONS.md`, "Tags"](../../localtest/CONVENTIONS.md#tags)). pdf3's pull is gone from the mode.
 
 **A Postgres image with the databases pre-initialised is not worth it.** At most it saves the initdb and the two
 migration runs, about 2 to 4 s of a 6 to 10 s start. Against that:
@@ -573,17 +526,7 @@ events, resource-registry, notifications, pdf3: emulated in localtest
 
 **Aspire.** *Owner's decision of 2026-10-23, built by task 37:* `builder.AddAltinnLocaltestMinimal()` on a resource
 type of its own, with no method that enables another service and no `reset` command
-([package README](../../localtest/aspire/Altinn.App.Aspire/README.md#minimal-mode)); what follows is the design it
-replaced. `AddAltinnLocaltest(o => o.Minimal = true)` or `.WithMinimal()`, beside `WithGroup`
-([`AltinnLocaltestExtensions.cs:141`](../../localtest/aspire/Altinn.App.Aspire/src/AltinnLocaltestExtensions.cs)).
-It is exclusive with `With…()` (an exception at build time), and its parts are:
-
-- `StackSpec.Resolve` ([`StackSpec.cs:138-153`](../../localtest/aspire/Altinn.App.Aspire/src/Manifest/StackSpec.cs))
-  selects `minimal` and adds the emulated addresses;
-- `LocaltestStack` mounts tmpfs and uses session lifetime;
-- the `reset` command reports "nothing to reset" in this mode.
-
-The parity golden gets the `minimal` case.
+([package README](../../localtest/aspire/Altinn.App.Aspire/README.md#minimal-mode)).
 
 **Apps' tests without studioctl.** Four containers no longer fit one `docker run`. The shortest form is a network and
 four `run`s with the same names, environment and mounts as the golden snapshot. As a sketch only, with the tags and
@@ -612,31 +555,12 @@ fakes under `localtest/components/*/fakes` are DI replacements around production
 the two test-data files (3.3). The inspection API paths of Events and Notifications are copied so that tools work in
 both modes.
 
-**Estimate**, application code without tests:
-
-| Part | Lines |
-| --- | --- |
-| Mode, self-loop check, routes listing, banner, header | 200 |
-| Test-data store (on the linked `TestDataFile`/`TestDataMerger`) | 350 |
-| Register endpoints | 300 |
-| Profile | 100 |
-| Authentication: discovery, JWKS, token minter, refresh, exchanges, goto, logout; Home and provisioning switched in-process | 400 |
-| Authorization: permit-all with echoed multi-requests, parties, validate | 200 |
-| Access Management | 100 |
-| Events | 120 |
-| Notifications | 200 |
-| Resource Registry 501, PDF | 60 |
-| **Total** | **about 2,000** |
-| Tests (in-process, the existing `FrontDoor` fixture) | about 800 |
-| studioctl (mode, tmpfs mount type, status, golden case) | about 300 with tests |
-| Aspire (option, tmpfs, lifetime, golden comparison) | about 200 with tests |
-
 ### Phases
 
 | Phase | Scope | Gate (smoke) |
 | --- | --- | --- |
-| **1. Basic flow** | Everything in sections 3 and 4 except the policy PDP; studioctl `--minimal` with tmpfs; the static PDF | Root [`smoke-test.sh`](../../localtest/smoke-test.sh): the sign-in, token, push, instance, data and process checks (about 20 of 26); the PDP's NotApplicable and the two 403 checks are skipped in minimal mode. [`localtest/smoke-test.sh`](../../localtest/localtest/smoke-test.sh): routing, registration, ID-porten, Maskinporten, Home (its dummy upstream `register:5020` moves to `storage:5010`). The Register suite's read checks against the emulated paths. The Cypress subset of an app-lib 8 app and a monorepo-backend app through instantiate, fill in, sign, submit, receipt. The measured start time |
-| **2. Aspire and docs** | `AddAltinnLocaltestMinimal()` (was `WithMinimal()`), session lifetime, the parity golden case, the docs page | The same suites against the Aspire stack |
+| **1. Basic flow** (done, task 35) | Everything in sections 3 and 4 except the policy PDP; studioctl `--minimal` with tmpfs; the static PDF | Root [`smoke-test.sh`](../../localtest/smoke-test.sh): the sign-in, token, push, instance, data and process checks (about 20 of 26); the PDP's NotApplicable and the two 403 checks are skipped in minimal mode. [`localtest/smoke-test.sh`](../../localtest/localtest/smoke-test.sh): routing, registration, ID-porten, Maskinporten, Home (its dummy upstream `register:5020` moves to `storage:5010`). The Register suite's read checks against the emulated paths. The Cypress subset of an app-lib 8 app and a monorepo-backend app through instantiate, fill in, sign, submit, receipt. The measured start time |
+| **2. Aspire and docs** (done, task 37) | `AddAltinnLocaltestMinimal()` (was `WithMinimal()`), session lifetime, the parity golden case, the docs page | The same suites against the Aspire stack |
 | **3. Optional, on demand** | The policy-evaluating PDP (ABAC under AOT, verified first); Events delivery to subscribers; Notifications status flow | The root suite's 403 and NotApplicable checks; the Authorization suite's decision checks |
 
 **Suites that run against minimal mode:**
@@ -663,10 +587,7 @@ both modes.
 | 2 | Drift: production adds a call or changes a response shape, and the emulation lags | The phase-1 gate runs an app-lib 8 and a monorepo app in CI against both modes; the emulation answers 501 with the path for any unknown route under an emulated prefix, so drift shows as a named failure |
 | 3 | Claim sets reconstructed in the token minter differ from production Authentication's | Take them from the vendored production `exchange` code and test them against the default stack's tokens (same claim types) |
 | 4 | Re-registration after a front-door restart (routes now in memory) | studioctl: already done by task 32 (the server re-registers what the front door no longer lists). Aspire: register again when the localtest container's health goes from unhealthy to healthy, or document the dashboard's `provision` command |
-| 5 | Ephemeral Postgres pays initdb and migrations on every start | Accept (estimated 6 to 10 s); measure in phase 1; pre-initialised image only above 10 s (6.2) |
 | 6 | tmpfs uses memory; large uploads in tests | A size option on the blob tmpfs (1 GB); documented |
 | 7 | Optional groups unavailable in minimal mode | Accept for phase 1; `--with` refused with a message pointing at the default stack |
 | 8 | Should `minimal` become the default for `studioctl run` in a new app? | No: the owner keeps the real components as the default for fidelity; offer it in the `run` hint when the stack is not up |
-| 9 | Native AOT and `Microsoft.Extensions.ServiceDiscovery` in the image were not verified in task 26 | Phase 1 builds and runs the AOT image with the emulation before anything else |
-| 10 | The brief asked for one container; the owner's decisions make it four | Recorded at the top; the single-container variant would need Storage and the workflow engine in memory, which the owner ruled out |
 | 11 | Signing receipts and call-to-action by Correspondence fail (503) in minimal mode | Phase 3 candidate: accept and record correspondences in memory as Notifications does (about 200 lines); until then documented as a gap |

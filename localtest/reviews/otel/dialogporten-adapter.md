@@ -34,15 +34,8 @@ Upstream: [Altinn/altinn-dialogporten-adapter](https://github.com/Altinn/altinn-
 ## Localtest (done 2026-10-26)
 
 Superseded 2026-10-29 (task 63's follow-up, TODO.md section 63): the `fakes/Otlp/` copy is gone and the site inlines
-the rule (the endpoint check, `UseOtlpExporter()` after the environment detector, the `HttpClient.Otlp` filter). What
-follows is the record of 2026-10-26.
+the rule (the endpoint check, `UseOtlpExporter()` after the environment detector, the `HttpClient.Otlp` filter).
 
-`ServiceCollectionExtensions.cs:56-65`: production's `if (Enabled) ConfigureTelemetry` under `#if !LOCALTEST`, `#else`
-`fakes/LocaltestAdapterTelemetry.cs`: with the variable, the same pipeline without Azure Monitor (filter, name, ASP.NET
-Core and HttpClient traces and metrics) plus `LocaltestOtlp.AddLocaltestOtlp` (`fakes/Otlp/`, which adds the logs);
-nothing otherwise. The OTLP package 1.15.3 in `localtest.build.targets`; `.editorconfig` silences CA1716 for the copy.
-The forced `ApplicationInsights:Enabled=false` in the fakes is gone. Build: 0 errors, 0 warnings.
-
-Run without Docker against a fake OTLP/HTTP collector: with the variable, `/v1/traces` (`GET /health`), `/v1/metrics`
-and `/v1/logs` arrived as `platform-dialogporten-adapter`; without it nothing arrived and nothing was logged about
-exporting. Proven on the stack (2026-10-26, images `sha-609c646`, `--with everything`): the smoke test passed with its OTLP span check.
+The site is `ServiceCollectionExtensions.cs`: production's `if (Enabled) ConfigureTelemetry` under `#if !LOCALTEST`,
+`#else` `fakes/LocaltestAdapterTelemetry.cs`: with the variable, the same pipeline without Azure Monitor (filter, name,
+ASP.NET Core and HttpClient traces and metrics, logs); nothing otherwise.

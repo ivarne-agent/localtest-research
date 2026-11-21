@@ -16,8 +16,7 @@ and a file-backed policy store. Plan and status: `../../../planned-components/ac
 
 Service discovery (task 25) needs no site: `AltinnHost.CreateWebApplicationBuilder` already registers
 `AddServiceDiscovery()` and `ConfigureHttpClientDefaults(... AddServiceDiscovery())` through `AddAltinnServiceDefaults`
-([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)). Since task 40
-`AddLocaltestAccessManagement` removes its pass-through provider (`LocaltestServiceDiscovery.AddLocaltestServiceEndpointProviders`,
+([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)). `AddLocaltestAccessManagement` removes its pass-through provider (`LocaltestServiceDiscovery.AddLocaltestServiceEndpointProviders`,
 `fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`; ServiceDefaults has no setting for it): a service name without
 an entry fails at once, a real host is used as it is. Authentication, the PDP, Profile, the Register, the Resource
 Registry and Notifications are called by service name; the issuer, the OpenID metadata and `GeneralSettings:Hostname`
@@ -49,7 +48,7 @@ Paths relative to `vendor/src/apps/Altinn.AccessManagement/` (line numbers check
    **and port** (`local.altinn.cloud:8000`), from `Localtest:AccessManagement:PlatformEndpoint`; nothing else in the host
    reads it.
 The token generator in `../../libs/Altinn.Authorization.Integration/src/Altinn.Authorization.Integration.Platform/TokenGenerator.cs`
-has no site since task 66 (task 63's two blocks, which signed locally, are gone): the host has no Key Vault, so the lib
+has no site: the host has no Key Vault, so the lib
 picks its production `TestTool` generator, which fetches every platform access token for the Register, the Resource
 Registry and Notifications from the front door's mock of the online test tool (below). Only the Access Management host
 compiles the lib.
@@ -69,7 +68,7 @@ platform endpoint by service name, the production connection strings pointed at 
 Register and Resource Registry syncs and the outbox hosted services switched off (the init-time Register import stays
 on; the refresh runs the resource sync).
 
-The test-tool token settings come from the manifest's `envs` since task 66 (before, the fake set dummy values in code):
+The test-tool token settings come from the manifest's `envs`:
 `Platform__Token__TestTool__Endpoint` `http://localtest:8080` (the front door by service name), `__Username` and
 `__Password` `localtest` (the mock accepts any basic auth; inert values, not secrets), and `Environment` `localtest`:
 the host copies the top-level `Environment` (at22 in `appsettings.json`) into `Platform:Token:TestTool:Environment`
@@ -95,14 +94,7 @@ Subject pairs the registry has soft-deleted come back as `deleted` updates and r
 Provider rows come from the registry's `resource/orgs`, the real service-owner list from altinncdn.no. The
 registry's non-app seed resource (`altinn_keyrole_access`) is synced too.
 
-Provider ids are the production ones (MD5 of the org code). Only a Postgres volume created before the stand-ins were
-removed (task 5b, 2026-10-20) is affected: its database holds `ttd` with the stand-in's id, and the first sync then
-fails on the unique provider name (the container exits at start). `studioctl env reset -r localtest-v2 --yes` (which
-deletes the whole shared Postgres volume) fixes it, or drop just this database once with the stack's Postgres up and
-Access Management stopped:
-`podman exec localtest-v2-postgres psql -U platform_authorization_admin -d postgres -c "drop database authorizationdb with (force)"`,
-then recreate it with the init script (`podman exec -i localtest-v2-postgres sh < components/access-management/postgres-init/45-access-management.sh`)
-and start Access Management; each app runner's refresh fills the apps in again.
+Provider ids are the production ones (MD5 of the org code).
 
 ## Telemetry (task 53)
 
@@ -114,18 +106,13 @@ tail sampling), Npgsql, the lease, pipeline and core sources and meters and adds
 without it, and only with a connection string, which localtest never has). Its resource detector sets
 `service.name` `access-management` after the SDK's environment detector, so `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` are
 ignored and `service.instance.id` is the container's host name. Both runtimes set `OTEL_SERVICE_NAME` to that same
-name (the manifest name), so localtest adds nothing and no vendored file changes. Until task 61 (2026-10-28) the fakes'
-hook called `AddLocaltestOtlpResource` (a copy of `../shared/fakes/Otlp/`) to let the variables win; it changed no
-name under studioctl or Aspire, so it was removed ([`TODO.md`](../../../TODO.md) section 61). `AddLocaltestOtlp` was never an option:
+name (the manifest name), so localtest adds nothing and no vendored file changes ([`TODO.md`](../../../TODO.md) section 61). `AddLocaltestOtlp` is not an option:
 `UseOtlpExporter()` throws next to ServiceDefaults' own exporters.
 
-Verified without the call (2026-10-28, task 61, a local image, `env up -r localtest-v2 --with monitoring`): no `smoke-test.sh`; the request by hand;
+Verified (2026-10-28, task 61, a local image, `env up -r localtest-v2 --with monitoring`): no `smoke-test.sh`; the request by hand;
 under `service.name` `access-management` and `service.instance.id` the container's host name, 1253 spans (the `authorizedparties` server span with five Npgsql client spans), 427 metric series, 2634 log records in VictoriaTraces,
-VictoriaMetrics and VictoriaLogs (evidence `/home/agent/code/.handover/otlp-resource-workaround-removal/`).
+VictoriaMetrics and VictoriaLogs.
 
-Verified 2026-10-26, with the call, the localtest build (`dotnet build -c Release` with the overrides) and the shared helper's
-tests (`../shared/Otlp.Tests`, `-p:OtelVersion=1.15.3`). The host needs Postgres at start, so it was not run outside the
-stack; the same call was run in Authentication and Register. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): a request with a `traceparent` (`GET accessmanagement/api/v1/authorizedparties`) showed up as its server span with five Npgsql client spans, and the stack's run left 1384 spans, 622 metric series and 3318 log records under `service.name` `access-management` (it has no `smoke-test.sh`). Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line.
 Production's own `UseAzureMonitor` block (`AccessManagementHost.cs:88-108`) runs only outside Development with
 `ApplicationInsights:InstrumentationKey`, so never here.
 
@@ -141,19 +128,17 @@ proxy routes all of `/accessmanagement/` here. The startup log lists the effecti
 The container listens on 5080 (no host port; reached as `access-management:5080` inside the stack, see
 [`../../CONVENTIONS.md`](../../CONVENTIONS.md#port-and-health)), and the runtime starts it
 after Postgres, the Register, the Resource Registry and the profile component (its startup refresh reads the Register
-and the Resource Registry; its production Profile client reads users through `profile/api/v1/internal/user`, served by production Profile
-since task 14).
+and the Resource Registry; its production Profile client reads users through `profile/api/v1/internal/user`, served by production Profile).
 
 There is no smoke test in this folder: `../authorization/smoke-test.sh` exercises Access Management through the PDP
-(roles, access packages, authorized parties; 30 checks, all ok on 2026-10-21 with production Profile; 36 since task 69, 38 since task 70).
+(roles, access packages, authorized parties; 38 checks, all ok on 2026-11-04, task 70).
 
 ### Pruning what the seed no longer grants
 
 The refresh removes role assignments to test users that the seed no longer lists, with production's
 `DeleteAssignment` (cascading). That refuses roles that are not assignable, the CCR roles such as `daglig-leder` which
 production only removes in the Register's role sync (`RoleSyncService.RemoveAssignments`, rows removed directly), so the
-prune removes those rows the same way. Until task 70 it counted them as pruned and left them: a person's own-party
-`dagl` that the seed dropped stayed on an existing installation, with the organisation packages derived from it.
+prune removes those rows the same way.
 
 ### System users' access packages (task 69)
 

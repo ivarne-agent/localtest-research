@@ -1,9 +1,9 @@
 # Localtest inspection GUI: design
 
-Research date 2026-10-18. Builds on the four strand reports from the same day:
-[`events-vendoring.md`](events-vendoring.md), [`notifications-vendoring.md`](notifications-vendoring.md),
-[`correspondence-vendoring.md`](correspondence-vendoring.md) and
-[`dialogporten-arbeidsflate.md`](dialogporten-arbeidsflate.md). Nothing here is built.
+Research date 2026-10-18. Builds on the four strand reports from the same day on Events, Notifications,
+Correspondence and Dialogporten, since built as components. Nothing here is built. The later plan, with the endpoints
+that exist in the stack, is [`../planned-components/inspection-gui/`](../planned-components/inspection-gui/README.md)
+(task 8 in [`../TODO.md`](../TODO.md), deferred).
 
 ## Goal
 
@@ -32,7 +32,7 @@ SMS, e-mail and event that was published. A component shows a GUI for this inspe
 | E-mail and SMS | `notifications/api/localtest/v1/messages` (+ `/{id}`, `/stream`), `orders` for scheduled ones | Rendered HTML e-mail in a sandboxed iframe, plain-text view, SMS as a phone-sized bubble. Filter by recipient, app, instance (sender's reference), status. Shows "scheduled for 10:42" for orders waiting out the app's 5-minute delay |
 | Events | `events/api/localtest/events` (+ `/{id}`, `deliveries`, `subscriptions`, `stream`) | CloudEvent JSON, lifecycle from `trace_log`, each webhook delivery with request and response, captured or delivered |
 | Messages in the inbox (Correspondence) | `correspondence/api/localtest/correspondences` (+ `/{id}`, attachment content, `stream`) | Content as markdown, status history, the notification order it placed (joined to the Notifications page on order id), pending background jobs that explain why a message is not published |
-| Dialogs | Arbeidsflate at `af.local.altinn.cloud:8000` when the inbox profile runs; otherwise Dialogporten's end-user API | Link out to Arbeidsflate rather than reimplementing it (see the Dialogporten report, section 4.8, for the fallback page) |
+| Dialogs | Arbeidsflate at `af.local.altinn.cloud:8000` when the inbox profile runs; otherwise Dialogporten's end-user API | Link out to Arbeidsflate rather than reimplementing it |
 | Instance timeline | Joins the pages above on the instance: events by `resourceinstance`, notifications by sender's reference `app-{partyId}/{guid}`, correspondences by sender's reference | The view a tester most often wants: "what did this instance send?" |
 | Test data | `register/api/localtest/test-users`, `organizations`, `apps` | Users, parties, roles, access packages, which app posted which `testData.json`, load warnings and conflicts |
 | Tokens | `/Home/GetTestUserToken`, `GetTestOrgToken`, `GetTestStudioToken` | Copy buttons, decoded claims. Parity with today's Tokens page |
@@ -72,9 +72,6 @@ GUI never stores anything.
   page at `/` becomes this site's index; `location = /` moves from authentication to the GUI files.
 - The site degrades per component: a page whose API answers 404 says the component is not running, so the GUI works
   with any subset of the stack (for example without the opt-in inbox profile).
-
-Effort: 3 to 5 days once two components expose their APIs. It can start with Register and Events, the first
-communication component in the recommended order.
 
 ## Open questions for the product owner
 

@@ -11,7 +11,7 @@ for Register and Profile; the browser reads Storage's application metadata and t
 
 | Path | What |
 | --- | --- |
-| `vendor/` | The whole upstream repository at the pin, unmodified except three `LOCALTEST` sites in `src/backend/Altinn.Receipt/Program.cs` (see `vendor/UPSTREAM.md`; the third registers service discovery, task 25: since task 40 `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` from `fakes/ServiceDiscovery/` (a copy of `../shared/fakes/`), without pass-through, [`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)) |
+| `vendor/` | The whole upstream repository at the pin, unmodified except four `LOCALTEST` sites in `src/backend/Altinn.Receipt/Program.cs` (see `vendor/UPSTREAM.md`; the third registers service discovery, task 25: `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` from `fakes/ServiceDiscovery/` (a copy of `../shared/fakes/`), without pass-through, [`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)) |
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: define `LOCALTEST` for the vendored project and compile `fakes/**/*.cs` into the host. Upstream's root `Directory.Build.props` (CSharpier) is not imported, as upstream's image never sees it |
 | `fakes/` | Compiled into the host (namespace `Altinn.Platform.Receipt.Localtest`): the hook `LocaltestReceipt.Apply` and the `IStorage` decorator `SelfLinksStorage` |
 | `Dockerfile`, `.dockerignore` | Mirror upstream's: the Node 24.21 stage bundles the frontend (`yarn --immutable`, `yarn run build`, from the npm registry), the SDK 10.0 stage publishes the host, the chiseled ASP.NET 10.0 runtime runs it as `$APP_UID` on 5060. Each difference is marked `localtest:` |
@@ -54,9 +54,9 @@ off, `/receipt/...` answers `503` problem details naming the group and the `--wi
 
 ## Telemetry (OTLP)
 
-The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site 4, `src/backend/Altinn.Receipt/Program.cs:190-206`: the Azure Monitor exporters under `#if !LOCALTEST`, `#else` the inlined rule (task 63, in place of the copy of `../shared/fakes/Otlp/`): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (ASP.NET Core, HttpClient, `RequestFilterProcessor`, the logs); `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.19.1 in `localtest.build.targets`. The service name is `platform-receipt` unless `OTEL_SERVICE_NAME` is set.
+The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site 4, `src/backend/Altinn.Receipt/Program.cs:190-206`: the Azure Monitor exporters under `#if !LOCALTEST`, `#else` the inlined rule (task 63): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (ASP.NET Core, HttpClient, `RequestFilterProcessor`, the logs); `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.19.1 in `localtest.build.targets`. The service name is `platform-receipt` unless `OTEL_SERVICE_NAME` is set.
 
-`dotnet build -c Release` of the host with the overrides: 0 errors, no new warnings (2026-10-26). The upstream tests (`vendor/test`, built with the overrides) pass, 19 of 19. The host was run without Docker against a fake OTLP/HTTP collector (2026-10-26): with the variable and `http/protobuf`, `/v1/traces` (the `GET receipt/api/v1/users/current` span), `/v1/metrics` and `/v1/logs` arrived named `platform-receipt`, or `OTEL_SERVICE_NAME` when set; without it, and with only `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, nothing arrived and the log has no exporter line. With the variable the exporter's own `HttpClient` logs each export at Information on the console (`System.Net.Http.HttpClient.Otlp*Exporter`), as in every host that logs `System.Net.Http` at Information. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): `smoke-test.sh` passed with its OTLP check, and the stack's run left 20 spans, 575 metric series and 142 log records under `service.name` `receipt`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line.
+`dotnet build -c Release` of the host with the overrides: 0 errors, no new warnings (2026-10-26). The upstream tests (`vendor/test`, built with the overrides) pass, 19 of 19. The host was run without Docker against a fake OTLP/HTTP collector (2026-10-26): with the variable and `http/protobuf`, `/v1/traces` (the `GET receipt/api/v1/users/current` span), `/v1/metrics` and `/v1/logs` arrived named `platform-receipt`, or `OTEL_SERVICE_NAME` when set; without it, and with only `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, nothing arrived and the log has no exporter line. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): `smoke-test.sh` passed with its OTLP check, and the stack's run left 20 spans, 575 metric series and 142 log records under `service.name` `receipt`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line.
 
 ## Verified
 
@@ -80,22 +80,12 @@ bundle in `wwwroot/receipt/js/react/`); the whole `env up`, build included, took
   running" with `component` and `group` `receipt` and the `--with receipt` command, and a browser `Accept` gets the HTML
   page; `/receipts` and other unmatched paths still get the localtest app's 404. With the group on and the container
   stopped: "Component not answering" with the `env logs -r localtest-v2 -c receipt` and `env status` commands, both
-  shapes. That `env logs` command first failed for a stopped container ("no containers are running"); it now shows the
-  stopped container's log (`../../studioctl/README.md`).
-- `env up -r localtest-v2 --with correspondence --without dialogporten` (and `--with everything --without receipt`)
-  exits 1 in the preflight with the group error, before any container, image or proxy starts. (No longer since task 27a,
-  2026-10-22: groups close over `dependsOn`, so `--without dialogporten` leaves out that group's roots only and
-  Correspondence still starts the WebApi it depends on.)
-- Regressions on the default stack (group off): the root `../../smoke-test.sh` 23 of 23 (its unregistered-path 404
-  included), `../../run-platform-regression.sh --no-apps` 44 of 44 Cypress tests in the six specs, no retries (apps
-  with `studioctl run --dev-frontend`, the monorepo's built `src/App/frontend/dist` served on 8080 with
-  `Access-Control-Allow-Origin: *`).
+  shapes.
 
 ## Known gaps
 
 - Only an organisation-owned instance viewed by a user with a role (party 500000, user 1337) is in the smoke test;
   person-owned instances, self-identified users and service-owner visits are not.
 - The fixture has no PDF, so the PDF link is not exercised (it goes through the same decorator).
-- Upstream's xUnit tests are not run.
 - The smoke test does not follow an archived dialog's go-to URL to the receipt: task 10's adapter emits it (with the
-  `dialogporten` group as well), but no test chains the two yet; Arbeidsflate (task 11) is not in the stack.
+  `dialogporten` group as well), but no test chains the two yet.

@@ -1,8 +1,8 @@
 # Minimal mode: the platform emulated in the front door
 
 The localtest container answers for the platform services itself, in memory, so that `studioctl env up -r
-localtest-v2 --minimal` runs four containers (`postgres`, `storage`, `workflow-engine`, `localtest`) instead of the
-default group's thirteen. Storage and the workflow engine are the real images. The design, its reasons and what is lost
+localtest-v2 --minimal` runs five containers (`postgres`, `storage`, `workflow-engine`, `localtest`, `otel-files`; four under
+Aspire) instead of the default group's thirteen. Storage and the workflow engine are the real images. The design, its reasons and what is lost
 are in the spec, [`planned-components/minimal-emulation/README.md`](../../../planned-components/minimal-emulation/README.md);
 this page is the code's side: what this folder holds, how it plugs into the rest of the image, and the points the spec
 left open. Task 35 built it (phase 1) and proved it on the stack (phase 2, [Verified](#verified-2026-10-23-task-35-phase-2)).
@@ -206,7 +206,3 @@ this folder (`--dev-localtest=localtest/localtest`):
   the running minimal stack: it stopped the four first, then started the thirteen, 23.2 s) on empty named volumes; the
   root suite 26 of 26, `localtest/smoke-test.sh` 80 of 81 (the same `FRONTEND_DIST` check), the Register suite 14 of 14;
   `GET localtest/api/routes` has no `emulated`, no `X-Localtest-Emulated` header, no banner.
-
-Two fixes came out of it: the minimal tmpfs mounts are `mode=1777` (Storage, a non-root user, could not create
-`/data/blobs/ttd` on a root-owned tmpfs), and the health probes, which run in the Postgres image, mount a tmpfs at its
-declared `VOLUME /var/lib/postgresql` (each probe left an anonymous volume behind, in both modes).

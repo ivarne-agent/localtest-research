@@ -8,7 +8,7 @@ Dialogporten. It is the **optional group `arbeidsflate`** (`studioctl env up -r 
 the Service host or the adapter. The inbox shows Dialogporten's dialogs, which come from the Dialogporten adapter (apps'
 instances, so add `--with dialogporten`) and, with `--with correspondence`, from Correspondence. Neither container is
 .NET: the BFF and nginx reach the others by alias and port (`postgres:5432`, `redis:6379`, `arbeidsflate-bff:80`, and the
-platform through the front door, `localtest:8080`, since task 40), not through service discovery. What a browser or a token
+platform through the front door, `localtest:8080`), not through service discovery. What a browser or a token
 sees stays on the public origin: `HOSTNAME`, the OIDC discovery (`OIDC_PLATFORM_URL`), the cookie domain, the stream URL.
 
 Open it at **`http://af.local.altinn.cloud:8000`**, a host of its own (the SPA and the BFF use absolute paths, `/`,
@@ -72,7 +72,7 @@ component's form of a directive site.
   `nginx/nginx.conf` replaces upstream's; `start.sh` is upstream's, copied from `vendor/`.
 - `Dockerfile.bff` keeps upstream's whole-workspace install and `pnpm turbo build`, although the BFF needs only its own
   packages: its runtime image *is* the build stage, so a filtered install would change what the image contains, and that
-  is not a build-time-only change (decided for task 11). The image is therefore large (the plan estimated 1.3 to 2 GB;
+  is not a build-time-only change (decided for task 11). The image is therefore large (1.47 GB,
   measured in phase 2). Its command is `bff-start.sh`.
 
 **`bff-start.sh`.** Production runs the TypeORM migrations as a separate job with the same image and `MIGRATION_RUN=true`
@@ -86,9 +86,7 @@ or Azure's ingress. Ours adds `location ^~ /api/` to `http://arbeidsflate-bff:80
 request (through a variable and the `resolver` that `nginx-start.sh` writes, cached 10 s): a literal host is resolved once
 at start, and in phase 2 a restarted BFF container had a new address and nginx answered 502 until it was restarted too.
 
-- No `X-Forwarded-Proto` of its own (until task 21b it sent `https`: with upstream's hard-coded `secure: true`,
-  `@fastify/session` saved a session only when `request.protocol` was https, and studioctl-server removed the cookie's
-  `Secure` on the way back). With patch 0003 the cookies are `secure: 'auto'`, so the BFF (Fastify, `trustProxy: true`)
+- No `X-Forwarded-Proto` of its own. With patch 0003 the cookies are `secure: 'auto'`, so the BFF (Fastify, `trustProxy: true`)
   sees the stack's http, saves the session and sets its cookies without `Secure`; a forged `https` would turn `Secure`
   back on, also through upstream's hook in `graphql/fastifyHeaders.ts`.
 - The CSP's `connect-src` and `img-src` also allow `http://local.altinn.cloud:8000` (upstream allows `'self'` and
@@ -285,16 +283,14 @@ whose `RequireHttps` defaults to true: over plain http `GetConfigurationAsync` t
 challenge, and Authentication's live session hands out a new code at once: a redirect loop. The fakes' `RequireHttpsMetadata
 = false` (`fakes/Auth/LocaltestAuthentication.cs`, line 30) does not reach this retriever, and the validator is a concrete
 class injected by type, so a fake cannot replace it. The site: `#if !LOCALTEST` `new HttpDocumentRetriever()` `#else` `new
-HttpDocumentRetriever { RequireHttps = false }` `#endif` (Correspondence's fourth site counting task 7b's and the two
-additive hooks; the component README's "needs a report first" was this section).
+HttpDocumentRetriever { RequireHttps = false }` `#endif`.
 
 **The OIDC client.** Production Authentication, as production does (going to the fake ID-porten directly would change the
 issuer, the claims and the authorization path); Authentication reuses the browser's session (`OidcServerService.cs`,
 lines 132-165), so a user signed in to the inbox sees no picker. Authentication needs a third seeded client,
 `correspondence-localtest` with a secret, redirect URI exactly `{PlatformEndpoint}correspondence/api/v1/idporten-callback`,
 allowed scopes `openid profile` (every requested scope must be allowed, and the two seeded clients do not allow
-`profile`), and Correspondence's fakes set `AltinnIdProviderSettings:ClientId` and `ClientSecret` to match (today
-upstream's Development placeholders `clientId`/`clientSecret` apply). The fake ID-porten needs nothing: it is only
+`profile`), and Correspondence's fakes set `AltinnIdProviderSettings:ClientId` and `ClientSecret` to match. The fake ID-porten needs nothing: it is only
 Authentication's upstream.
 
 **The cookie decision.** The correlation cookie is `SecurePolicy=Always`, `SameSite=None` (`DependencyInjection.cs`, lines
@@ -304,17 +300,6 @@ failed", retries once and lands on `ArbeidsflateBaseUrl`. Decision proposed: in 
 configuration, both cookies `SameSite=Lax` and `SecurePolicy=SameAsRequest`. No vendor change; Lax is enough because the
 callback is a top-level GET on the same site. Upstream's best-effort cookie expiry on the retry path keeps sending
 `Secure`/`None` and is ignored, which is harmless.
-
-**Proposed brief (followed).** Goal: a Correspondence attachment clicked in the inbox downloads over plain http, without a picker
-when the user is signed in. Steps: (1) the `#if !LOCALTEST` site at `IdportenTokenValidator.cs:26`, listed in
-`../correspondence/vendor/UPSTREAM.md` and README; (2) seed `correspondence-localtest` in the authentication component
-(`fakes/LocaltestOidcClients.cs` and its README table; `client_secret_basic`, PKCE, scopes `openid profile`, redirect
-`{PlatformEndpoint}correspondence/api/v1/idporten-callback`); (3) Correspondence's fakes: `AltinnIdProviderSettings`
-client id and secret, both cookies Lax / `SameAsRequest`; (4) remove this gap and the Correspondence README's.
-Expected: one vendor site, everything else in the two components' fakes. Verification: a curl walk from the download URL
-with the `AltinnStudioRuntime` cookie (302 to `authorize`, 302 to `idporten-callback?code`, 302 to `download?session=`,
-200 with the bytes), a reused `session` refused with 401, and in Chromium: sign in to the inbox, open a correspondence,
-click its attachment.
 
 ## Tests
 
@@ -328,7 +313,7 @@ through the BFF (parties, the dialog in `searchDialogs`, `dialogById` with a dia
 same-origin call, the stream URL's preflight and 401 on Dialogporten); the profile page against production Profile (the
 user, `altinnPersistentContext` set without `Secure`, a favourite added, read back from Profile and removed, `showClientUnits` changed and restored); the init-session
 seam; the refusals; logout through the BFF to `handleloggedout`; and the front-channel logout of a second session by
-Authentication's server-side call: 59 checks (56 before task 21b). Its header lists what it leaves behind.
+Authentication's server-side call: 59 checks. Its header lists what it leaves behind.
 
 ## Verified
 
@@ -361,8 +346,6 @@ Postgres image built from this checkout with `--dev postgres`, the volume reset 
   localtest start page, nginx logged the front-channel call, and the old session cookie got 401. Console: only the
   expected warnings (no Application Insights key; the Cross-Origin-Opener-Policy header ignored over http; the BFF's
   401 for `/api/isAuthenticated` before sign-in).
-- **Regressions with the group on**: Dialogporten adapter 39 of 39, Authentication 32 of 32, Dialogporten 60 of 60, root
-  26 of 26. With `--with everything`: Correspondence 64 of 64.
 - **Memory with `--with everything`** (`free -m` a minute after start: 4164 MB used of 7949, 3784 MB available;
   `podman stats --no-stream`): `arbeidsflate-bff` 362 MB (the largest container), `arbeidsflate` 5 MB, Access Management
   198, Postgres 242, Events 266, Dialogporten WebApi 174, Service 141, GraphQL 132, Correspondence 113, workflow engine
@@ -370,13 +353,6 @@ Postgres image built from this checkout with `--dev postgres`, the volume reset 
   Receipt 45, adapter 44, PDF 43, localtest 13, Redis 4.
 - **Default stack** (the group off): `run-platform-regression.sh --no-apps` with the three apps under `studioctl run
   --dev-frontend` and the monorepo's built frontend served with `Access-Control-Allow-Origin`: 44 of 44.
-
-2026-10-21, phase 1 (no images, no stack): `git apply --check` of both patches against `git archive bb74dff`; a scratch
-copy with the patches applied: `pnpm install --frozen-lockfile --filter 'bff...'` and `pnpm --filter bff run typecheck`
-pass, `config.oidcDiscoveryUrl` is `http://…/.well-known/openid-configuration` for an http value and `https://…` for
-production's value; `pnpm install --frozen-lockfile --filter 'frontend...'` and `pnpm --filter frontend run build` pass
-and the bundle has the patched `getCookieDomain`; `shellcheck` on the scripts; studioctl's `go build ./... && go test
-./...`.
 
 ## Run it
 

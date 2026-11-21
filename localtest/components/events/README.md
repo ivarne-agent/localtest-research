@@ -8,7 +8,7 @@ of the component. `events/api/localtest/` shows everything for the GUI and for t
 
 | Path | What |
 | --- | --- |
-| `vendor/` | Unmodified upstream copy except five `LOCALTEST` sites (`git diff` against the vendoring commit shows them) |
+| `vendor/` | Unmodified upstream copy except the `LOCALTEST` sites below (`git diff` against the vendoring commit shows them) |
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: define `LOCALTEST`, compile `fakes/**/*.cs` into the host and embed `fakes/**/*.sql`. Upstream has no `Directory.Build.props`, so the import of one is guarded |
 | `fakes/` | Compiled into the host assembly (the interfaces live there): publishers, signing keys, the startup scripts, change notifications, the webhook capture handler and the inspection API |
 | `postgres-init/30-events.sh` | Postgres init script: the `eventsdb` database and the roles upstream's README asks for (`platform_events_admin` superuser, `platform_events`), passwords from the Postgres container's environment (`PLATFORM_EVENTS_ADMIN_PASSWORD`, `PLATFORM_EVENTS_PASSWORD`, set from the manifest, which gives Events the same values as `PostgreSQLSettings__EventsDbAdminPwd` / `__EventsDbPwd`). Copied into the stack's Postgres image (`../../postgres/Dockerfile`). Idempotent; for an existing volume, where Postgres skips init scripts, run it by hand: `podman exec -i localtest-v2-postgres sh < components/events/postgres-init/30-events.sh` |
@@ -28,10 +28,10 @@ of the component. `events/api/localtest/` shows everything for the GUI and for t
    the source's first path segment not a platform component's prefix (`fakes/Sources/LocaltestAppSources.cs`).
 6. `src/Events/Program.cs`: Service discovery (task 25): a pure `#if LOCALTEST` addition right after `WebApplication.CreateBuilder` calls
    `LocaltestServiceDiscovery.AddLocaltestServiceDiscovery` (`fakes/ServiceDiscovery/`, a copy of `../shared/fakes/`), so
-   factory clients resolve `http://<service>/` from `services__<service>__http__0`; since task 40 without pass-through: a
+   factory clients resolve `http://<service>/` from `services__<service>__http__0`, without pass-through: a
    name without an entry fails at once, a real host (a dot, an IP, `localhost`) is used as it is ([`planned-components/service-discovery.md`](../../../planned-components/service-discovery.md)).
 7. `src/Events/Program.cs`, the OTLP `#else` (see "Telemetry (OTLP)").
-8. `src/Events/Clients/EventsQueueClient.cs` (task 63, in place of the fake `LocaltestEventsQueueClient`): an additive
+8. `src/Events/Clients/EventsQueueClient.cs` (task 63): an additive
    `throw new NotSupportedException(...)` at the top of each of the four queue getters. Localtest runs the Wolverine
    pipeline in-process, so only the endpoints the Azure Functions call back (`inbound`, `outbound`) still reach a queue;
    the production `Enqueue*` catches the exception and answers `QueuePostReceipt { Success = false }` at once, instead
@@ -82,12 +82,10 @@ session's events.
 
 **Time zone (2026-10-21, task 12).** Upstream's column default `registeredtime timestamptz default (now() at time zone
 'utc')` (`Migration/v0.21/01-setup-table.sql`) turns the UTC wall clock into a `timestamp` and back into a
-`timestamptz` with the session time zone, so it is right only on a server in UTC, as production's is. The stack's
-Postgres ran with `TZ=Europe/Oslo` (studioctl, and initdb copies `TZ` into `postgresql.conf`), so every event was stored
-two hours early in summer time (one in winter; seen in task 9b: `time` 19:44:05Z, `registeredTime` 17:44:13+00:00) and
-the read API's 30-second delay never held anything back. studioctl now runs the shared Postgres with `TZ=UTC` and
-`-c timezone=UTC -c log_timezone=UTC` (the `postgres` component in
-`localtest/studioctl/src/cli/internal/localtestv2/manifest/manifest.json`), which also covers a data volume created under the old setting. The same default is in Profile
+`timestamptz` with the session time zone, so it is right only on a server in UTC, as production's is (with
+`TZ=Europe/Oslo` every event was stored hours early and the read API's 30-second delay held nothing back). The stack
+runs the shared Postgres with `TZ=UTC` and `-c timezone=UTC -c log_timezone=UTC` (`TZ` on the `postgres` component in
+`localtest/studioctl/src/cli/internal/localtestv2/manifest/manifest.json`, the flags in `../../postgres/Dockerfile`). The same default is in Profile
 (`created_date_time`) and Dialogporten (`current_timestamp at time zone 'utc'`), which this fixes as well; no init
 script or fake in the stack relies on Oslo time in the database. The smoke test checks `registeredTime` against the
 clock and that the read API holds back an event published after one older than 30 seconds.
@@ -123,7 +121,7 @@ image links that path to `/certs` ([`../../CONVENTIONS.md`](../../CONVENTIONS.md
 The list and detail calls read the production tables with plain SQL. The production read endpoints
 (`GET events/api/v1/app/{org}/{app}`, `GET events/api/v1/events`) work as well, with their tokens and PDP filtering.
 Their 30-second delay (`registeredtime <= now() - interval '30 second'`) holds back the newest events as in production,
-since the stack's Postgres runs in UTC (see Postgres; before 2026-10-21 it held back nothing). As upstream's
+since the stack's Postgres runs in UTC (see Postgres). As upstream's
 `getappevents_v2` is written, the limit is the newest event at least 30 seconds old, and while no event is that old
 (just after a reset or a start) there is no limit at all and every event is returned.
 
@@ -135,7 +133,7 @@ Defaults, inserted just below the environment variables, with `{platform}` = `Lo
 | Key | Default |
 | --- | --- |
 | `GeneralSettings:OpenIdWellKnownEndpoint`, `GeneralSettings:BaseUri` | `{platform}authentication/api/v1/openid/`, `{platform}` |
-| `PlatformSettings:ApiAuthorizationEndpoint`, `RegisterApiBaseAddress`, `ApiEventsEndpoint`, `ApiProfileEndpoint` | `{platform}authorization/api/v1/`, `{platform}register/api/`, `{platform}events/api/v1/`, `{platform}profile/api/v1/` |
+| `PlatformSettings:ApiAuthorizationEndpoint`, `RegisterApiBaseAddress`, `ApiEventsEndpoint`, `ApiProfileEndpoint` | `http://authorization/authorization/api/v1/`, `http://register/register/api/`, `{platform}events/api/v1/`, `http://profile/profile/api/v1/` |
 | `PlatformSettings:AppsDomain` | the platform host. App sources (`http://local.altinn.cloud:8000/ttd/app/instances/…`) count as app events and are cut to `…/ttd/app` for source filters, as for `ttd.apps.altinn.no`; sources under a platform component's prefix (`…/dialogporten/…`, `…/correspondence/…`) do not (directive sites 4 and 5) |
 | `PlatformSettings:SubscriptionCachingLifetimeInSeconds`, `MainUnitCachingLifetimeInSeconds` | 5, 30 (production 3600) |
 | `EventsProcessingSettings:PrimaryTaskIdleDelaySeconds` | 1 (production 2) |
@@ -153,7 +151,7 @@ Information (`Logging__LogLevel__Default`).
 
 ## Telemetry (OTLP)
 
-The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site `src/Events/Program.cs:170-183`: `AddAzureMonitorTelemetryExporters` under `#if !LOCALTEST`, `#else` the inlined rule (task 63, in place of the copy of `../shared/fakes/Otlp/`): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (its sources, ASP.NET Core, HttpClient, Npgsql, `RequestFilterProcessor`, its meter, the logs); `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.19.1 in `localtest.build.targets`. The service name is `platform-events` unless `OTEL_SERVICE_NAME` is set. The fakes no longer force `ApplicationInsights:ConnectionString` empty: nothing reads it under `LOCALTEST`.
+The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site `src/Events/Program.cs:170-183`: `AddAzureMonitorTelemetryExporters` under `#if !LOCALTEST`, `#else` the inlined rule (task 63): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (its sources, ASP.NET Core, HttpClient, Npgsql, `RequestFilterProcessor`, its meter, the logs); `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.19.1 in `localtest.build.targets`. The service name is `platform-events` unless `OTEL_SERVICE_NAME` is set. The fakes do not force `ApplicationInsights:ConnectionString` empty: nothing reads it under `LOCALTEST`.
 
 `dotnet build -c Release` of the host with the overrides: 0 errors, no new warnings (2026-10-26). The host needs Postgres to start, so it was not run. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): `smoke-test.sh` passed with its OTLP check, and the stack's run left 2241 spans, 583 metric series and 2563 log records under `service.name` `events`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line.
 
@@ -164,10 +162,7 @@ The stack's rule (TODO.md task 53): traces, metrics and logs go over OTLP exactl
   sites 4 and 5: 25 of 27, the two Dialogporten-source checks fail as they should (the other app's dialog event was
   delivered on the first one's cached Permit; the `.../dialogporten/api` source filter took the app path). The
   `registeredTime` check passes on both, since it depends on Postgres only.
-- `./smoke-test.sh`: 22 ok (2026-10-20, after the Dockerfile mirrored upstream); again 22 of 22 on 2026-10-21 with the
-  dialogporten group up (task 10, run before the Dialogporten and adapter smoke tests,
-  `../dialogporten-adapter/README.md`).
-- Since task 9b (2026-10-20) Dialogporten's Service host publishes its dialog events to `events/api/v1/events` and they
+- Dialogporten's Service host publishes its dialog events to `events/api/v1/events` and they
   are registered like any other event (`../dialogporten/smoke-test.sh` finds `dialogporten.dialog.created.v1` through the
   inspection API). Correspondence (task 7) publishes `app.correspondence.*` events too; that Events stores them is not
   verified (`../correspondence/README.md`).

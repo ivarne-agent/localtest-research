@@ -86,7 +86,7 @@ one overlapping page (Instances) and no way to reuse the admin frontend that ser
 **Open.** Questions 1 to 6 in section 6 of [`admin-running-services.md`](admin-running-services.md): un-deferring
 task 8; Norwegian for the Instances page; a compose recipe for squad Kjøring; whether "one tool for local and
 production" is a goal (decide at task 13); the Storage endpoint's shape; workflow health. Plus the GUI plan's own
-questions 1 to 11.
+questions (its section 8).
 
 **Verification.** As the task 8 brief, plus: the smoke section checks that the Instances page's filters map to fields
 the Storage endpoint returns, and a manual pass compares one `ttd/testapp` instance's status tag and data-element

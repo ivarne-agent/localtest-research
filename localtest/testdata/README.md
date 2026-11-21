@@ -19,7 +19,7 @@ production components see the population register, the CCR and Profile:
 | Reader | Through | Gets |
 | --- | --- | --- |
 | Register | the file | parties (persons, self-identified users, organisations, system users), CCR role assignments, sub-units |
-| Profile (production Profile, `components/profile/`, since task 14) | `test-users`, `organizations` and the KRR stand-in, through its KRR and brreg sync jobs and a settings seed | persons' e-mail, mobile number and reservation (KRR mirror), preferences (once per user), organisations' official addresses (once per organisation); names and ids live from the Register |
+| Profile (production Profile, `components/profile/`) | `test-users`, `organizations` and the KRR stand-in, through its KRR and brreg sync jobs and a settings seed | persons' e-mail, mobile number and reservation (KRR mirror), preferences (once per user), organisations' official addresses (once per organisation); names and ids live from the Register |
 | Authentication | Profile `internal/user`, Register | the signed-in user (user id, `pid`, party) |
 | Login picker (localtest app) | `register/api/localtest/test-users` | users, their parties |
 | Access Management | Register streams (production import), `test-users` (its refresh) | parties and CCR roles; Altinn 2 role codes and access packages |
@@ -103,7 +103,7 @@ warning. Legacy username self-identified users are not modelled.
 | `reserved` | boolean | `false` | v3 | `test-users`; the KRR stand-in's `reservasjon` (Correspondence), and through it Profile's KRR mirror: `isReserved` in `users/contactpoint/lookup` (Notifications) |
 | `addressStreetName`, `addressHouseNumber`, `addressHouseLetter`, `addressPostalCode`, `addressCity`, `addressMunicipalNumber`, `addressMunicipalName` | string | none | v1 | Register (residential address) |
 | `mailingAddress`, `mailingPostalCode`, `mailingPostalCity` | string | none | v1 | Register (mailing address) |
-| `partyRoles` (required) | object: party id → array of role | | v1 | Register, Access Management, login picker (below). Not Profile's `units/contactpoint/lookup` since task 14: production answers only addresses users registered for the organisation |
+| `partyRoles` (required) | object: party id → array of role | | v1 | Register, Access Management, login picker (below). Not Profile's `units/contactpoint/lookup`: production answers only addresses users registered for the organisation |
 | `accessPackages` | object: party id → array of package | `{}` | v2 | `test-users` → Access Management refresh → PDP |
 | `customClaims` | array of claim | `[]` | v1 | `test-users` only; no component adds them to tokens yet |
 | `profile` | object, no fields | | v3 (reserved) | nothing (below) |
@@ -162,7 +162,7 @@ token. Exposed in `test-users`; no component of the new stack uses them yet.
 
 ### `profile` (reserved)
 
-Task 14 vendored production Profile and seeds only what the fields above carry. Favourites, party groups, professional
+The stack seeds production Profile only with what the fields above carry. Favourites, party groups, professional
 notification settings and verified addresses are not seeded; testers create them through Arbeidsflate or Profile's API,
 and they persist in Profile's database. Fields for them would go in this object on the person. Until then only `{}`
 validates and the loader ignores it. The existing preferences (`language`, `preSelectedPartyId`,
@@ -281,13 +281,6 @@ components from the pinned `sha-3c9b03f` images; Notifications unchanged):
   --dev-frontend`, the monorepo's built frontend served on 8080 with `Access-Control-Allow-Origin: *`).
   `signering-brukerstyrt` registered its v1 file with nulls; the Register loaded it with three `unitType` warnings and
   no conflicts.
-
-Not verified here: Correspondence and task 7's KRR stand-in reading `reserved` (the branch is not merged).
-
-Superseded 2026-10-21: task 7 merged and its smoke test checks the reserved person (`422 CORR-01030` alone, `Reserved`
-beside another recipient; `../components/correspondence/README.md`). Task 14 moved the Profile checks out of the
-Register's smoke test, which now has 14 checks; they are in `../components/profile/smoke-test.sh` (52), and Profile's
-`isReserved` comes from its KRR sync of the stand-in instead of the Register's Profile fakes.
 
 ## History
 
