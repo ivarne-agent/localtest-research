@@ -201,7 +201,7 @@ Two ways to list an app's instances:
   deletion state included.
 
 **Decision: (F).** Reasons: every other component's inspection data is behind an anonymous `api/localtest/` endpoint,
-and the TODO's rule (task 10) is that only production endpoints carry authentication; the GUI then needs no token for
+and the stack's rule (task 10) is that only production endpoints carry authentication; the GUI then needs no token for
 reading anything, so it never depends on altinncdn.no or the exchange to show local data; it covers every org and
 every deletion state with one call; it is about 150 lines in `fakes/` reading production repositories, so the shapes
 are production's `Instance` model; and tests (smoke tests, Cypress) get the same listing. (P) stays available and
@@ -223,7 +223,7 @@ The endpoint's contract is in section 6 (item 1).
 - **Dialogporten**: `sync`, `caches/clear` and `DELETE dialogs` as buttons on the dialogs page (section 3.4); the
   list reads `localtest/dialogs`; a dialog's detail reads production `serviceowner/dialogs/{id}` with an org token
   (`/Home/GetTestOrgToken?scopes=digdir:dialogporten.serviceprovider`). Not verified from the browser; the smoke test
-  reads a dialog with the same kind of token. The service-owner search's `ttd`/`digdir` mismatch (TODO task 10) does
+  reads a dialog with the same kind of token. The service-owner search's `ttd`/`digdir` mismatch (task 10) does
   not affect the GUI, which lists through the localtest endpoint.
 
 ### 3.7 Which components are on, and the app routes

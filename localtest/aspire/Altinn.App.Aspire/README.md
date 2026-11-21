@@ -90,7 +90,7 @@ workflow run's artifact into a local folder source.
 | `.WithDialogporten()`, `.WithReceipt()`, `.WithCorrespondence()`, `.WithArbeidsflate()`, `.WithAccessManagement()`, `.WithEverything()` | Typed aliases of `WithGroup`; `GroupMethodsTests` fails when they and the manifest's optional groups (all but `default`, `minimal` and the ignored `monitoring`) differ |
 | `.WithFrontendDevServer(port = 8080)` | `studioctl run --dev-frontend`: once the front door is healthy, `PUT localtest/api/routes/frontend-dev-server` with `http://host.docker.internal:<port>`, and every app loads app-frontend from `http://app-frontend.local.altinn.cloud:8000` |
 | `AltinnLocaltestOptions.Tag` | Replaces every `sha-` pin (`latest` is studioctl's `--latest`). Any tag that does not start with `sha-` floats and is pulled on every start (`StackSpec.ImageOf`), so a locally built image needs a `sha-…` tag (for example `sha-mylocal`): under another tag the pull fails and the container never starts. Default: the manifest's pins |
-| `AltinnLocaltestOptions.DataDirectory` | Default `~/.altinn-app-aspire`: the shared test certificate in `certs/` and the files that ship with the manifest in `files/` (world-readable, as studioctl writes them), the apps' secrets in `apps/<org>/<app>/secrets`, the installation's database passwords in `secrets/postgres-passwords.json` (owner-only; a random password per role, generated when the AppHost first starts and set in Postgres before its dependants start, see the [manifest README](../../studioctl/src/cli/internal/localtestv2/manifest/README.md#database-users-and-passwords); known gap, left as is: DCP passes the containers' environment, passwords included, on its `podman create … -e KEY=VALUE` command line while it runs, TODO.md task 62). The platform's data (Postgres, blobs, policies, the localtest app's routes) is not here but in the package's named volumes, `altinn-localtest-<id>`; studioctl's are its own |
+| `AltinnLocaltestOptions.DataDirectory` | Default `~/.altinn-app-aspire`: the shared test certificate in `certs/` and the files that ship with the manifest in `files/` (world-readable, as studioctl writes them), the apps' secrets in `apps/<org>/<app>/secrets`, the installation's database passwords in `secrets/postgres-passwords.json` (owner-only; a random password per role, generated when the AppHost first starts and set in Postgres before its dependants start, see the [manifest README](../../studioctl/src/cli/internal/localtestv2/manifest/README.md#database-users-and-passwords); known gap, left as is: DCP passes the containers' environment, passwords included, on its `podman create … -e KEY=VALUE` command line while it runs, task 62). The platform's data (Postgres, blobs, policies, the localtest app's routes) is not here but in the package's named volumes, `altinn-localtest-<id>`; studioctl's are its own |
 | `AltinnLocaltestOptions.Groups` | The same as `WithGroup` for each |
 | `AltinnLocaltestOptions.PostgresHostPort` | Publishes Postgres on this loopback port, for `psql`; default none, as studioctl |
 | `AltinnLocaltestOptions.PublicHost`, `.PublicPort` | The public origin's host and port ([The public origin](#the-public-origin)); null is the manifest's (`local.altinn.cloud`, 8000), `PublicPort = 0` a port Aspire allocates |
@@ -213,8 +213,7 @@ dashboard ([Telemetry in the dashboard](#telemetry-in-the-dashboard)), so the pa
 ## Telemetry in the dashboard
 
 Every container sends its traces, structured logs and metrics to the Aspire dashboard, in the full stack and in
-minimal mode, as studioctl's runner points them at its collector while the monitoring group runs (task 52 of
-[`TODO.md`](../../../TODO.md)). A component exports exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (task 53), so the
+minimal mode, as studioctl's runner points them at its collector while the monitoring group runs (task 52). A component exports exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (task 53), so the
 package only sets the standard variables:
 
 - **Aspire's `WithOtlpExporter()`** on each container (Aspire 13.6.2, `OtlpConfigurationExtensions`):
@@ -226,7 +225,7 @@ package only sets the standard variables:
 - **Over Aspire's values** (`DashboardTelemetry`): `OTEL_SERVICE_NAME=<manifest name>` and
   `OTEL_METRIC_EXPORT_INTERVAL=5000`, studioctl's two. The container's own manifest `envs` win over both.
 - The four `Altinn.Authorization.ServiceDefaults` hosts (Authentication, Access Management, Register, the Resource
-  Registry) name themselves and ignore `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` (TODO.md task 61): their own
+  Registry) name themselves and ignore `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` (task 61): their own
   `service.name` is the manifest name, and their `service.instance.id` is the container's host name instead of the DCP
   name. The dashboard shows them under the same names either way; it links no container's telemetry to its resource.
 - Postgres and Redis get the variables and ignore them. The apps export as before (`AddProject` already calls

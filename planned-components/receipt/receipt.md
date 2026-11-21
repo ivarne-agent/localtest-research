@@ -4,7 +4,7 @@ What `Altinn/altinn-receipt` is, what it calls and how its frontend picks its li
 [`localtest/components/receipt/README.md`](../../localtest/components/receipt/README.md), the changes to upstream in
 [`localtest/upstreaming/receipt.md`](../../localtest/upstreaming/receipt.md).
 
-Research date: 2026-10-20 (task 16 of [`../../TODO.md`](../../TODO.md)), pin `Altinn/altinn-receipt`
+Research date: 2026-10-20 (task 16), pin `Altinn/altinn-receipt`
 [`babc0ed`](https://github.com/Altinn/altinn-receipt/commit/babc0ed23483e8c3fb62dad4da903c6a88024914). Claims read from
 code and not observed are marked "not verified".
 

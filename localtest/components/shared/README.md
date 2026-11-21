@@ -92,7 +92,7 @@ the consumer's additive hook; no vendored file changes.
 
 ## The OTLP rule (inlined in each component)
 
-The stack's rule (TODO.md task 53): a component sends traces, metrics and logs over OTLP exactly when
+The stack's rule (task 53): a component sends traces, metrics and logs over OTLP exactly when
 `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_SERVICE_NAME`, and sends nothing
 otherwise. A new consumer adds `OpenTelemetry.Exporter.OpenTelemetryProtocol` in its `localtest.build.targets` where the
 host does not have it yet (at the host's OpenTelemetry version; with central package management the version goes in
@@ -104,7 +104,7 @@ host does not have it yet (at the host's OpenTelemetry version; with central pac
     AddAzureMonitorTelemetryExporters(services, config);
 #else
     // localtest: OTLP for traces, metrics and logs from the standard variables when OTEL_EXPORTER_OTLP_ENDPOINT is set,
-    // nothing otherwise (TODO.md task 53).
+    // nothing otherwise (task 53).
     if (!string.IsNullOrWhiteSpace(config["OTEL_EXPORTER_OTLP_ENDPOINT"]))
     {
         OpenTelemetry.OpenTelemetryBuilderOtlpExporterExtensions.UseOtlpExporter(

@@ -153,7 +153,7 @@ Several items below can reuse that work.
 - **Let `OTEL_SERVICE_NAME` win over the hard-coded service name** (the environment detector after
   `AddAttributes(attributes)`): localtest gets the same with an `#if LOCALTEST` line after the upstream OTLP change
   (above), and the hard-coded `platform-notifications` is production's name, so nothing local depends on an upstream
-  change. Aspire's dashboard links no container's telemetry to its resource either way (TODO.md section 61). Decided
+  change. Aspire's dashboard links no container's telemetry to its resource either way (task 61). Decided
   2026-10-29; the branch `otel-service-name` on the fork `ivarne-agent/altinn-notifications` stays unopened.
 
 ## Stays local

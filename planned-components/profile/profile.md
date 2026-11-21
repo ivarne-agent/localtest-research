@@ -1,6 +1,6 @@
 # Production Profile: API, callers and dependencies
 
-Research date: 2026-10-20 (task 14 of [`../../TODO.md`](../../TODO.md)), for vendoring production Profile; the component
+Research date: 2026-10-20 (task 14), for vendoring production Profile; the component
 as built is [`../../localtest/components/profile/`](../../localtest/components/profile/README.md). The pins are those of
 the research, not of the vendored copy.
 

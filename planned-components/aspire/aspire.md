@@ -6,7 +6,7 @@ mapping, front-door, provisioning, hybrid and recommendation sections are gone. 
 template and app-lib changes it points at), who would use Aspire (section 6) and the product owner's questions that are
 still open (section 7.4). Section numbers are the original ones.
 
-Research date 2026-10-21 (Europe/Oslo), task 20 of [`../../TODO.md`](../../TODO.md). Written against this repository
+Research date 2026-10-21 (Europe/Oslo), task 20. Written against this repository
 at `2c2d3aa` (the vendored studioctl's `localtestv2/` runtime, image pin `tagLocaltestV2 = "sha-3143730"` in
 `internal/config/images.go`), `Altinn/altinn-studio` `origin/main` at `3ccccf7867` (app-lib v9 and the app template
 under `src/App/`), and Aspire **13.6.2** (`Aspire.AppHost.Sdk`, `Aspire.Hosting`, `Aspire.Hosting.Yarp`,

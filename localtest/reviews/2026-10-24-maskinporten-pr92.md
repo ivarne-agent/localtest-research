@@ -2,8 +2,7 @@
 
 The question: does [altinn-apiclient-maskinporten#92](https://github.com/Altinn/altinn-apiclient-maskinporten/pull/92)
 ("feat: make Maskinporten and token exchange endpoints configurable", `olebhansen`, draft, opened 2026-10-23 19:49
-UTC, head `4e0946e`, closes [#91](https://github.com/Altinn/altinn-apiclient-maskinporten/issues/91)) serve task 15 of
-[`../../TODO.md`](../../TODO.md), and how does it compare with our own change for the same purpose: branch
+UTC, head `4e0946e`, closes [#91](https://github.com/Altinn/altinn-apiclient-maskinporten/issues/91)) serve task 15, and how does it compare with our own change for the same purpose: branch
 `feat/configurable-endpoints` at `bca2659` on `ivarne-agent/altinn-apiclient-maskinporten`, never opened as a PR
 (hand-over `/home/agent/code/pr-maskinporten-configurable-endpoints.md`). Both are one commit on the same base, `main`
 at `15d3c63`. #92 has no comments or reviews yet. Nothing was posted on GitHub and neither branch was changed; #92 was

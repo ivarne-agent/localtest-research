@@ -4,7 +4,7 @@ What calls production Correspondence and what a send goes through. The component
 [`localtest/components/correspondence/README.md`](../../localtest/components/correspondence/README.md), the changes to
 upstream in [`localtest/upstreaming/correspondence.md`](../../localtest/upstreaming/correspondence.md).
 
-Research date: 2026-10-20 (task 7 of [`../../TODO.md`](../../TODO.md)). Claims that come from reading code and were not observed are marked
+Research date: 2026-10-20 (task 7). Claims that come from reading code and were not observed are marked
 "not verified".
 
 `U` below is `https://github.com/Altinn/altinn-correspondence/blob/6dcf561945f73e8f28f0a95747ee4fafa012aa89`. Paths

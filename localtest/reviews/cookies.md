@@ -10,7 +10,7 @@ Every cookie the stack sets with `Secure`, read from the vendored code, the fake
 test apps reference by project, and `Altinn/app-lib-dotnet` `v8.12.15`). Searched with
 `grep -rnE '\bSecure\b|CookieSecurePolicy|SecurePolicy|secure\s*[:=]'` and with every `Cookies.Append`/`Cookies.Delete`,
 `setCookie`, `document.cookie` and `CookieOptions` across `localtest/components/*/{vendor,fakes,patches,nginx}` and
-`localtest/localtest/`, tests excluded. **For the owner's review before merge** (`TODO.md` task 21, decisions).
+`localtest/localtest/`, tests excluded. **For the owner's review before merge** (task 21, decisions).
 
 Until this task the front doors removed `Secure` from every `Set-Cookie` (the localtest app's proxy, `Forwarder.cs`, the
 `Secure` regex), and the localtest app's `/Home` sign-in did the same to the cookies it relays

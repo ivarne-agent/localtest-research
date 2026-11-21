@@ -4,7 +4,7 @@
 
 ## Status (2026-10-22)
 
-- **Research done** as task 23 of [`../../TODO.md`](../../TODO.md): can the Aspire-hosted stack serve
+- **Research done** as task 23: can the Aspire-hosted stack serve
   `https://local.altinn.cloud:8000` with a self-signed or development certificate, and what does https change.
 - Written against this repository at `d461e164` (main; package `localtest/aspire/Altinn.App.Aspire/` after 21e, images
   `sha-98e2bae`), `Altinn/altinn-studio` `origin/main` at `0a62afac02` (app-lib, pdf3), **Aspire 13.6.2**

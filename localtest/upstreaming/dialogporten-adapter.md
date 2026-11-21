@@ -66,8 +66,7 @@ item below.
   - Upstream: none found (no open Renovate PR for 10.2.0). The localtest token endpoint reads the assertion's payload
     only, not its header or signature (`../localtest/Maskinporten/MaskinportenApi.cs`, `TryReadAssertion`), so a signed
     assertion passes.
-  - Detail: [`../components/shared/README.md`](../components/shared/README.md), "`IMaskinportenService` fake"; TODO
-    task 47 in [`../../TODO.md`](../../TODO.md) (#92, released in 10.2.0 on 2026-10-26; it superseded task 15).
+  - Detail: [`../components/shared/README.md`](../components/shared/README.md), "`IMaskinportenService` fake"; task 47 (#92, released in 10.2.0 on 2026-10-26; it superseded task 15).
 
 - [ ] **Allow OpenID metadata over http in Development.** In `ServiceCollectionExtensions.cs`, the `AddJwtBearer` for
       `JwtBearerDefaults.AuthenticationScheme` sets `MetadataAddress` from `Authentication:JwtBearerWellKnown`; also set
@@ -122,7 +121,7 @@ item below.
     `WolverineSettings:ServiceBusConnectionString` default.
   - Upstream: none found.
   - Detail: [`../../planned-components/dialogporten/dialogporten-adapter.md`](../../planned-components/dialogporten/dialogporten-adapter.md),
-    options (a) to (c); TODO task 10 in [`../../TODO.md`](../../TODO.md). Storage's side is in [`storage.md`](storage.md).
+    options (a) to (c); task 10. Storage's side is in [`storage.md`](storage.md).
 
 - [ ] **Service discovery by name.** Register `AddServiceDiscovery()` and
       `ConfigureHttpClientDefaults(http => http.AddServiceDiscovery())` (package `Microsoft.Extensions.ServiceDiscovery`)

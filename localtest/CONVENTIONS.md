@@ -5,7 +5,8 @@ package), the localtest app as the front door and the component images. Each sec
 where the code is. Other documents link here instead of restating them. The rules the studioctl code depends on are
 stated with that code, in the [manifest README](studioctl/src/cli/internal/localtestv2/manifest/README.md), which travels with it into the monorepo; the sections
 below name the matching section there and add what only this repository needs (the Aspire package, the images'
-sources, the history). Where the two disagree, the manifest README is right. State as of 2026-10-30 (through task 68 of [`../TODO.md`](../TODO.md)); where this page and the code disagree, the code is right.
+sources, the history). Where the two disagree, the manifest README is right; where this page and the code disagree, the
+code is right.
 
 ## The manifest
 
@@ -44,7 +45,7 @@ lists the stack in three sections:
   error.
 - There is no JSON Schema: the Go reader's test validates the file and `Parse` refuses an invalid one; the Aspire
   package runs the same checks on the same file, which it embeds by relative path.
-- The database passwords are generated per installation (TODO.md tasks 60 and 62): each runner keeps a random password
+- The database passwords are generated per installation (tasks 60 and 62): each runner keeps a random password
   per role in a JSON file of its own, owner-only, and the manifest only says where each goes, by the placeholder
   `{{password:<role>}}`: the Postgres container's `<ROLE>_PASSWORD`, which the Postgres image's init scripts read to
   create the roles and databases (and fail without), and each service's setting in the form it reads. The superuser
@@ -52,9 +53,9 @@ lists the stack in three sections:
   dependants start, the runner sets every role's password to the file's, so no volume needs a reset for passwords. No
   image, fake or manifest carries a role password
   ([manifest README, Database users and passwords](studioctl/src/cli/internal/localtestv2/manifest/README.md#database-users-and-passwords)).
-  Known gap under Aspire, left as is (TODO.md task 62): DCP runs `podman create … -e KEY=VALUE`, so the passwords are
+  Known gap under Aspire, left as is (task 62): DCP runs `podman create … -e KEY=VALUE`, so the passwords are
   in that command line while it runs; studioctl passes them in an owner-only `--env-file`.
-- Database initialization (the user's principles, TODO.md task 62): **localtest owns the initialization of the database
+- Database initialization (the user's principles, task 62): **localtest owns the initialization of the database
   and the creation of the users** (each component's `postgres-init/NN-*.sh`, not an upstream script), and **platform
   services that run Yuniql or other migration software at startup do so in localtest too** (localtest does not run
   their migrations for them).
@@ -81,7 +82,7 @@ regenerating the golden snapshot (`STUDIOCTL_UPDATE_GOLDEN=1 go test ./internal/
 [`images.yml`](../.github/workflows/images.yml) only pushes `sha-<commit>` and, from main, `latest`.
 `env up --latest` (Aspire: `AltinnLocaltestOptions.Tag = "latest"`) runs `latest` instead of the pins. Aspire treats any
 tag that does not start with `sha-` (and has no digest) as floating and pulls it on every start (`StackSpec.ImageOf`),
-so a locally built image given to `Tag` needs a `sha-…` tag, or the pull fails and no container starts (TODO.md task 60).
+so a locally built image given to `Tag` needs a `sha-…` tag, or the pull fails and no container starts (task 60).
 
 **Why.** A pin is a statement that the stack was run with that build; a workflow cannot make it.
 

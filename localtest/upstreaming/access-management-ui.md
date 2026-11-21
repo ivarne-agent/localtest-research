@@ -65,7 +65,7 @@ upstream's repository root. Research: [`../../planned-components/access-manageme
   - Upstream: none found.
 
 - [ ] **OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.** The BFF has Application Insights only (with the Key Vault
-      key). The stack's rule (TODO.md task 53) is OpenTelemetry over OTLP exactly when the variable is set.
+      key). The stack's rule (task 53) is OpenTelemetry over OTLP exactly when the variable is set.
   - Why: `--with monitoring` shows nothing of the GUI today (a known gap, not a modification).
   - Size: small (the OpenTelemetry packages, ASP.NET Core and HttpClient instrumentation, `UseOtlpExporter()`).
   - Removes: nothing local today; closes the gap in the component README.

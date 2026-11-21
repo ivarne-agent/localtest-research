@@ -1,6 +1,6 @@
 # The Access Management GUI (am.ui): plan for `localtest/components/access-management-ui/`
 
-TODO.md task 68. Research date 2026-10-30, read from the code at the pin below; nothing was built or run for this
+task 68. Research date 2026-10-30, read from the code at the pin below; nothing was built or run for this
 document. The owner's decisions (2026-10-30, verbatim): "GUI should be part of --everything and a --with
 access-management." and "I think we should run the production feature set by default. Try to not think too much about
 those featues." So: a new optional group `access-management` with the container `access-management-ui`; the API container
@@ -10,7 +10,7 @@ those featues." So: a new optional group `access-management` with the container 
 ## Status
 
 - **Implemented** the same day: [`../../localtest/components/access-management-ui/`](../../localtest/components/access-management-ui/README.md)
-  (TODO.md section 68, "Outcome"), which describes the component, its patches and its measurements; the summary, the
+  (task 68, "Outcome"), which describes the component, its patches and its measurements; the summary, the
   component layout and the estimates of this plan are gone. What stays is the reading of upstream's code (sections 1 to
   7 and 10), the background for [`localtest/upstreaming/access-management-ui.md`](../../localtest/upstreaming/access-management-ui.md).
   Where the component README and this plan differ, the README is right. Found on the stack, not in this research: the requests pages (Access Management's end-user request API is

@@ -1,8 +1,8 @@
 # Notifications: Application Insights to OpenTelemetry
 
 Upstream: [Altinn/altinn-notifications](https://github.com/Altinn/altinn-notifications), vendored at `a4aa959a`
-(`../../components/notifications/vendor/`, the API component and `components/shared`). Reviewed 2026-10-26 (TODO.md
-task 53). **Classification: small** (a setting of its own is replaced).
+(`../../components/notifications/vendor/`, the API component and `components/shared`). Reviewed 2026-10-26 (task
+53). **Classification: small** (a setting of its own is replaced).
 
 ## Upstream today
 
@@ -30,5 +30,5 @@ task 53). **Classification: small** (a setting of its own is replaced).
 
 ## Localtest (done 2026-10-26)
 
-Superseded 2026-10-29 (task 63's follow-up, TODO.md section 63): the `fakes/Otlp/` copy is gone and the site inlines
+Superseded 2026-10-29 (task 63's follow-up, task 63): the `fakes/Otlp/` copy is gone and the site inlines
 the rule (the endpoint check, `UseOtlpExporter()` after the environment detector, the `HttpClient.Otlp` filter).

@@ -1,7 +1,7 @@
 # Dialogporten, the Dialogporten adapter and Arbeidsflate: research
 
 Research of 2026-10-20 for vendoring the components an end-user inbox needs. All of it is implemented (tasks 2, 4, 5,
-9, 10 and 11 in `TODO.md`); the component READMEs under [`../../localtest/components/`](../../localtest/components/)
+9, 10 and 11); the component READMEs under [`../../localtest/components/`](../../localtest/components/)
 describe what runs, and [`../../localtest/upstreaming/`](../../localtest/upstreaming/README.md) what we propose
 upstream. The plans have been cut down to the analysis of upstream's code that those documents rest on.
 

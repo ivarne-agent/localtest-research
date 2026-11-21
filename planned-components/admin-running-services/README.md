@@ -9,7 +9,7 @@
   stack. Task 8 **stays deferred** pending the owner's decision; the six questions of section 6 are open.
 - No statement here is superseded by later work. The brief's "no longer deferred" is the proposal, not the state.
 
-Research date 2026-10-20 (Europe/Oslo), task 17 of [`../../TODO.md`](../../TODO.md), written against
+Research date 2026-10-20 (Europe/Oslo), task 17, written against
 `Altinn/altinn-studio` `origin/main` at `9493f65300`, `altinn-studio-docs` at `dd8bba13`, and GitHub issues and pull
 requests read that day. The question: does Altinn Studio's administration of running services (the Designer `admin`
 frontend, `src/Designer/frontend/admin`, and its backend) overlap with the planned inspection GUI of this stack

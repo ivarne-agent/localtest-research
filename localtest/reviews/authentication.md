@@ -5,7 +5,7 @@ fakes into the localtest app; fixes and the move landed in `28d8fe1`, `1485935` 
 
 > **Since this review:** Profile is production Profile, the profile component (task 14), not the register component's
 > `internal/user`. The pin is `3d518103` since 2026-10-20. Finding 8's local copy of the org list was decided against
-> (TODO.md task 3, won't do, 2026-10-20: the stack may read altinncdn.no). The fixed findings are removed here.
+> (task 3, won't do, 2026-10-20: the stack may read altinncdn.no). The fixed findings are removed here.
 
 ## Summary
 
@@ -15,7 +15,7 @@ Maskinporten, Profile and the old localtest's `/Home` helpers. Those moved out: 
 the localtest app, Profile to its own component. Its own OIDC client, token validation, Profile client and token
 exchanges run.
 
-## Update 2026-10-20: OIDC provider for registered clients (TODO.md task 2)
+## Update 2026-10-20: OIDC provider for registered clients (task 2)
 
 - Four more in-memory repositories (`IOidcServerClientRepository`, `ILoginTransactionRepository`,
   `IAuthorizationCodeRepository`, `IRefreshTokenRepository`) mirror production's SQL, so `authorize` for a registered

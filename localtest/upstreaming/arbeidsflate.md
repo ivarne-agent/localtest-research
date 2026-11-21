@@ -72,7 +72,7 @@ repository root.
       `am.ui.altinn.no`. A runtime value (as the cookie domain item above) or, for an unknown host, `am.ui.` plus the
       page's host without `af.` keeps production as it is.
   - Why: on the stack the menu's access management link, a dialog's "who has access" and the party switch through
-    `changeandredirect` went to production (TODO.md task 68).
+    `changeandredirect` went to production (task 68).
   - Size: small.
   - Removes: patch `0004-frontend-access-management-links.patch`.
   - Upstream: none found.

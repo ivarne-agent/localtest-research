@@ -70,7 +70,7 @@ the three classes or Application Insights (grep, 2026-10-26).
 
 ## Localtest change (done)
 
-Superseded 2026-10-29 (task 63's follow-up, TODO.md section 63): `AddLocaltestOtlp` and the `fakes/Otlp/` copy are gone;
+Superseded 2026-10-29 (task 63's follow-up, task 63): `AddLocaltestOtlp` and the `fakes/Otlp/` copy are gone;
 `LocaltestAuthorizationTelemetry` inlines the rule (`UseOtlpExporter()` after the environment detector, the
 `HttpClient.Otlp` filter).
 `Program.cs`: `#if !LOCALTEST` around the Application Insights block, `#else`

@@ -9,6 +9,8 @@ Status values: **unapproved** (not yet discussed, or discussed and not yet relea
 progress** (agent name, worktree, branch). Older rows also use **plan written** and **brief drafted** (stages of an
 approved task before dispatch); read them as the nearest of the values above.
 Nothing is dispatched while it is unapproved.
+Done tasks are removed from this file. Task numbers elsewhere ("task 53") refer to them: `git log --grep 'task 53'`
+finds the commits, and `git log -p -- TODO.md` the task as it was written.
 
 Rules every brief inherits: work in a worktree of this repository under `/home/agent/code/.worktrees/<task>/`; a
 change to a `vendor/` file is only ever a `#if !LOCALTEST` (production first) / `#else` / `#endif` block or an additive

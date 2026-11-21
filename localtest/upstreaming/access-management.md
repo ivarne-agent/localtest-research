@@ -49,11 +49,8 @@ Management in an Aspire app host: init and sync, Valkey, Azurite) under the epic
   - Removes: no site (task 66 removed the two `TokenGenerator.cs` blocks; production's `TestTool` already calls the mock
     at the front door's root); the front door's temporary root route `/api/GetPlatformAccessToken` and the root use of
     `Platform__Token__TestTool__Endpoint`, so the mock has one route.
-  - Upstream: prepared, not opened: the branch `feat/test-tool-platform-access-token-url` (local clone
-    `/home/agent/code/altinn-auth`) and its description in
-    `/home/agent/code/.handover/altinn-auth-upstream/test-tool-platform-access-token-url.md`, pushed to the fork
-    (`ivarne-agent/altinn-auth`, branch `feat/test-tool-platform-access-token-url`, commit `826df92`); to be opened:
-    https://github.com/Altinn/altinn-auth/compare/main...ivarne-agent:altinn-auth:feat/test-tool-platform-access-token-url?expand=1.
+  - Upstream: open pull request [altinn-auth#4764](https://github.com/Altinn/altinn-auth/pull/4764) (2026-10-29, from
+    the fork branch `feat/test-tool-platform-access-token-url`).
     Related
     [altinn-auth#4052](https://github.com/Altinn/altinn-auth/issues/4052) (Mockporten serves the same API). The lib is
     compiled into Access Management only in this repository (`Altinn.AccessManagement` and `Altinn.AccessMgmt.Core`
@@ -66,7 +63,7 @@ Management in an Aspire app host: init and sync, Valkey, Azurite) under the epic
       (`GeneralSettings:AccessManagementUiBaseUrl`, `GeneralSettings:PlatformBaseUrl`, defaulting to today's values)
       keep production as it is.
   - Why: the stack serves the GUI on `http://am.ui.local.altinn.cloud:8000` and the platform on the main host, plain http
-    with a port (TODO.md task 68).
+    with a port (task 68).
   - Size: small.
   - Removes: the two sites (`Altinn.AccessManagement.Core/Services/ConsentService.cs`,
     `Altinn.AccessManagement.Api.ServiceOwner/Controllers/RequestController.cs`), and the fakes'
@@ -183,11 +180,11 @@ Management in an Aspire app host: init and sync, Valkey, Azurite) under the epic
   vendored-project test: the mechanism that carries the sites.
 - `localtest.build.targets`: compiling `fakes/**/*.cs` into the host: as above.
 - `postgres-init/45-access-management.sh`: the roles and `authorizationdb` on the shared Postgres, with the passwords
-  from the manifest: users and databases are set up by localtest (TODO.md task 60), as production's infrastructure does
+  from the manifest: users and databases are set up by localtest (task 60), as production's infrastructure does
   for its own.
 
 Coverage: 7 sites, 7 fakes (`LocaltestAccessManagementExtensions.cs`, `LocaltestAccessManagementOptions.cs`,
 `Policies/`, `Infrastructure/`, `Sync/`, `Controllers/`, `ServiceDiscovery/`), 2 build overrides,
 4 Dockerfile and 1 `.dockerignore` deviations, 1 Postgres init script: all accounted for. `Otlp/` and its
-`OTEL_SERVICE_NAME` item went in task 61 ([`../../TODO.md`](../../TODO.md)): the host's own name is the manifest name,
+`OTEL_SERVICE_NAME` item went in task 61: the host's own name is the manifest name,
 so nothing was left to remove.

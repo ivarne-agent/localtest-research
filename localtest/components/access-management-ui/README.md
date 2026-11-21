@@ -8,7 +8,7 @@ Production Access Management GUI, `am.ui` (`vendor/`, upstream `Altinn/altinn-ac
 Management's API (`access-management`), Authentication, the PDP, Profile, the Register and the Resource Registry are in
 the default stack ([`../../CONVENTIONS.md`](../../CONVENTIONS.md#the-manifest)). It is stateless: no database, nothing
 provisioned. Research and decisions: [`../../../planned-components/access-management-ui/plan.md`](../../../planned-components/access-management-ui/plan.md)
-(TODO.md task 68).
+(task 68).
 
 Open it at **`http://am.ui.local.altinn.cloud:8000/accessmanagement/ui`**, a host of its own: everything it serves is
 under `/accessmanagement/` (`/accessmanagement/ui/…` the SPA, `/accessmanagement/api/v1/…` its API,

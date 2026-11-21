@@ -2,7 +2,7 @@
 
 Upstream: [Altinn/dialogporten-frontend](https://github.com/Altinn/dialogporten-frontend), vendored at `bb74dff2`
 (`../../components/arbeidsflate/vendor/`, pristine; localtest changes are patches in `../../components/arbeidsflate/patches/`).
-Reviewed 2026-10-26 (TODO.md task 53). **Classification: small upstream; nothing to do in localtest** (the stack sends it gRPC).
+Reviewed 2026-10-26 (task 53). **Classification: small upstream; nothing to do in localtest** (the stack sends it gRPC).
 
 ## Upstream today
 

@@ -1,12 +1,12 @@
 # Notifications: production analysis
 
-Research date: 2026-10-20 (task 6 of [`../../TODO.md`](../../TODO.md)), for vendoring production Notifications; the
+Research date: 2026-10-20 (task 6), for vendoring production Notifications; the
 component as built is [`../../localtest/components/notifications/`](../../localtest/components/notifications/README.md),
 its upstream items are in [`../../localtest/upstreaming/notifications.md`](../../localtest/upstreaming/notifications.md).
 
 ## Summary
 
-- **The question in TODO.md rests on a stale premise: there is no Kafka.** The pinned `altinn-notifications` has no
+- **The question in task 6 rests on a stale premise: there is no Kafka.** The pinned `altinn-notifications` has no
   occurrence of "kafka" in any file (`grep -rIil kafka .` is empty). Queues are **Azure Service Bus through Wolverine**,
   and the only place the API host touches it is one registration call
   ([`Program.cs:226`](https://github.com/Altinn/altinn-notifications/blob/a4aa959a5c50094048aceb98af8dccd9db17fca8/components/api/src/Altinn.Notifications/Program.cs#L226)) and three publisher classes that all go through one small

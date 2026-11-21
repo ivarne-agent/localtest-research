@@ -142,5 +142,5 @@ Register is an `AltinnServiceDefaults` host (`Altinn.Authorization.ServiceDefaul
 
 Coverage: 1 site, 6 fakes (`Auth/`, `Controllers/`, `Data/`, `Persistence/`, `ServiceDiscovery/`, `TestData/`)
 plus the hook, 2 build overrides, 3 Dockerfile and 1 `.dockerignore` deviations: all accounted for. `Otlp/`, its two
-OpenTelemetry package references and its `OTEL_SERVICE_NAME` item went in task 61 ([`../../TODO.md`](../../TODO.md)):
+OpenTelemetry package references and its `OTEL_SERVICE_NAME` item went in task 61:
 the host's own name is the manifest name, so nothing was left to remove.

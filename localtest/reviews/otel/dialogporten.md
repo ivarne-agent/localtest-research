@@ -1,7 +1,7 @@
 # Dialogporten: Application Insights to OpenTelemetry
 
 Upstream: [Altinn/dialogporten](https://github.com/Altinn/dialogporten), vendored at `ec333e4b`
-(`../../components/dialogporten/vendor/`; WebApi, GraphQL and Service hosts). Reviewed 2026-10-26 (TODO.md task 53).
+(`../../components/dialogporten/vendor/`; WebApi, GraphQL and Service hosts). Reviewed 2026-10-26 (task 53).
 **Classification: trivial** (follows the rule already, except `http/protobuf` for traces and metrics).
 
 ## Upstream today

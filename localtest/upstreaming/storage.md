@@ -56,7 +56,7 @@ Site lines are those of the site table in `UPSTREAM.md`; paths in "Removes" are 
   - Why: the stack has one shared Postgres whose superuser is not `platform_storage_admin`, so the vendored script
     alone leaves the database and schema owned by the wrong role and the migrations fail.
   - Size: small; development tooling only, production does not run the script.
-  - Removes: nothing here. Localtest sets up its own users and databases (TODO.md task 60): `postgres-init/10-storage.sh`
+  - Removes: nothing here. Localtest sets up its own users and databases (task 60): `postgres-init/10-storage.sh`
     no longer runs the script (watched in `UPSTREAM.md`, not copied); the fix is for upstream's own local setups.
   - Upstream: open pull request [altinn-storage#1178](https://github.com/Altinn/altinn-storage/pull/1178) (2026-10-28,
     from the fork branch `storage-postgres-init-role`).
@@ -183,7 +183,7 @@ Site lines are those of the site table in `UPSTREAM.md`; paths in "Removes" are 
 - `localtest.build.targets`: compiling `fakes/**/*.cs` into the host: as above.
 - `postgres-init/10-storage.sh`: the roles, `storagedb`, its schema and grants on the shared Postgres (what upstream's
   `infra/postgres_init.sql` does), with the passwords from the runner's password file, named in the manifest: users and databases are set up by localtest
-  (TODO.md task 60), as a deployment does outside the image.
+  (task 60), as a deployment does outside the image.
 
 Coverage: 5 sites, 7 fakes (`Auth/`, `Blobs/`, `Dialogporten/`, `FileScan/`, `ServiceDiscovery/`,
 `LocaltestStorageExtensions.cs`, `LocaltestStorageOptions.cs`), 2 build overrides, 4 Dockerfile and 1 `.dockerignore`

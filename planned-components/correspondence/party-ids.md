@@ -5,7 +5,7 @@
 - **Closed.** Option (c) landed upstream as Altinn/altinn-correspondence#2157 (`d2dc912`, 2026-10-22):
   `CreateDecisionRequest` and `CreateUserContactPointDecisionRequest` pass `urn:altinn:partyid:{id}`. Correspondence was
   synced to `d2dc912` and the `XacmlRequestFactory.cs` site of option (b) removed in task 58's follow-up
-  ([`../../TODO.md`](../../TODO.md) task 58); the smoke test's app-lib and recipient checks prove the 6-digit ids pass
+  (task 58); the smoke test's app-lib and recipient checks prove the 6-digit ids pass
   without it. The rest of this page explains why the seed keeps its 6-digit ids and lists what is still open.
 
 ## Why the seed keeps 6-digit ids

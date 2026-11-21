@@ -129,8 +129,7 @@ Site lines are those of the site table in `UPSTREAM.md`; paths in "Removes" are 
     [altinn-correspondence#1964](https://github.com/Altinn/altinn-correspondence/pull/1964) ("Update All dependencies")
     includes 10.1.0 to 10.2.0. The localtest token endpoint reads the assertion's payload only, not its header or
     signature (`../localtest/Maskinporten/MaskinportenApi.cs`, `TryReadAssertion`), so a signed assertion passes.
-  - Detail: [`../components/shared/README.md`](../components/shared/README.md), "`IMaskinportenService` fake"; TODO
-    task 47 in [`../../TODO.md`](../../TODO.md) (#92, released in 10.2.0 on 2026-10-26; it superseded task 15).
+  - Detail: [`../components/shared/README.md`](../components/shared/README.md), "`IMaskinportenService` fake"; task 47 (#92, released in 10.2.0 on 2026-10-26; it superseded task 15).
 
 ## Phase 2: structural changes
 

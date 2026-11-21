@@ -1,7 +1,7 @@
 # Storage: Application Insights to OpenTelemetry
 
 Upstream: [Altinn/altinn-storage](https://github.com/Altinn/altinn-storage), vendored at `9e72a9f1`
-(`../../components/storage/vendor/`). Reviewed 2026-10-26 (TODO.md task 53). **Classification: trivial.**
+(`../../components/storage/vendor/`). Reviewed 2026-10-26 (task 53). **Classification: trivial.**
 
 ## Upstream today
 
@@ -33,5 +33,5 @@ Upstream: [Altinn/altinn-storage](https://github.com/Altinn/altinn-storage), ven
 
 ## Localtest (done 2026-10-26)
 
-Superseded 2026-10-29 (task 63's follow-up, TODO.md section 63): the `fakes/Otlp/` copy is gone and the site inlines
+Superseded 2026-10-29 (task 63's follow-up, task 63): the `fakes/Otlp/` copy is gone and the site inlines
 the rule (the endpoint check, `UseOtlpExporter()` after the environment detector, the `HttpClient.Otlp` filter).

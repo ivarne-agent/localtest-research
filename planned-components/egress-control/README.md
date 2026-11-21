@@ -4,7 +4,7 @@ Plan, started 2026-10-23 (owner's goal: "block any domain not declared in applic
 of network access in localtest at runtime, the key is whatever the app's own code calls"). Nothing here is built.
 Related: [`../../localtest/reviews/2026-10-23-egress-domains.md`](../../localtest/reviews/2026-10-23-egress-domains.md)
 (task 44: the static inventory of what an app, its browser and the stack call, and where production enforcement could
-sit), `TODO.md` tasks 34 (container-mode apps), 42 (frontend links from settings), 44.
+sit), tasks 34 (container-mode apps), 42 (frontend links from settings), 44.
 
 ## 1. Goal
 

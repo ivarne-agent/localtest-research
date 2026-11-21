@@ -1,7 +1,7 @@
 # Correspondence: Application Insights to OpenTelemetry
 
 Upstream: [Altinn/altinn-correspondence](https://github.com/Altinn/altinn-correspondence), vendored at `6dcf5619`
-(`../../components/correspondence/vendor/`). Reviewed 2026-10-26 (TODO.md task 53). **Classification: trivial.**
+(`../../components/correspondence/vendor/`). Reviewed 2026-10-26 (task 53). **Classification: trivial.**
 
 ## Upstream today
 
@@ -27,7 +27,7 @@ Upstream: [Altinn/altinn-correspondence](https://github.com/Altinn/altinn-corres
 
 ## Localtest (done 2026-10-26)
 
-Superseded 2026-10-29 (task 63's follow-up, TODO.md section 63): the `fakes/Otlp/` copy is gone and the site inlines
+Superseded 2026-10-29 (task 63's follow-up, task 63): the `fakes/Otlp/` copy is gone and the site inlines
 the rule (the endpoint check, `UseOtlpExporter()` after the environment detector, the `HttpClient.Otlp` filter).
 
 The fakes compile into the API project only, so the site is in `src/Altinn.Correspondence.API/Program.cs`: a pure

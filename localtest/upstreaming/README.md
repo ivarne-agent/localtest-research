@@ -118,7 +118,7 @@ difference there.
   through `IOptions<AccessTokenSettings>`, and five hosts bind only `kvSetting`, not `AccessTokenSettings`
   (Notifications, Events, Authorization, Access Management and the Resource Registry; Storage, Profile, Register and
   Authentication bind it), so each of the five needs that binding, or the package a registration helper that binds both
-  (the review comment drafted for #280: `/home/agent/code/.handover/altinn-accesstoken-pr280-review-comment.md`). Covers the signing-key items in [Storage](storage.md), [Events](events.md),
+  Covers the signing-key items in [Storage](storage.md), [Events](events.md),
   [Profile](profile.md), [Notifications](notifications.md), [Register](register.md),
   [Resource Registry](resource-registry.md), [Authentication](authentication.md), [Authorization](authorization.md) and
   [Access Management](access-management.md).

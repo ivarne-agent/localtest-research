@@ -42,13 +42,13 @@ and adds OTLP. It mirrors the one Notifications merged; see [`notifications.md`]
       setting defaults to `false`, so deployments (the pre-upgrade hook) are unchanged.
   - Why: Profile migrates only in `--run-db-migrations` mode, so a container configured by environment variables alone
     cannot start on an empty database without a one-shot migration step first. The stack's rule is that a service
-    migrates at start (TODO.md task 62), as Dialogporten, Correspondence, Storage, Events and Notifications do.
+    migrates at start (task 62), as Dialogporten, Correspondence, Storage, Events and Notifications do.
   - Size: small.
   - Removes: the `Migrate()` step in `fakes/Startup/LocaltestDatabaseStartup.cs` (the manifest sets
     `PostgreSqlSettings__MigrateOnStartup=true` instead); the start-up seed in the same file stays (see "Stays local").
   - Upstream: open pull request [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) (2026-10-29,
     from the fork branch `feature/migrate-on-startup-in-development`).
-  - Detail: `/home/agent/code/.handover/altinn-profile-upstream/migrate-on-startup.md` (the PR's description).
+  - Detail: the PR's description.
 
 - [ ] **Bump `Altinn.ApiClients.Maskinporten` to 10.2.0.** `src/Altinn.Profile.Core/Altinn.Profile.Core.csproj`
       references 10.1.0 on upstream `main`. Version 10.2.0 adds `TokenEndpoint`, `AssertionAudience` and
@@ -140,7 +140,7 @@ and adds OTLP. It mirrors the one Notifications merged; see [`notifications.md`]
 - **Let `OTEL_SERVICE_NAME` win over the hard-coded service name** (the environment detector after `AddService`):
   localtest gets the same with an `#if LOCALTEST` line once the OTLP item is in, and the hard-coded `platform-profile`
   is production's name, so nothing local depends on an upstream change. Aspire's dashboard links no container's
-  telemetry to its resource either way (TODO.md section 61). Decided 2026-10-29; the branch `otel-service-name` on the
+  telemetry to its resource either way (task 61). Decided 2026-10-29; the branch `otel-service-name` on the
   fork `ivarne-agent/altinn-profile` (on altinn-profile#1073) stays unopened, and no comment goes to #1073.
 
 ## Stays local

@@ -96,8 +96,7 @@ http, the Maskinporten package, service discovery and the localtest endpoints.
   - Upstream: none found (no open Renovate PR for 10.2.0). The localtest token endpoint reads the assertion's payload
     only, not its header or signature (`../localtest/Maskinporten/MaskinportenApi.cs`, `TryReadAssertion`), so a signed
     assertion passes.
-  - Detail: [`../components/shared/README.md`](../components/shared/README.md), "`IMaskinportenService` fake"; TODO
-    task 47 in [`../../TODO.md`](../../TODO.md) (#92, released in 10.2.0 on 2026-10-26; it superseded task 15).
+  - Detail: [`../components/shared/README.md`](../components/shared/README.md), "`IMaskinportenService` fake"; task 47 (#92, released in 10.2.0 on 2026-10-26; it superseded task 15).
 
 ## Phase 2: structural changes
 
@@ -179,7 +178,7 @@ http, the Maskinporten package, service discovery and the localtest endpoints.
   compose sets it too); with a published image it moves to the manifest.
 - `Dockerfile.webapi`: a password-less `Infrastructure__DialogDbConnectionString` on the publish step only: NSwag starts
   the host at build time and parses the connection string, which has no default in the fakes (the manifest sets it at
-  run time, TODO.md task 60).
+  run time, task 60).
 - `.dockerignore`: keeps host `bin/` and `obj/` out of the build context: the vendoring layout.
 - `postgres-init/50-dialogporten.sh`: the role, database and extensions on the shared Postgres; production's
   infrastructure provisions them.

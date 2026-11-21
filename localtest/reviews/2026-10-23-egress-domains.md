@@ -2,7 +2,7 @@
 
 > **Status:** phase 1 (static inventory and measurement design) done 2026-10-23; phase 2 (observed on the localtest-v2
 > stack, pin `sha-e2a9b82`) done 2026-10-24: the observed column in section 3, the run and what the inventory did not
-> predict in [section 8](#8-observed-phase-2), the capture files in [`egress/`](egress/). Task 44 of [`../../TODO.md`](../../TODO.md). The owner's request: "track the domain name for
+> predict in [section 8](#8-observed-phase-2), the capture files in [`egress/`](egress/). Task 44. The owner's request: "track the domain name for
 > all external network calls; I want that for security so we can block anything not on the list in production".
 
 **Scope.** On the owner's instruction the app side is the **monorepo** app only: the backend

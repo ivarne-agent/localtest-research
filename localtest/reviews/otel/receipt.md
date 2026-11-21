@@ -1,7 +1,7 @@
 # Receipt: Application Insights to OpenTelemetry
 
 Upstream: [Altinn/altinn-receipt](https://github.com/Altinn/altinn-receipt) (`../../components/receipt/vendor/`).
-Reviewed 2026-10-26 (TODO.md task 53). **Classification: trivial.**
+Reviewed 2026-10-26 (task 53). **Classification: trivial.**
 
 ## Upstream today
 
@@ -20,5 +20,5 @@ block; optionally the environment detector after `AddAttributes`. Risk low. File
 
 ## Localtest (done 2026-10-26)
 
-Superseded 2026-10-29 (task 63's follow-up, TODO.md section 63): the `fakes/Otlp/` copy is gone and the site inlines
+Superseded 2026-10-29 (task 63's follow-up, task 63): the `fakes/Otlp/` copy is gone and the site inlines
 the rule (the endpoint check, `UseOtlpExporter()` after the environment detector, the `HttpClient.Otlp` filter).

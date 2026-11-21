@@ -1,11 +1,11 @@
 # Application Insights to OpenTelemetry, per service (task 53)
 
 The user's request (2026-10-26): see how Application Insights can be replaced with OpenTelemetry in every service, and
-do it where it is simple. The stack's rule (TODO.md task 53): a service exports traces, metrics and logs over OTLP
+do it where it is simple. The stack's rule (task 53): a service exports traces, metrics and logs over OTLP
 exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (protocol and service name from the standard variables; the
 per-signal endpoint variables do not turn exporting on), and sends nothing otherwise.
 
-**Superseded 2026-10-29 by task 63's follow-up** (TODO.md section 63, commit `65411256`): the shared helper in
+**Superseded 2026-10-29 by task 63's follow-up** (task 63, commit `65411256`): the shared helper in
 `components/shared/fakes/Otlp/` and its copies are gone; each site below inlines the rule (the endpoint check,
 `UseOtlpExporter()` after the environment detector, the `HttpClient.Otlp` filter), and `Otlp.Tests` tests the front
 door's `localtest/Telemetry/LocaltestOtlp.cs`, the one copy left. The Localtest column is the record of 2026-10-26.

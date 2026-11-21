@@ -11,7 +11,7 @@
   the item below is still open.
 - Localtest code it forces: in each of the four hosts the hook calls `AddLocaltestServiceEndpointProviders` from the
   shared copy `fakes/ServiceDiscovery/` (Register: under `fakes/Altinn.Register.Localtest/`). Until task 61
-  (2026-10-28, [`../../TODO.md`](../../TODO.md)) it also called `AddLocaltestOtlpResource` (`fakes/Otlp/`); see "Not
+  (2026-10-28) it also called `AddLocaltestOtlpResource` (`fakes/Otlp/`); see "Not
   needed" below.
 
 A change here is one package release, then a version bump in each host's repository (Register and Access Management
@@ -53,7 +53,7 @@ must see comes from the environment.
 
 Both former phase-1 items have no local effect, so localtest does not propose them (the branches `otel-service-name-env`
 and `otlp-and-azure-monitor` on the fork `ivarne-agent/altinn-authorization-utils` stay unopened). Evidence:
-`/home/agent/code/.handover/aspire-instance-id-check/` (2026-10-28) and TODO.md section 61.
+task 61 (2026-10-28).
 
 - **OTLP and Azure Monitor independent** (`AddOpenTelemetryExporters`' `else if` made two `if`s): localtest never has
   an Application Insights connection string, so it changes nothing here; a production concern for the owning team.

@@ -173,4 +173,4 @@ targets `https://local.altinn.cloud` and keeps `Secure` cookies, so the http ite
 Coverage: 2 sites, 8 fakes (`LocaltestAuthenticationExtensions.cs`, `LocaltestAuthenticationOptions.cs`,
 `LocaltestOidcClients.cs`, `Login/`, `Keys/`, `Persistence/`, `Cookies/`, `ServiceDiscovery/`), 2 build
 overrides, 2 Dockerfile and 1 `.dockerignore` deviations: all accounted for. `Otlp/` and its `OTEL_SERVICE_NAME` item
-went in task 61 ([`../../TODO.md`](../../TODO.md)): the host's own name is the manifest name, so nothing was left to remove.
+went in task 61: the host's own name is the manifest name, so nothing was left to remove.

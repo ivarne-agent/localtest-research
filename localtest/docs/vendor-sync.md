@@ -5,7 +5,7 @@ How an agent moves a component's `vendor/` to a newer upstream commit with
 hand. The tool stages; the agent resolves, builds, verifies and commits. What to run after the commits (images, smoke
 tests, the stack) is [`verify-after-sync.md`](verify-after-sync.md).
 
-Built in [`../../TODO.md`](../../TODO.md) task 58 (2026-10-27), from the plan this page replaced, with the user's
+Built in task 58 (2026-10-27), from the plan this page replaced, with the user's
 decisions: the metadata lives in each `UPSTREAM.md`; line endings are tolerated, not fixed; syncs are triggered by hand
 because each needs an agent's triage; the tool never commits; no CI and no schedule. studioctl is out of scope: its copy is ordinary commits on a baseline
 ([`../studioctl/UPSTREAM.md`](../studioctl/UPSTREAM.md)), moved by re-applying a patch series.

@@ -1,7 +1,7 @@
 # Dialogporten adapter: Application Insights to OpenTelemetry
 
 Upstream: [Altinn/altinn-dialogporten-adapter](https://github.com/Altinn/altinn-dialogporten-adapter), vendored at
-`86364b87` (`../../components/dialogporten-adapter/vendor/`). Reviewed 2026-10-26 (TODO.md task 53).
+`86364b87` (`../../components/dialogporten-adapter/vendor/`). Reviewed 2026-10-26 (task 53).
 **Classification: small.**
 
 ## Upstream today
@@ -33,7 +33,7 @@ Upstream: [Altinn/altinn-dialogporten-adapter](https://github.com/Altinn/altinn-
 
 ## Localtest (done 2026-10-26)
 
-Superseded 2026-10-29 (task 63's follow-up, TODO.md section 63): the `fakes/Otlp/` copy is gone and the site inlines
+Superseded 2026-10-29 (task 63's follow-up, task 63): the `fakes/Otlp/` copy is gone and the site inlines
 the rule (the endpoint check, `UseOtlpExporter()` after the environment detector, the `HttpClient.Otlp` filter).
 
 The site is `ServiceCollectionExtensions.cs`: production's `if (Enabled) ConfigureTelemetry` under `#if !LOCALTEST`,

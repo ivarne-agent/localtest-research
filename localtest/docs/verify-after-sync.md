@@ -25,8 +25,9 @@ EV=/home/agent/code/.handover/<task>           # evidence (logs, screenshots), o
 mkdir -p "$EV"
 ```
 
-What "proven" meant for earlier work, with the exact numbers, is recorded in [`../../TODO.md`](../../TODO.md) (search
-for "Proven on the stack", "Pinned check" and "root 26") and in each component README's "Verified" section. Where this
+What "proven" meant for earlier work, with the exact numbers, is recorded in the git history of
+[`../../TODO.md`](../../TODO.md) (done tasks are removed from it; `git log -p -- TODO.md`, search for "Proven on the
+stack", "Pinned check" and "root 26") and in each component README's "Verified" section. Where this
 page gives a number it names its source; numbers marked **from TODO records, not re-run** were not checked when this
 page was written.
 
@@ -251,7 +252,7 @@ Image builds behind the proxy are covered in the Dockerfiles themselves (for exa
 ### 3.5 One stack at a time, and the lock
 
 The machine runs one stack: memory is the limit (2.7 GB used with the 13 default containers idle; 4.1 GiB available
-after `--with everything` started, 2.0 GiB with an app and Chromium on top: TODO.md tasks 38 and 53), and both runtimes
+after `--with everything` started, 2.0 GiB with an app and Chromium on top: tasks 38 and 53), and both runtimes
 (studioctl and an Aspire AppHost) need port 8000. Agents share the machine through a lock file. Wait for it, then take
 it atomically:
 
@@ -320,7 +321,7 @@ app registered (6.6).
 **Expected:**
 
 - `env up`: 13 containers, `env status` lists them `running`; 17 s with the images present (2026-10-27), 43 s with
-  pulls (TODO.md task 27).
+  pulls (task 27).
 - Root smoke test, about 3 s: 29 `ok`, no `FAIL`, exit 0, one `skip` line (the OTLP span check;
   with the `monitoring` group it runs and makes 30).
 - `localtest/smoke-test.sh`, about 6 s: 86 `ok` and one `FAIL`, `app-frontend bundle with CORS (needs FRONTEND_DIST)`
@@ -347,9 +348,9 @@ if memory is short. `--with everything --with monitoring` was 27 containers with
 | `--with receipt`                   | `components/receipt/smoke-test.sh`                                                                                                                                                                                                                                     | 27                                                                                                                                                                                                     |
 | `--with arbeidsflate`              | `components/arbeidsflate/smoke-test.sh`                                                                                                                                                                                                                                | 59 (task 68, 2026-10-30, with `--with everything`)                                                                                                                                                     |
 | `--with access-management`         | `components/access-management-ui/smoke-test.sh`                                                                                                                                                                                                                        | 40 (task 68, 2026-10-30: `--with access-management` alone and `--with everything`)                                                                                                                     |
-| `--with monitoring`                | every suite above adds one OTLP span check; root 30                                                                                                                                                                                                                    | task 53, 2026-10-26 (counts in TODO.md section 53)                                                                                                                                                     |
+| `--with monitoring`                | every suite above adds one OTLP span check; root 30                                                                                                                                                                                                                    | task 53, 2026-10-26 (counts in task 53)                                                                                                                                                     |
 
-Counts are from 2026-10-21 to 2026-11-04 (README "Tests" and TODO.md tasks 21, 27, 53, 65, 68 and 69); they grow when a suite
+Counts are from 2026-10-21 to 2026-11-04 (README "Tests" and tasks 21, 27, 53, 65, 68 and 69); they grow when a suite
 gains a check, so a different count is a reason to read the suite's history, a `FAIL` is a failure. Run Events before
 the adapter and Dialogporten suites (6.7). The workflow engine's own test (`smoke/workflow-engine.sh`, the image studioctl
 runs; the engine is not vendored) starts its own Postgres container: run it under the lock.
@@ -464,7 +465,7 @@ cd "$CLI" && STUDIOCTL_UPDATE_GOLDEN=1 go test ./internal/cmd/env/localtestv2/ &
 **Expected:** the golden diff changes only the image tags; then 2.2 and 2.4 pass, and levels 4.1 and 4.2 (and the
 groups of 4.3 whose images changed) pass on the pinned images **without** any `--dev-` flag, after a fresh
 `go run ./cmd/dev dist` and `self install` (the manifest is embedded in studioctl). Earlier records of this step:
-TODO.md, "Pinned check" in sections 55 and 56.
+"Pinned check" in tasks 55 and 56, in the git history of `TODO.md`.
 
 ## 6. Known failures and false alarms
 
@@ -482,7 +483,7 @@ Do not chase these; do report them.
 5. **The Arbeidsflate BFF's readiness after a slow front door**: with `--dev-localtest` (the front door built while
    the rest starts), `env up --with arbeidsflate` failed once with `localtest-v2-arbeidsflate-bff not ready: not
 healthy after 3m0s: http://arbeidsflate-bff:80/api/readiness`; the next `env up` came up healthy, and on the pinned
-   images it did not recur (TODO.md section 56). `env up` leaves the containers for inspection: read
+   images it did not recur (task 56). `env up` leaves the containers for inspection: read
    `"$S" env logs -c arbeidsflate-bff`, then run `env up` again.
 6. **User 1337 unknown, or the seed's parties missing, while an app is registered**: a registered app's
    `testData.json` replaces the Register's seed (when every registered app posted test data, only theirs is loaded),

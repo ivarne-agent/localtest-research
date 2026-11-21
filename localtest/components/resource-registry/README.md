@@ -125,7 +125,7 @@ tail sampling), Npgsql tracing through `AddAltinnPostgresDataSource` and adds th
 without it, and only with a connection string, which localtest never has). Its resource detector sets
 `service.name` `resource-registry` after the SDK's environment detector, so `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` are
 ignored and `service.instance.id` is the container's host name. Both runtimes set `OTEL_SERVICE_NAME` to that same
-name (the manifest name), so localtest adds nothing and no vendored file changes ([`TODO.md`](../../../TODO.md) section 61). `AddLocaltestOtlp` is not an option:
+name (the manifest name), so localtest adds nothing and no vendored file changes (task 61). `AddLocaltestOtlp` is not an option:
 `UseOtlpExporter()` throws next to ServiceDefaults' own exporters.
 
 Verified (2026-10-28, task 61, a local image, `env up -r localtest-v2 --with monitoring`): `smoke-test.sh` 44 `ok` with its OTLP check;

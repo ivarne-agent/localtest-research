@@ -1,6 +1,6 @@
 # Minimal mode: the platform emulated in the localtest container
 
-Research for task 33 ([`../../TODO.md`](../../TODO.md)), 2026-10-23. **Status (2026-11-21):** phases 1 and 2 are built
+Research for task 33, 2026-10-23. **Status (2026-11-21):** phases 1 and 2 are built
 (tasks 35 and 37): the code's side is [`localtest/localtest/Emulation/`](../../localtest/localtest/Emulation/README.md),
 the rule is [`localtest/CONVENTIONS.md`, "Minimal mode"](../../localtest/CONVENTIONS.md#minimal-mode) (five containers
 under studioctl since `otel-files`, task 55, four under Aspire). Phase 3 and the open questions of section 8 are open.

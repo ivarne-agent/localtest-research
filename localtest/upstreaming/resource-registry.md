@@ -155,5 +155,5 @@ assigns the fix to the test apps' `policy.xml` in altinn-studio and does not cal
 Coverage: 3 sites, 5 fakes (`Infrastructure/LocaltestOidcMetadata.cs`,
 `Infrastructure/LocaltestPublicSigningKeyProvider.cs`, `Policies/`, `Seed/`, `ServiceDiscovery/`) plus the
 hook and `postgres-init/`, 2 build overrides, 2 Dockerfile and 1 `.dockerignore` deviations: all accounted for. `Otlp/`
-and its `OTEL_SERVICE_NAME` item went in task 61 ([`../../TODO.md`](../../TODO.md)): the host's own name is the
+and its `OTEL_SERVICE_NAME` item went in task 61: the host's own name is the
 manifest name, so nothing was left to remove.
