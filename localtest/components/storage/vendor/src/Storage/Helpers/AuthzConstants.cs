@@ -8,31 +8,6 @@ namespace Altinn.Platform.Storage.Helpers;
 public static class AuthzConstants
 {
     /// <summary>
-    /// Policy tag for writing an instance.
-    /// </summary>
-    public const string POLICY_INSTANCE_WRITE = "InstanceWrite";
-
-    /// <summary>
-    /// Policy tag for reading an instance.
-    /// </summary>
-    public const string POLICY_INSTANCE_READ = "InstanceRead";
-
-    /// <summary>
-    /// Policy tag for deleting an instance.
-    /// </summary>
-    public const string POLICY_INSTANCE_DELETE = "InstanceDelete";
-
-    /// <summary>
-    /// Policy tag for authorizing client scope.
-    /// </summary>
-    public const string POLICY_INSTANCE_COMPLETE = "InstanceComplete";
-
-    /// <summary>
-    /// Policy tag for authorizing client scope.
-    /// </summary>
-    public const string POLICY_INSTANCE_SIGN = "InstanceSign";
-
-    /// <summary>
     /// Policy tag for authorizing client scope.
     /// </summary>
     public const string POLICY_SCOPE_APPDEPLOY = "ScopeAppDeploy";
@@ -51,4 +26,9 @@ public static class AuthzConstants
     /// Policy tag for authorizing correspondence calls to SBL bridge
     /// </summary>
     public const string POLICY_CORRESPONDENCE_SBLBRIDGE = "CorrespondenceSblBridge";
+
+    /// <summary>
+    /// Policy tag for calls from the file scanner, with a platform access token naming the app <c>file-scan</c>
+    /// </summary>
+    public const string POLICY_PLATFORM_FILE_SCAN = "PlatformFileScan";
 }

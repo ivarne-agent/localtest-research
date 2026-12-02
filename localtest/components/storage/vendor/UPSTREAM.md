@@ -4,8 +4,8 @@
 {
   "repository": "Altinn/altinn-storage",
   "branch": "main",
-  "commit": "9e72a9f128debd7b9815b615d842a2d1a6d343c5",
-  "date": "2026-10-19",
+  "commit": "d8a1b591ee59fb333634ec5ad560a8fb5f7b4a0b",
+  "date": "2026-12-02",
   "paths": [
     "src/Storage",
     "src/DbTools",
@@ -35,7 +35,7 @@
 <!-- vendor-sync:begin pin -->
 
 - Repository: https://github.com/Altinn/altinn-storage
-- Commit: [`9e72a9f128debd7b9815b615d842a2d1a6d343c5`](https://github.com/Altinn/altinn-storage/tree/9e72a9f128debd7b9815b615d842a2d1a6d343c5) (main, 2026-10-19)
+- Commit: [`d8a1b591ee59fb333634ec5ad560a8fb5f7b4a0b`](https://github.com/Altinn/altinn-storage/tree/d8a1b591ee59fb333634ec5ad560a8fb5f7b4a0b) (main, 2026-12-02)
 
 <!-- vendor-sync:end pin -->
 - Copied paths, relative layout preserved: `src/Storage/` (the host, including `Migration/`), `src/DbTools/`
@@ -55,10 +55,10 @@
 
 | File                                             | Lines     | Kind        | First line of the `LOCALTEST` branch                                                         |
 | ------------------------------------------------ | --------- | ----------- | -------------------------------------------------------------------------------------------- |
-| `src/Storage/Controllers/InstancesController.cs` | 1465-1471 | replacement | `string host = $"{Request.Scheme}://{Request.Host}";`                                        |
-| `src/Storage/Program.cs`                         | 58-63     | addition    | `global::Localtest.Shared.ServiceDiscovery.LocaltestServiceDiscovery....`                    |
-| `src/Storage/Program.cs`                         | 77-79     | addition    | `Altinn.Platform.Storage.Localtest.LocaltestStorageExtensions.AddLocaltestStorage(builder);` |
-| `src/Storage/Program.cs`                         | 142-146   | replacement | `Altinn.Platform.Storage.Localtest.LocaltestStorageExtensions.AddLocaltestConfiguration(...` |
+| `src/Storage/Controllers/InstancesController.cs` | 1553-1559 | replacement | `string host = $"{Request.Scheme}://{Request.Host}";`                                        |
+| `src/Storage/Program.cs`                         | 66-71     | addition    | `global::Localtest.Shared.ServiceDiscovery.LocaltestServiceDiscovery....`                    |
+| `src/Storage/Program.cs`                         | 83-85     | addition    | `Altinn.Platform.Storage.Localtest.LocaltestStorageExtensions.AddLocaltestStorage(builder);` |
+| `src/Storage/Program.cs`                         | 138-142   | replacement | `Altinn.Platform.Storage.Localtest.LocaltestStorageExtensions.AddLocaltestConfiguration(...` |
 | `src/Storage/Program.cs`                         | 248-264   | replacement | `if (!string.IsNullOrWhiteSpace(config["OTEL_EXPORTER_OTLP_ENDPOINT"]))`                     |
 
 <!-- vendor-sync:end sites -->
