@@ -340,6 +340,18 @@ local Maskinporten client", "Which Maskinporten tokens the stack trusts") and Au
   a relative path with a leading `/`, which resolves to `/st1235-home/...`. Instantiation failed with 403 from
   Register's `parties/partylist` (no platform access token accepted); a `/st1235-home` symlink and an app restart did
   not fix it, so the cause is not confirmed. Not seen with the normal home.
+- **app-lib on monorepo main sends no platform access token on localtest** ([altinn-studio#22165](https://github.com/Altinn/altinn-studio/pull/22165),
+  2026-11-27): `PlatformAccessTokenGenerator` returns `null` when `GeneralSettings:HostName` is a localtest host
+  (`local.altinn.cloud`), because the old localtest does not check the token. This stack runs production Register and
+  Profile, which do: every app built from the monorepo's main gets 403 on `register/.../parties/partylist` and
+  `profile/.../users/{id}`, so sign-in and instantiation fail. Seen 2026-12-02 with `frontend-test` and
+  `multiple-datamodels-test`; a local patch that always signs made all of `frontend-test` run. Needs a way for an app to
+  know the platform checks the token (a setting studioctl and the Aspire package set, or the localtest-v2 host names).
+- **Cypress `self-identified-user.ts` expects the old localtest's name.** `test/e2e/config/localtest.json` has
+  `selfIdentifiedFullName: "Selvregistrert Bruker"`; production Profile names the ID-porten e-mail user
+  `epost:selvregistrert.bruker@example.com`, which the app header shows. Both tests of the spec fail on that assertion
+  alone (2026-12-02); the instance is created. The other 43 `frontend-test` specs pass (255 of 258 tests, 1 pending),
+  with Storage at altinn-storage#1235 and every scope check in Enforce.
 - **Task 62, generated database passwords.** Under Aspire, DCP itself runs `podman create … -e KEY=VALUE` (the
   containers' environment), so the values are in that command line for its lifetime; the package could move the
   password variables to an owner-only `--env-file` of its own (with a digest variable so a changed file still recreates
