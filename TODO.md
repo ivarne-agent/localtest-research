@@ -352,6 +352,14 @@ local Maskinporten client", "Which Maskinporten tokens the stack trusts") and Au
   `epost:selvregistrert.bruker@example.com`, which the app header shows. Both tests of the spec fail on that assertion
   alone (2026-12-02); the instance is created. The other 43 `frontend-test` specs pass (255 of 258 tests, 1 pending),
   with Storage at altinn-storage#1235 and every scope check in Enforce.
+- **Authentication's `exchange/id-porten` answers 500.** Production Authentication fetches the fake ID-porten's
+  discovery document (`http://localtest/localtest/api/idporten/.well-known/openid-configuration`) through IdentityModel's
+  `ConfigurationManager`, which refuses http (`IDX20108`, `RequireHttps`); `LocaltestSigningKeysRetriever` covers the
+  sign-in's key fetch, not this one (2026-12-02). So there is no user token without `altinn:portal/enduser`: every
+  sign-in gets Authentication's `DefaultPortalScopes`. Workaround used for altinn-storage#1235's log check: re-sign a
+  user token from `/Home/GetTestUserToken` with another `scope` claim using Authentication's development certificate
+  (`vendor/.../Altinn.Platform.Authentication/jwtselfsignedcert.pfx`, password in its `appsettings.json`), whose key is
+  the one in Authentication's JWKS.
 - **Task 62, generated database passwords.** Under Aspire, DCP itself runs `podman create … -e KEY=VALUE` (the
   containers' environment), so the values are in that command line for its lifetime; the package could move the
   password variables to an owner-only `--env-file` of its own (with a digest variable so a changed file still recreates
