@@ -59,7 +59,6 @@
 | `src/Storage/Program.cs`                         | 66-71     | addition    | `global::Localtest.Shared.ServiceDiscovery.LocaltestServiceDiscovery....`                    |
 | `src/Storage/Program.cs`                         | 83-85     | addition    | `Altinn.Platform.Storage.Localtest.LocaltestStorageExtensions.AddLocaltestStorage(builder);` |
 | `src/Storage/Program.cs`                         | 138-142   | replacement | `Altinn.Platform.Storage.Localtest.LocaltestStorageExtensions.AddLocaltestConfiguration(...` |
-| `src/Storage/Program.cs`                         | 248-264   | replacement | `if (!string.IsNullOrWhiteSpace(config["OTEL_EXPORTER_OTLP_ENDPOINT"]))`                     |
 
 <!-- vendor-sync:end sites -->
 

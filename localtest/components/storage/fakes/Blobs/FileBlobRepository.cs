@@ -61,6 +61,16 @@ public sealed class FileBlobRepository(IOptions<LocaltestStorageOptions> options
         return Task.FromResult(result);
     }
 
+    // The file scan runs at once here (LocaltestFileScanQueueClient), so no scanner asks for this URL; a file URI keeps
+    // the contract without a server for it.
+    public Task<(Uri Url, DateTimeOffset ExpiresOn)> GetReadUrl(
+        string org,
+        string blobStoragePath,
+        int? storageAccountNumber,
+        TimeSpan lifetime,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult((new Uri(Resolve(org, blobStoragePath, storageAccountNumber)), DateTimeOffset.UtcNow.Add(lifetime)));
+
     public Task<bool> DeleteBlob(string org, string blobStoragePath, int? storageAccountNumber)
         => Task.FromResult(DeleteIfExists(Resolve(org, blobStoragePath, storageAccountNumber)));
 

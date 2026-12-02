@@ -69,11 +69,12 @@ DR=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer $USR" -H 'Content-Typ
 check "storage: user uploads data in Task_1" "201" "$(echo "$DR" | tail -1)"
 DID=$(echo "$DR" | head -1 | python3 -c 'import sys,json; print(json.load(sys.stdin).get("id",""))')
 check "storage: user reads the data back" "hello localtest" "$(curl -s -H "Authorization: Bearer $USR" "$BASE/storage/api/v1/instances/$ID/data/$DID")"
-# A platform access token from the front door's test-tool mock (task 66) passes Storage's PlatformAccess policy.
+# A platform access token from the front door's test-tool mock (task 66) passes Storage's file-scan policy, which wants
+# the platform/file-scan app (altinn-storage#1208).
 TT="$BASE/mockporten/api/GetPlatformAccessToken"
 check "mockporten: the token generator needs basic auth (401)" "401" "$(code "$TT?env=localtest&app=smoke-test")"
-PAT=$(curl -s -u localtest:localtest "$TT?env=localtest&app=smoke-test")
-check "storage: a mockporten platform access token passes PlatformAccess" "true" "$(curl -s -H "PlatformAccessToken: $PAT" "$BASE/storage/api/v1/instances/$ID/dataelementexists/$DID")"
+PAT=$(curl -s -u localtest:localtest "$TT?env=localtest&app=file-scan")
+check "storage: a mockporten platform access token passes the file-scan policy" "true" "$(curl -s -H "PlatformAccessToken: $PAT" "$BASE/storage/api/v1/instances/$ID/dataelementexists/$DID")"
 check "storage: the same token with a broken signature is refused (401)" "401" "$(code -H "PlatformAccessToken: ${PAT%.*}.AAAA" "$BASE/storage/api/v1/instances/$ID/dataelementexists/$DID")"
 check "storage: file scan result" "Clean" "$(curl -s -H "Authorization: Bearer $USR" "$BASE/storage/api/v1/instances/$ID" | python3 -c 'import sys,json; print(json.load(sys.stdin)["data"][0]["fileScanResult"])')"
 decided "storage: user without the role cannot upload" "403" "$([[ "$MINIMAL" == 1 ]] || code -H "Authorization: Bearer $U2" -H 'Content-Type: text/plain' -X POST --data-binary x "$BASE/storage/api/v1/instances/$ID/data?dataType=attachment")"

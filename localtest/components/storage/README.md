@@ -8,7 +8,7 @@ as in production and ends in a localtest handler that posts each command to the 
 
 | Path | What |
 | --- | --- |
-| `vendor/` | Unmodified upstream copy except five `LOCALTEST` sites, four in `Program.cs` and one in `InstancesController.cs` (`git diff` against the baseline commit shows them); syncing is described in `vendor/UPSTREAM.md` |
+| `vendor/` | Unmodified upstream copy except four `LOCALTEST` sites, three in `Program.cs` and one in `InstancesController.cs` (`git diff` against the baseline commit shows them); syncing is described in `vendor/UPSTREAM.md` |
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: import the vendored `Directory.Build.props` when it is there (not in the image), define `LOCALTEST`, bypass CSharpier, compile `fakes/` into the host |
 | `fakes/` | Compiled into the host assembly (its interfaces live there): file blob repository, file-scan client, signing-key provider, DI and configuration composition |
 | `postgres-init/10-storage.sh` | Postgres init script: does what upstream's `infra/postgres_init.sql` does (watched in `vendor/UPSTREAM.md`, not copied) with any superuser name: the roles `platform_storage_admin` and `platform_storage`, `storagedb` and its `storage` schema owned by the admin role, the grants, `max_connections` 200; the passwords from the Postgres container's environment |
@@ -16,7 +16,7 @@ as in production and ends in a localtest handler that posts each command to the 
 
 ## Directive sites in `vendor/`
 
-Four in `src/Storage/Program.cs` (the telemetry site is under [Telemetry](#telemetry-otlp)), one in
+Three in `src/Storage/Program.cs`, one in
 `src/Storage/Controllers/InstancesController.cs`:
 
 1. `SetConfigurationProviders`: `#if !LOCALTEST` around `await ConnectToKeyVaultAndSetApplicationInsights(config)`,
@@ -50,6 +50,7 @@ queues in `Development`, Application Insights is never wired (it needs a connect
 | `IBlobRepository` (Azure Blob) | `FileBlobRepository`: `{BlobRootPath}/{org}/{blobStoragePath}` (`{org}-NN` when a storage account number is given), the Azure container layout. Retained blob versions (altinn-storage#1125) are already distinct paths (`…/data-elements/{blobVersionId}` vs legacy `…/data/{dataGuid}`), so no suffix scheme is needed. Correspondence's `FileStorageRepository` follows the same file-backed pattern (`../correspondence/README.md`) |
 | `IFileScanQueueClient` (Azure Queue) | `LocaltestFileScanQueueClient`: runs the production `IDataRepository.UpdateFileScanStatus(…, Clean)` at once. Upload responses still say `Pending` (as in production); every later read says `Clean`. The update does not bump the instance version |
 | Azure Service Bus queue `altinn.dialogportenadapter.webapi` (the outbox's destination outside `Development`) | `Dialogporten/LocaltestDialogportenSyncHandler`, a Wolverine handler on the `Development` local queue, and `LocaltestDialogportenAdapterClient`, which posts the command to the adapter's anonymous `api/localtest/enqueue` (see [Dialogporten outbox](#dialogporten-outbox)) |
+| `IBlobRepository.GetReadUrl` (a SAS URL for the file scanner, altinn-storage#1208) | A `file://` URI of the blob file. Nothing asks for it here: the file scan is marked clean at once, so the scanner's `filescantarget` endpoint never sees a pending blob |
 | `IPublicSigningKeyProvider` (Key Vault, throws without a URI) | `LocaltestPublicSigningKeyProvider`: returns the shared test certificate (`AccessTokenSettings:AccessTokenSigningCertificateFullPath`, see `../../certs/README.md`) for every issuer, so the production `AccessTokenHandler` validates incoming platform access tokens for real. The production `AccessTokenGenerator` signs outgoing ones (to Register) with the same certificate |
 
 ### Application metadata and texts
@@ -168,7 +169,7 @@ marked `localtest:`:
 
 ## Telemetry (OTLP)
 
-The stack's rule (task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc`, the .NET default, or `http/protobuf`) and `OTEL_SERVICE_NAME`; without it nothing is exported and no export error is logged. A per-signal endpoint alone does not turn it on. Directive site `Program.cs:248-264`: production's Azure Monitor exporters under `#if !LOCALTEST`, `#else` the inlined rule (task 63): with the variable set, `UseOtlpExporter()` and the environment detector after the host's own resource, and the `System.Net.Http.HttpClient.Otlp` log category at Warning, on the host's own pipeline (ASP.NET Core, HttpClient, Npgsql, `RequestFilterProcessor`, its meters, the logs of `ConfigureApplicationLogging`); `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.19.1 in `localtest.build.targets`. The service name is `platform-storage` unless `OTEL_SERVICE_NAME` is set.
+The stack's rule (task 53): traces, metrics and logs go over OTLP exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Upstream Storage does this itself since altinn-storage#1175 (`services.AddOpenTelemetry().UseOtlpExporter()` when the variable is set, `Program.cs`), so there is no directive site for it any more: a second `UseOtlpExporter()` from the old `#else` would throw at start, and the OTLP package comes with the vendored csproj. What the old site added and upstream does not: the environment detector after the host's own resource (so `OTEL_SERVICE_NAME` wins) and the `System.Net.Http.HttpClient.Otlp` log category at Warning. Not checked against the monitoring group after the 2026-12-02 sync.
 
 `dotnet build -c Release` of the host with the overrides: 0 errors, no new warnings (2026-10-26). The host needs Postgres to start, so it was not run. Verified on the stack (2026-10-26, task 53's stack proof, images `sha-609c646`, `studioctl env up -r localtest-v2 --with everything`): the root `../../smoke-test.sh` passed with its OTLP check, and the stack's run left 1285 spans, 893 metric series and 24 log records under `service.name` `storage`. Without the monitoring group the container has no `OTEL_*` variable and its log no exporter line. A 150 s capture of SYNs and UDP in its network namespace during the smoke tests showed no lookup of `otel-collector` and nothing to 4317 or 4318.
 
@@ -184,6 +185,30 @@ The image built from upstream `9e72a9f1` (2026-10-19) passes the root `../../smo
 decisions, instance create, process start and end by the app, upload, read-back, file scan `Clean`, denial, service-owner
 listing) with a fresh Postgres and blob volume; blobs are written as uid 1654. The full app-lib lifecycle runs in the
 Cypress suite, see `../../README.md`.
+
+The image built from upstream `d8a1b591` (2026-12-02) passes the root smoke test (29, OTLP skipped), the authorization
+(38), resource registry (43) and events (27) smoke tests, and the Dialogporten adapter's `--off` check (7).
+
+`scope-check-test.sh` is a manual test of Storage's authorization answers (altinn-storage#1226: ProblemDetails with a
+`traceId`, `instance_event_instance_mismatch`, 503 `authorization_unavailable`) and the API scope check
+(altinn-storage#1235): tokens with built-in, app-defined (an app `ttd/scopeapp` pushed with `apiScopes`), sync adapter
+and missing scopes on read and write endpoints, and the Storage log lines of the check. It prints one line per request
+and asserts nothing; run it against two builds and compare. Results of 2026-12-02, each build with `--dev-storage`:
+
+- Before #1226 (`ed22e4f`) against `d8a1b591`: the same status codes, except an instance event naming another instance
+  (201 before, 400 after); the refusals became ProblemDetails. With the PDP stopped, before: 403 for reads, creation
+  and service owners, 500 (a `NullReferenceException`) for a user's list; after: 503 `authorization_unavailable` for all.
+- #1235 at `6e7e5f15` in Observe (the upstream default) against `d8a1b591`: the same status codes everywhere; a
+  missing instance on `GET instances/{id}` answers a `instance_not_found` problem instead of a JSON string. Each
+  missing scope is logged once (`API scope check missing_builtin|missing_app|missing_syncadapter in mode Observe ...`).
+- #1235 in Enforce: 403 `insufficient_scope` for a write with only the read scope, for a service owner without an
+  instance scope, and for every user call to `sbl/instances` (search, get, delete, undelete); the Dialogporten
+  adapter's scope list passes everything it calls. A service owner with only an app's own `apiScopes` can read
+  and write the app's instances but not list them: `GET instances?appId=` still requires
+  `altinn:serviceowner/instances.read`, in every mode.
+- Production Authentication's Maskinporten exchange sets `urn:altinn:org` only when a scope contains
+  `altinn:serviceowner`, so a token with only an app's own service-owner scopes is neither a service owner nor a
+  user to Storage (`caller: unknown`).
 
 Run locally without Docker (Postgres prepared with the init script on 5433; the script takes the roles' passwords from
 `PLATFORM_STORAGE_ADMIN_PASSWORD` and `PLATFORM_STORAGE_PASSWORD`, so give Storage the same two values):

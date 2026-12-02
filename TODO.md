@@ -331,6 +331,15 @@ local Maskinporten client", "Which Maskinporten tokens the stack trusts") and Au
   `OTEL_EXPORTER_OTLP_ENDPOINT` is set; at its next sync the OTLP replacement in its `Program.cs` shrinks to the service
   name (upstream keeps `platform-notifications` over `OTEL_SERVICE_NAME`), or goes if the stack accepts that name.
   Register still waits for altinn-auth#4056 (open).
+- **Storage sync of 2026-12-02 (to `d8a1b59`).** Storage calls `UseOtlpExporter()` itself since altinn-storage#1175,
+  so its OTLP directive site is gone (a second call throws at start); whether `OTEL_SERVICE_NAME` still wins over
+  upstream's service name, and the exporter's HttpClient logging, were not checked against the monitoring group.
+- **studioctl, process mode with a symlinked `STUDIOCTL_HOME`.** An app started with `studioctl run` from
+  `.worktrees/<task>/src/test/apps/multiple-datamodels-test` with `STUDIOCTL_HOME=/home/agent/st1235-home` (a symlink
+  into `/tmp`) got `AccessTokenSettings__AccessTokenSigningKeysFolder=/../../../../../../../st1235-home/data/infra/localtest-v2/certs/`,
+  a relative path with a leading `/`, which resolves to `/st1235-home/...`. Instantiation failed with 403 from
+  Register's `parties/partylist` (no platform access token accepted); a `/st1235-home` symlink and an app restart did
+  not fix it, so the cause is not confirmed. Not seen with the normal home.
 - **Task 62, generated database passwords.** Under Aspire, DCP itself runs `podman create … -e KEY=VALUE` (the
   containers' environment), so the values are in that command line for its lifetime; the package could move the
   password variables to an owner-only `--env-file` of its own (with a digest variable so a changed file still recreates
