@@ -5,7 +5,7 @@
 # regenerates the latest migration's functions-and-procedures script during publish, the Migration copy from the build
 # stage, the non-root user. Every difference is marked "localtest:". When re-pinning, diff vendor/Dockerfile against
 # the previous pin and carry the change over here (see vendor/UPSTREAM.md).
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404-resolute@sha256:f685dd6b5a970778b53cead9a11cf54206c4b4fc3c97e4424a59b8bff9aa43d7 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.100-resolute@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 AS build
 
 # localtest: upstream copies src/Storage and src/DbTools to /Storage and /DbTools. Here they keep the component layout
 # under /src (vendor/ next to the overrides), because the overrides decide "vendored" by that path. vendor/'s root
@@ -31,7 +31,7 @@ RUN dotnet publish ./Altinn.Platform.Storage.csproj -c Release -o /app_output
 RUN mkdir -p /data/blobs
 
 # -extra includes ICU and tzdata, needed for non-English cultures such as "no-NB"
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-resolute-chiseled-extra@sha256:728d90568c65ec25adf8bacd9da65356a7f5bbeb37eaca1193e6ed082900a1bc AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.0-resolute-chiseled-extra@sha256:7155f29d8f7a7e45497d1b47ff8ea880919f1a8879d02368cd63bec71ef8d5f0 AS final
 EXPOSE 5010
 WORKDIR /app
 COPY --from=build /app_output .

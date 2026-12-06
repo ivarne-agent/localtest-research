@@ -22,12 +22,7 @@
   ],
   "watch": ["infra/postgres_init.sql"],
   "projects": ["src/Storage/Altinn.Platform.Storage.csproj"],
-  "follow": [
-    {
-      "package": "OpenTelemetry.Exporter.OpenTelemetryProtocol",
-      "follows": "OpenTelemetry"
-    }
-  ],
+  "follow": [],
   "reminders": []
 }
 ```

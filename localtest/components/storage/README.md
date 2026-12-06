@@ -222,5 +222,5 @@ ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5010 \
   PostgreSqlSettings__ConnectionString='Host=127.0.0.1;Port=5433;Username=platform_storage;Password={0};Database=storagedb' \
   PostgreSqlSettings__StorageDbAdminPwd="$PLATFORM_STORAGE_ADMIN_PASSWORD" PostgreSqlSettings__StorageDbPwd="$PLATFORM_STORAGE_PASSWORD" \
   Localtest__Storage__BlobRootPath=/tmp/storage-blobs \
-  dotnet bin/Release/net10.0/Altinn.Platform.Storage.dll
+  dotnet bin/Release/net11.0/Altinn.Platform.Storage.dll
 ```
