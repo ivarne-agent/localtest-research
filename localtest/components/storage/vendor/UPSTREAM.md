@@ -4,8 +4,8 @@
 {
   "repository": "Altinn/altinn-storage",
   "branch": "main",
-  "commit": "d8a1b591ee59fb333634ec5ad560a8fb5f7b4a0b",
-  "date": "2026-12-02",
+  "commit": "2db1d2dd35bc252588d2cf4600977084b13ecba2",
+  "date": "2026-12-04",
   "paths": [
     "src/Storage",
     "src/DbTools",
@@ -35,7 +35,7 @@
 <!-- vendor-sync:begin pin -->
 
 - Repository: https://github.com/Altinn/altinn-storage
-- Commit: [`d8a1b591ee59fb333634ec5ad560a8fb5f7b4a0b`](https://github.com/Altinn/altinn-storage/tree/d8a1b591ee59fb333634ec5ad560a8fb5f7b4a0b) (main, 2026-12-02)
+- Commit: [`2db1d2dd35bc252588d2cf4600977084b13ecba2`](https://github.com/Altinn/altinn-storage/tree/2db1d2dd35bc252588d2cf4600977084b13ecba2) (main, 2026-12-04)
 
 <!-- vendor-sync:end pin -->
 - Copied paths, relative layout preserved: `src/Storage/` (the host, including `Migration/`), `src/DbTools/`
