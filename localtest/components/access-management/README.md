@@ -149,7 +149,7 @@ Production stores them as Authentication's system-user flow writes them through 
 `internal/connections/accesspackages` (`ConnectionService.AddRightholder`, then `AddPackage`): a `rettighetshaver`
 assignment from the organisation to the system user, with the packages on it. The refresh reads
 `register/api/localtest/system-users` and writes that shape with the same `ImportAssignmentPackages` it uses for
-persons (no `CheckPackage`: the seed is trusted, as for persons), reports unknown packages, and prunes packages the data
+persons (the fake's own copy of what `IAssignmentService` had until altinn-auth#5023 removed it as unused; no `CheckPackage`: the seed is trusted, as for persons), reports unknown packages, and prunes packages the data
 no longer lists from every system user's `rettighetshaver` assignment (the assignment itself stays, as production keeps
 it). The PIP's `roles-and-accesspackages?from=<organisation>&to=<system user>` then returns them, which the PDP asks for
 a subject `urn:altinn:systemuser:uuid` on a rule naming `urn:altinn:accesspackage`

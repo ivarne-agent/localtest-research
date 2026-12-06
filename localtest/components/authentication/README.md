@@ -14,7 +14,7 @@ registered clients (authorization code with PKCE, refresh, logout), with two cli
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: define `LOCALTEST`, relax the documentation rules, compile `fakes/` into the host |
 | `fakes/` | Compiled into the host assembly (its interfaces live there): configuration and DI composition (`LocaltestAuthenticationExtensions.cs`, `LocaltestAuthenticationOptions.cs`), the seeded OIDC clients (`LocaltestOidcClients.cs`), key providers (`Keys/`), the level table (`Login/LocaltestAuthLevels.cs`), in-memory repositories (`Persistence/`), cookies without `Secure` on http (`Cookies/`, a copy of `../shared/fakes/Cookies/`) |
 | `smoke-test.sh` | Against the running stack: the browser sign-in, and the OIDC provider for the seeded clients (see [Verified](#verified)) |
-| `Dockerfile` | Mirrors the upstream `vendor/src/apps/Altinn.Authentication/Dockerfile` (same pinned Alpine images, publish, non-root `dotnet` user); each difference is marked `localtest:`. Listens on 5101, the port the stack uses |
+| `Dockerfile` | Mirrors the release image: upstream's `containers/Dockerfile.aspnet-builder`, `-runtime` and `src/apps/Altinn.Authentication/containers/Dockerfile.api`, which `docker-bake.hcl` builds (Ubuntu SDK, chiseled `aspnet` runtime, non-root `dotnet`); each difference is marked `localtest:`. Listens on 5101, the port the stack uses |
 
 ## Directive sites in `vendor/`
 

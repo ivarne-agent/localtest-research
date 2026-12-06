@@ -14,7 +14,7 @@ other localtest components.
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: define `LOCALTEST` for the vendored projects, relax the documentation rules, compile `fakes/` into the host |
 | `fakes/` | Compiled into the host assembly (its interfaces live there): policy store, token handling, a localtest decision helper, DI composition, OpenTelemetry (`LocaltestAuthorizationTelemetry.cs`) |
 | `smoke-test.sh` | Checks decisions, policy pushes and authorized parties against the running stack (see below) |
-| `Dockerfile` | Mirrors the upstream `vendor/src/apps/Altinn.Authorization/Dockerfile` (pinned Alpine images, tzdata and krb5-libs, non-root `dotnet`); each difference is marked `localtest:`. Listens on 5070 |
+| `Dockerfile` | Mirrors the release image: upstream's `containers/Dockerfile.aspnet-builder`, `-runtime` and `src/apps/Altinn.Authorization/containers/Dockerfile.api`, which `docker-bake.hcl` builds (Ubuntu SDK, chiseled `aspnet` runtime with Kerberos libraries, non-root `dotnet`); each difference is marked `localtest:`. Listens on 5070 |
 
 ## Directive sites
 

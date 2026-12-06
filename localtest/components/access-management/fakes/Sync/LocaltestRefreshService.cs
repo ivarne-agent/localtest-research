@@ -15,6 +15,7 @@ using Altinn.AccessMgmt.PersistenceEF.Audit;
 using Altinn.AccessMgmt.PersistenceEF.Extensions;
 using Altinn.AccessMgmt.PersistenceEF.Constants;
 using Altinn.AccessMgmt.PersistenceEF.Contexts;
+using Altinn.AccessMgmt.PersistenceEF.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -37,8 +38,8 @@ namespace Altinn.AccessManagement.Localtest.Sync;
 /// <c>internal/connections</c> and <c>internal/connections/accesspackages</c> calls, <c>ConnectionService.AddRightholder</c>
 /// and <c>AddPackage</c>): a <c>rettighetshaver</c> assignment from the owning organisation to the system user's entity
 /// (imported from the Register's system-user party, type <c>SystemUser</c>, variant <c>StandardSystem</c>) with the
-/// packages on it. <c>ImportAssignmentPackages</c> writes that shape; the PIP's <c>roles-and-accesspackages</c> returns
-/// them to the PDP for <c>urn:altinn:systemuser:uuid</c>.
+/// packages on it. <see cref="ImportAssignmentPackages"/> writes that shape; the PIP's <c>roles-and-accesspackages</c>
+/// returns them to the PDP for <c>urn:altinn:systemuser:uuid</c>.
 /// </remarks>
 public sealed class LocaltestRefreshService(
     IServiceProvider services,
@@ -132,7 +133,7 @@ public sealed class LocaltestRefreshService(
 
                     if (expectedRoles.Add((party.PartyUuid, user.PartyUuid, role.Id)))
                     {
-                        await assignments.GetOrCreateAssignmentInternal(party.PartyUuid, user.PartyUuid, role.Entity.Code, cancellationToken);
+                        await assignments.GetOrCreateAssignment(party.PartyUuid, user.PartyUuid, role.Id, cancellationToken: cancellationToken);
                         summary.RoleAssignments++;
                     }
                 }
@@ -160,8 +161,7 @@ public sealed class LocaltestRefreshService(
             {
                 var known = await db.Packages.AsNoTracking().Where(p => urns.Contains(p.Urn)).Select(p => p.Urn).ToListAsync(cancellationToken);
                 summary.UnknownPackages.AddRange(urns.Except(known, StringComparer.OrdinalIgnoreCase));
-                var imported = await assignments.ImportAssignmentPackages(from, to, known, audit, cancellationToken);
-                summary.PackageAssignments += imported.Count;
+                summary.PackageAssignments += await ImportAssignmentPackages(db, from, to, known, audit, cancellationToken);
 
                 expectedPackages[(from, to)] = urns.ToHashSet(StringComparer.OrdinalIgnoreCase);
             }
@@ -214,7 +214,7 @@ public sealed class LocaltestRefreshService(
             var stale = group.Select(p => p.Urn).Where(u => keep is null || !keep.Contains(u)).ToList();
             if (stale.Count > 0)
             {
-                summary.PrunedPackageAssignments += await assignments.RevokeImportedAssignmentPackages(group.Key.FromId, group.Key.ToId, stale, audit, onlyRemoveA2Packages: false, cancellationToken);
+                summary.PrunedPackageAssignments += await RevokeAssignmentPackages(db, assignments, group.Key.FromId, group.Key.ToId, stale, audit, cancellationToken);
             }
         }
 
@@ -223,6 +223,75 @@ public sealed class LocaltestRefreshService(
         summary.Users = users.Count;
         summary.SystemUsers = systemUsers.Count;
         return summary;
+    }
+
+    /// <summary>
+    /// Puts the packages on the <c>rettighetshaver</c> assignment from <paramref name="fromId"/> to <paramref name="toId"/>,
+    /// creating the assignment when it is missing; packages already there are left alone. What
+    /// <c>IAssignmentService.ImportAssignmentPackages</c> did before altinn-auth#5023 removed it as unused.
+    /// </summary>
+    /// <returns>The number of packages the assignment holds of those asked for.</returns>
+    private static async Task<int> ImportAssignmentPackages(AppDbContext db, Guid fromId, Guid toId, List<string> packageUrns, AuditValues audit, CancellationToken cancellationToken)
+    {
+        var packageIds = await db.Packages.AsNoTracking().Where(p => packageUrns.Contains(p.Urn)).Select(p => p.Id).ToListAsync(cancellationToken);
+        var assignment = await db.Assignments.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.FromId == fromId && a.ToId == toId && a.RoleId == RoleConstants.Rightholder.Id, cancellationToken);
+        if (assignment is null)
+        {
+            assignment = new Assignment { FromId = fromId, ToId = toId, RoleId = RoleConstants.Rightholder.Id, Audit_ValidFrom = audit.ValidFrom };
+            await db.Assignments.AddAsync(assignment, cancellationToken);
+            await db.SaveChangesAsync(audit, cancellationToken);
+        }
+
+        var existing = await db.AssignmentPackages.AsNoTracking()
+            .Where(ap => ap.AssignmentId == assignment.Id && packageIds.Contains(ap.PackageId))
+            .Select(ap => ap.PackageId)
+            .ToListAsync(cancellationToken);
+        var missing = packageIds.Except(existing).ToList();
+        foreach (var packageId in missing)
+        {
+            await db.AssignmentPackages.AddAsync(new AssignmentPackage { AssignmentId = assignment.Id, PackageId = packageId, Audit_ValidFrom = audit.ValidFrom }, cancellationToken);
+        }
+
+        if (missing.Count > 0)
+        {
+            await db.SaveChangesAsync(audit, cancellationToken);
+        }
+
+        return packageIds.Count;
+    }
+
+    /// <summary>
+    /// Removes the packages from the <c>rettighetshaver</c> assignment from <paramref name="fromId"/> to
+    /// <paramref name="toId"/>, then the assignment itself when nothing else hangs on it (Access Management's own
+    /// <c>DeleteAssignment</c> without cascade refuses otherwise). What
+    /// <c>IAssignmentService.RevokeImportedAssignmentPackages(..., onlyRemoveA2Packages: false)</c> did before
+    /// altinn-auth#5023 removed it as unused.
+    /// </summary>
+    /// <returns>The number of rows the package removal saved.</returns>
+    private static async Task<int> RevokeAssignmentPackages(AppDbContext db, IAssignmentService assignments, Guid fromId, Guid toId, List<string> packageUrns, AuditValues audit, CancellationToken cancellationToken)
+    {
+        var packageIds = await db.Packages.AsNoTracking().Where(p => packageUrns.Contains(p.Urn)).Select(p => p.Id).ToListAsync(cancellationToken);
+        var assignment = await db.Assignments.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.FromId == fromId && a.ToId == toId && a.RoleId == RoleConstants.Rightholder.Id, cancellationToken);
+        if (assignment is null)
+        {
+            return 0;
+        }
+
+        var rows = await db.AssignmentPackages.AsTracking()
+            .Where(ap => ap.AssignmentId == assignment.Id && packageIds.Contains(ap.PackageId))
+            .ToListAsync(cancellationToken);
+        var removed = 0;
+        if (rows.Count > 0)
+        {
+            db.AssignmentPackages.RemoveRange(rows);
+            removed = await db.SaveChangesAsync(audit, cancellationToken);
+        }
+
+        // A problem here means the assignment still carries other packages, resources or delegations: it stays.
+        await assignments.DeleteAssignment(assignment.Id, cascade: false, audit, cancellationToken);
+        return removed;
     }
 
     private static string PackageUrn(string value)

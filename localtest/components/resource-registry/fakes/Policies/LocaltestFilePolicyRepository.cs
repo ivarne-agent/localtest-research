@@ -8,6 +8,7 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using Altinn.Authorization.Xacml;
 using Altinn.ResourceRegistry.Core;
 using Altinn.ResourceRegistry.Core.Extensions;
 using Altinn.ResourceRegistry.Core.Helpers;
@@ -90,7 +91,7 @@ public sealed class LocaltestFilePolicyRepository(IOptions<LocaltestResourceRegi
         => Within("resourceregistry", $"{resourceId.AsFilePath()}/resourcepolicy.xml");
 
     private string AppFile(string org, string app)
-        => Within("metadata", PolicyHelper.GetAltinnAppsPolicyPath(org, app));
+        => Within("metadata", XacmlPolicyHelper.GetAltinnAppsPolicyPath(org, app));
 
     // The container folder plus the blob name; a name that would leave the container resolves to a file that does not exist.
     private string Within(string container, string blobName)

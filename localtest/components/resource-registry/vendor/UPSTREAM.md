@@ -69,10 +69,15 @@
 - Copied paths, relative layout preserved: the vertical `src/apps/Altinn.ResourceRegistry/` of the altinn-auth
   monorepo, its `src/` (the host `Altinn.ResourceRegistry` and `.Core`, `.Persistence` with the embedded
   `Migration/**/*.sql`, `.Integration`, and `src/Directory.Build.props`), the vertical's own `Directory.Build.props`,
-  `Directory.Build.targets`, `Directory.Packages.props` (the vertical builds on its own: none of them imports
-  altinn-auth's `src/Directory.*`), `stylecop.json` and `.editorconfig` (it carries the StyleCop severities), the
-  repository's `global.json`, and the upstream `Dockerfile` for reference. Not copied: `test/`, `docs/`, `compose.yml`,
-  `conf.json`, `docker-bake.hcl` (watched), the solution file, the agent files.
+  `Directory.Build.targets`, `Directory.Packages.props` (none of them imports altinn-auth's `src/Directory.*`),
+  `stylecop.json` and `.editorconfig` (it carries the StyleCop severities), the repository's `global.json`, and the
+  upstream `Dockerfile` for reference. Since the 2026-12-04 sync the vertical is no longer self-contained: `.Core`
+  references `src/libs/Altinn.Authorization.Xacml` (which references `src/pkgs/Altinn.Authorization.ABAC`) and
+  `src/libs/Altinn.Authorization.Integration`'s Samarbeidsportalen project, and links one file of
+  `src/libs/Altinn.Authorization.Api.Contracts` (`ResourceAccessListMode.cs`), so those are copied with the
+  build files they resolve (`src/Directory.*`, `src/Altinn.ruleset`, `src/Stylecop.json`, `src/libs/Directory.*`,
+  `src/pkgs/Directory.*`, the root `.editorconfig`), plus `containers/` for the image. Not copied: `test/`, `docs/`,
+  `compose.yml`, `conf.json`, `docker-bake.hcl` (watched), the solution file, the agent files.
 - Every change inside this folder is a `#if !LOCALTEST` / `#else` / `#endif` block, production code first, or a pure
   `#if LOCALTEST … #endif` addition; `vendor-sync.py check` proves it.
 - History: vendored from `Altinn/altinn-resource-registry` at `a342241` (2026-09-25), the day that repository was
@@ -111,11 +116,12 @@ the package versions that `follow` the host, and the `reminders` it prints.
 The Resource Registry is in the `altinn-auth` group: `sync altinn-auth` (or `sync resource-registry`) moves it with
 Authentication, Authorization and Access Management to one commit, and `check` fails when their pins differ.
 
-`../Dockerfile` mirrors upstream's `src/apps/Altinn.ResourceRegistry/Dockerfile` (base images and digests, build,
-publish, the `dotnet` user; byte for byte the archived repository's at `a342241`), and every deviation is marked
-`localtest:`; the tool three-way merges upstream's changes into it when that is clean, and otherwise prints the hunk to
-carry over by hand. Never let it drift into a different build. The vertical's `docker-bake.hcl` (and altinn-auth's
-`containers/` it names) are watched: at the pin its default group publishes nothing, so the `Dockerfile` is still the
-build; when the release moves to the bake file, as Authorization's did, the mirror needs a decision.
+`../Dockerfile` follows the release image: `src/apps/Altinn.ResourceRegistry/docker-bake.hcl` builds
+`src/apps/Altinn.ResourceRegistry/containers/Dockerfile.api` on the shared `containers/Dockerfile.aspnet-builder` and
+`-runtime` (Ubuntu SDK, chiseled `aspnet` runtime), and the k8s manifests deploy that image. Podman has no bake, so the
+three files follow each other in `../Dockerfile`, as in Access Management's, and every deviation is marked `localtest:`.
+The tool prints each changed hunk of the three (`mirrors`, no merge) to carry over by hand. The app folder's own
+`Dockerfile` is still copied but no longer followed; the bake file is watched. Decided at the 2026-12-04 sync
+(`189fab6`), when the bake file's default group started building the image.
 
 What the localtest code follows: `../fakes/`, the overrides and `../postgres-init/`.

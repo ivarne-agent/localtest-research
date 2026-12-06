@@ -115,9 +115,10 @@ stages the sync and prints what to triage, build and verify; the agent finishes 
 reports, the `watch`ed paths, the `projects` to build, the package versions that `follow` the host, and the `reminders`
 it prints.
 
-`../Dockerfile` mirrors upstream's `src/apps/Altinn.Authorization/Dockerfile` (base images and digests, publish, tzdata
-and krb5-libs, the `dotnet` user), and every deviation is marked `localtest:`; the tool three-way merges upstream's
-changes into it when that is clean, and otherwise prints the hunk to carry over by hand. Never let it drift into a
-different build. `docker-bake.hcl` had an empty default group at the 2026-10-19 pin. Upstream moved the release to
-`docker-bake.hcl` and `src/apps/Altinn.Authorization/containers/Dockerfile.api` on 2026-10-27 (`0a905aa`, `6228127`);
-the tool reports both as watched paths, and the next sync decides what `../Dockerfile` mirrors.
+`../Dockerfile` follows the release image: `src/apps/Altinn.Authorization/docker-bake.hcl` builds
+`src/apps/Altinn.Authorization/containers/Dockerfile.api` on the shared `containers/Dockerfile.aspnet-builder` and
+`-runtime` (Ubuntu SDK, chiseled `aspnet` runtime), and the k8s manifests deploy that image. Podman has no bake, so the
+three files follow each other in `../Dockerfile`, as in Access Management's, and every deviation is marked `localtest:`.
+The tool prints each changed hunk of the three (`mirrors`, no merge) to carry over by hand. The app folder's own
+`Dockerfile` is still copied but no longer followed; the bake file is watched. Decided at the 2026-12-04 sync
+(`189fab6`), when the bake file's default group started building the image.
