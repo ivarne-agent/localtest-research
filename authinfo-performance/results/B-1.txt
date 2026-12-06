@@ -1,0 +1,5 @@
+scenario                req/s    med_ms    p95_ms    p99_ms storage_ms/req   pdp_ms/req   failed
+decision                 1920      3.70      7.22     11.88          0.288        0.663        0
+decision-with-task       3671      1.74      4.29      8.00          0.002        0.502        0
+authinfo                 5290      1.29      2.71      4.38          0.180        0.000        0
+authinfo-no-token       13851      0.44      1.14      2.52          0.047        0.000        0
