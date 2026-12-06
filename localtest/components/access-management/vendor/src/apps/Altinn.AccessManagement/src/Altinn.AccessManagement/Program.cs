@@ -34,7 +34,7 @@ await Init();
 await Altinn.AccessManagement.Localtest.Sync.LocaltestRefreshService.RunAtStartup(app.Services);
 #endif
 
-app.AddDefaultAltinnMiddleware(errorHandlingPath: "/accessmanagement/api/v1/error");
+app.AddDefaultAltinnMiddleware();
 
 if (app.Environment.IsDevelopment())
 {

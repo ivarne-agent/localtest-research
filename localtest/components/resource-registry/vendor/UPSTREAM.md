@@ -4,29 +4,57 @@
 {
   "repository": "Altinn/altinn-auth",
   "branch": "main",
-  "commit": "3d51810374b255aeaa179993e53864d122586a65",
-  "date": "2026-10-19",
+  "commit": "189fab6d7cc7b01a9f329494e8c824bec110933b",
+  "date": "2026-12-04",
   "paths": [
-    "src/apps/Altinn.ResourceRegistry/src",
-    "src/apps/Altinn.ResourceRegistry/Dockerfile",
+    ".editorconfig",
+    "containers/Dockerfile.aspnet-builder",
+    "containers/Dockerfile.aspnet-runtime",
+    "global.json",
+    "src/Altinn.ruleset",
+    "src/Directory.Build.props",
+    "src/Directory.Build.targets",
+    "src/Directory.Packages.props",
+    "src/Stylecop.json",
+    "src/apps/Altinn.ResourceRegistry/.editorconfig",
     "src/apps/Altinn.ResourceRegistry/Directory.Build.props",
     "src/apps/Altinn.ResourceRegistry/Directory.Build.targets",
     "src/apps/Altinn.ResourceRegistry/Directory.Packages.props",
+    "src/apps/Altinn.ResourceRegistry/Dockerfile",
+    "src/apps/Altinn.ResourceRegistry/src",
     "src/apps/Altinn.ResourceRegistry/stylecop.json",
-    "src/apps/Altinn.ResourceRegistry/.editorconfig",
-    "global.json"
+    "src/libs/Altinn.Authorization.Api.Contracts/src/Altinn.Authorization.Api.Contracts/ResourceRegistry/Enums/ResourceAccessListMode.cs",
+    "src/libs/Altinn.Authorization.Integration",
+    "src/libs/Altinn.Authorization.Xacml",
+    "src/libs/Directory.Build.props",
+    "src/libs/Directory.Build.targets",
+    "src/pkgs/Altinn.Authorization.ABAC",
+    "src/pkgs/Directory.Build.props",
+    "src/pkgs/Directory.Build.targets",
+    "src/pkgs/Directory.Packages.props"
   ],
   "group": "altinn-auth",
   "local": "directives",
   "mirrors": [
     {
-      "upstream": "src/apps/Altinn.ResourceRegistry/Dockerfile",
-      "ours": "Dockerfile",
-      "merge": true
+      "upstream": "containers/Dockerfile.aspnet-builder",
+      "ours": "Dockerfile"
+    },
+    {
+      "upstream": "containers/Dockerfile.aspnet-runtime",
+      "ours": "Dockerfile"
+    },
+    {
+      "upstream": "src/apps/Altinn.ResourceRegistry/containers/Dockerfile.api",
+      "ours": "Dockerfile"
     }
   ],
-  "watch": ["src/apps/Altinn.ResourceRegistry/docker-bake.hcl", "containers"],
-  "projects": ["src/apps/Altinn.ResourceRegistry/src/Altinn.ResourceRegistry"],
+  "watch": [
+    "src/apps/Altinn.ResourceRegistry/docker-bake.hcl"
+  ],
+  "projects": [
+    "src/apps/Altinn.ResourceRegistry/src/Altinn.ResourceRegistry"
+  ],
   "follow": [],
   "reminders": []
 }
@@ -35,7 +63,7 @@
 <!-- vendor-sync:begin pin -->
 
 - Repository: https://github.com/Altinn/altinn-auth
-- Commit: [`3d51810374b255aeaa179993e53864d122586a65`](https://github.com/Altinn/altinn-auth/tree/3d51810374b255aeaa179993e53864d122586a65) (main, 2026-10-19)
+- Commit: [`189fab6d7cc7b01a9f329494e8c824bec110933b`](https://github.com/Altinn/altinn-auth/tree/189fab6d7cc7b01a9f329494e8c824bec110933b) (main, 2026-12-04)
 
 <!-- vendor-sync:end pin -->
 - Copied paths, relative layout preserved: the vertical `src/apps/Altinn.ResourceRegistry/` of the altinn-auth
@@ -59,8 +87,8 @@
 | File                                                                                                     | Lines   | Kind     | First line of the `LOCALTEST` branch                                        |
 | -------------------------------------------------------------------------------------------------------- | ------- | -------- | --------------------------------------------------------------------------- |
 | `src/apps/Altinn.ResourceRegistry/src/Altinn.ResourceRegistry.Integration/Clients/ApplicationsClient.cs` | 47-50   | addition | `_memoryCache.Remove(cacheKey);`                                            |
-| `src/apps/Altinn.ResourceRegistry/src/Altinn.ResourceRegistry/ResourceRegistryHost.cs`                   | 46-49   | addition | `Altinn.ResourceRegistry.Localtest.LocaltestResourceRegistryExtensions....` |
-| `src/apps/Altinn.ResourceRegistry/src/Altinn.ResourceRegistry/ResourceRegistryHost.cs`                   | 192-194 | addition | `Altinn.ResourceRegistry.Localtest.LocaltestResourceRegistryExtensions....` |
+| `src/apps/Altinn.ResourceRegistry/src/Altinn.ResourceRegistry/ResourceRegistryHost.cs`                   | 49-52   | addition | `Altinn.ResourceRegistry.Localtest.LocaltestResourceRegistryExtensions....` |
+| `src/apps/Altinn.ResourceRegistry/src/Altinn.ResourceRegistry/ResourceRegistryHost.cs`                   | 202-204 | addition | `Altinn.ResourceRegistry.Localtest.LocaltestResourceRegistryExtensions....` |
 
 <!-- vendor-sync:end sites -->
 

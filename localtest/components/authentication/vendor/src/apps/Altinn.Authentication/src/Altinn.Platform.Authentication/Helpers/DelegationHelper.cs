@@ -64,18 +64,13 @@ public class DelegationHelper(
 
             foreach (var right in verifiedRights)
             {
-                Dictionary<string, List<AttributePair>> parameters = [];
-
-                foreach (var attributePair in right.Resource)
-                {
-                    parameters.Add(attributePair.Id, [attributePair]);
-                }
-
                 errors.Add(new DetailExternal()
                 {
                     Code = DetailCodeExternal.Unknown,
                     Description = "Unknown Right",
-                    Parameters = parameters
+                    Parameters = right.Resource
+                        .GroupBy(attributePair => attributePair.Id)
+                        .ToDictionary(group => group.Key, group => group.ToList())
                 });
             }
 
@@ -88,6 +83,12 @@ public class DelegationHelper(
 
         foreach (Right right in verifiedRights)
         {
+            // A Right with no resource names nothing to delegate
+            if (right.Resource is [])
+            {
+                continue;
+            }
+
             string resourceId = right.Resource.FirstOrDefault(attr => attr.Id == AttributeIdentifier.ResourceRegistryAttribute)?.Value ?? string.Empty;
 
             ResourceCheckDto? resourceCheckDto = await accessManagementClient.CheckDelegationAccess(partyUuid, resourceId, cancellationToken);
@@ -544,43 +545,6 @@ public class DelegationHelper(
 
             return new Result<AccessPackageDelegationCheckResult>(problem);
         }
-    }
-
-    private static (bool CanDelegate, List<DetailExternal> Errors) ResolveIfHasAccess(List<DelegationResponseData> rightResponse)
-    {
-        List<DetailExternal> errors = [];
-        var canDelegate = true;
-
-        foreach (var data in rightResponse)
-        {
-            if (data.Status != "Delegable")
-            {
-                if (data.Details is not null && data.Details.Count > 0)
-                {
-                    errors.AddRange(data.Details);
-                }
-                else
-                {
-                    Dictionary<string, List<AttributePair>> parameters = [];
-
-                    foreach (var attributePair in data.Resource)
-                    {
-                        parameters.Add(attributePair.Id, [attributePair]);
-                    }
-
-                    errors.Add(new DetailExternal()
-                    {
-                        Code = DetailCodeExternal.Unknown,
-                        Description = "Unknown Error During DelegationCheck",
-                        Parameters = parameters
-                    });
-                }
-
-                canDelegate = false;
-            }
-        }
-
-        return (canDelegate, errors);
     }
 
     private static (bool CanDelegate, List<DetailExternal> Errors, List<string> RightKeys) ResolveIfHasAccessNew(ResourceCheckDto resourceCheckDto)

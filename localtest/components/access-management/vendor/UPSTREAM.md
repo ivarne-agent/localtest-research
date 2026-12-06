@@ -4,13 +4,13 @@
 {
   "repository": "Altinn/altinn-auth",
   "branch": "main",
-  "commit": "3d51810374b255aeaa179993e53864d122586a65",
-  "date": "2026-10-19",
+  "commit": "189fab6d7cc7b01a9f329494e8c824bec110933b",
+  "date": "2026-12-04",
   "paths": [
     ".editorconfig",
-    "global.json",
     "containers/Dockerfile.aspnet-builder",
     "containers/Dockerfile.aspnet-runtime",
+    "global.json",
     "src/Altinn.ruleset",
     "src/Directory.Build.props",
     "src/Directory.Build.targets",
@@ -22,6 +22,7 @@
     "src/libs/Altinn.Authorization.Api.Contracts",
     "src/libs/Altinn.Authorization.Host",
     "src/libs/Altinn.Authorization.Integration",
+    "src/libs/Altinn.Authorization.Xacml",
     "src/libs/Directory.Build.props",
     "src/libs/Directory.Build.targets",
     "src/pkgs/Altinn.Authorization.ABAC",
@@ -47,8 +48,12 @@
       "ours": "Dockerfile"
     }
   ],
-  "watch": ["src/apps/Altinn.AccessManagement/docker-bake.hcl"],
-  "projects": ["src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement"],
+  "watch": [
+    "src/apps/Altinn.AccessManagement/docker-bake.hcl"
+  ],
+  "projects": [
+    "src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement"
+  ],
   "follow": [],
   "reminders": []
 }
@@ -57,7 +62,7 @@
 <!-- vendor-sync:begin pin -->
 
 - Repository: https://github.com/Altinn/altinn-auth
-- Commit: [`3d51810374b255aeaa179993e53864d122586a65`](https://github.com/Altinn/altinn-auth/tree/3d51810374b255aeaa179993e53864d122586a65) (main, 2026-10-19)
+- Commit: [`189fab6d7cc7b01a9f329494e8c824bec110933b`](https://github.com/Altinn/altinn-auth/tree/189fab6d7cc7b01a9f329494e8c824bec110933b) (main, 2026-12-04)
 
 <!-- vendor-sync:end pin -->
 - Copied paths, relative layout preserved:
@@ -81,12 +86,12 @@
 
 | File                                                                                                             | Lines   | Kind        | First line of the `LOCALTEST` branch                                                         |
 | ---------------------------------------------------------------------------------------------------------------- | ------- | ----------- | -------------------------------------------------------------------------------------------- |
-| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Api.ServiceOwner/Controllers/RequestController.cs` | 453-461 | replacement | `DetailsLink = $"http://am.ui.{_generalSettings....`                                         |
+| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Api.ServiceOwner/Controllers/RequestController.cs` | 444-452 | replacement | `DetailsLink = $"http://am.ui.{_generalSettings....`                                         |
 | `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Core/Services/ConsentService.cs`                   | 862-867 | replacement | `return $"http://am.ui.{_generalSettings.Hostname}/accessmanagement/ui/consent/request?i...` |
 | `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Integration/Clients/ResourceRegistryClient.cs`     | 25-30   | replacement | `private readonly HttpClient _httpClient;`                                                   |
 | `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Integration/Clients/ResourceRegistryClient.cs`     | 42-51   | replacement | `public ResourceRegistryClient(IOptions<PlatformSettings> settings, ...`                     |
-| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement/AccessManagementHost.cs`                           | 70-73   | addition    | `Altinn.AccessManagement.Localtest.LocaltestAccessManagementExtensions....`                  |
-| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement/AccessManagementHost.cs`                           | 168-170 | addition    | `Altinn.AccessManagement.Localtest.LocaltestAccessManagementExtensions....`                  |
+| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement/AccessManagementHost.cs`                           | 72-75   | addition    | `Altinn.AccessManagement.Localtest.LocaltestAccessManagementExtensions....`                  |
+| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement/AccessManagementHost.cs`                           | 144-146 | addition    | `Altinn.AccessManagement.Localtest.LocaltestAccessManagementExtensions....`                  |
 | `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement/Program.cs`                                        | 19-35   | replacement | `await Init();`                                                                              |
 
 <!-- vendor-sync:end sites -->

@@ -243,26 +243,121 @@ public class ActivityLogTests : IClassFixture<EfDatabaseFixture>, IAsyncLifetime
         var package = await _db.Packages.AsNoTracking().OrderBy(p => p.Id).FirstAsync(TestContext.Current.CancellationToken);
 
         var request = new RequestAssignment { Id = Guid.CreateVersion7(), FromId = from.Id, ToId = to.Id, RoleId = RoleConstants.Rightholder, ById = from.Id };
-        var requestPackage = new RequestAssignmentPackage { Id = Guid.CreateVersion7(), AssignmentId = request.Id, PackageId = package.Id, Status = RequestStatus.Pending };
+        var requestPackage = new RequestAssignmentPackage { Id = Guid.CreateVersion7(), AssignmentId = request.Id, PackageId = package.Id, Status = RequestStatusV2.Pending };
         _db.RequestAssignments.Add(request);
         _db.RequestAssignmentPackages.Add(requestPackage);
         await _db.SaveChangesAsync(Seeder, TestContext.Current.CancellationToken);
 
         var created = await SingleEvent(requestPackage.Id, ActivityLogTrigger.Created);
         Assert.Equal(ActivityLogType.Request, created.Type);
-        Assert.Equal(RequestStatus.Pending, created.Status);
+        Assert.Equal(RequestStatusV2.Pending, created.Status);
         Assert.Equal(request.Id, created.ParentId);
         Assert.Contains("requestedById", created.Details);
 
         var tracked = await _db.RequestAssignmentPackages.FirstAsync(t => t.Id == requestPackage.Id, TestContext.Current.CancellationToken);
-        tracked.Status = RequestStatus.Approved;
+        tracked.Status = RequestStatusV2.Approved;
         await _db.SaveChangesAsync(Seeder, TestContext.Current.CancellationToken);
 
         var updated = await SingleEvent(requestPackage.Id, ActivityLogTrigger.Updated);
-        Assert.Equal(RequestStatus.Approved, updated.Status);
+        Assert.Equal(RequestStatusV2.Approved, updated.Status);
         Assert.Contains("previousStatus", updated.Details);
         Assert.Equal(from.Name, updated.FromName);
         Assert.Equal(to.Name, updated.ToName);
+    }
+
+    [Fact]
+    public async Task RequestResourceRightKeysUpdate_WritesRightsChangedEventWithBothKeyLists()
+    {
+        var (from, to, _) = await SeedAssignment();
+
+        var resourceType = new ResourceType { Id = Guid.CreateVersion7(), Name = $"activitylog-rt-{Guid.NewGuid():N}" };
+        var resource = new Resource
+        {
+            Id = Guid.CreateVersion7(),
+            Name = "Aktivitetslogg Forespurt Ressurs",
+            RefId = $"activitylog-resource-{Guid.NewGuid():N}",
+            Description = "Test resource for activity log",
+            TypeId = resourceType.Id,
+            ProviderId = ProviderConstants.Altinn3,
+        };
+        _db.Set<ResourceType>().Add(resourceType);
+        _db.Set<Resource>().Add(resource);
+        await _db.SaveChangesAsync(Seeder, TestContext.Current.CancellationToken);
+
+        var request = new RequestAssignment { Id = Guid.CreateVersion7(), FromId = from.Id, ToId = to.Id, RoleId = RoleConstants.Rightholder, ById = from.Id };
+        var requestResource = new RequestAssignmentResource
+        {
+            Id = Guid.CreateVersion7(),
+            AssignmentId = request.Id,
+            ResourceId = resource.Id,
+            Action = "rightkeys-test",
+            Status = RequestStatusV2.Pending,
+            RequestedRightKeys = null,
+        };
+        _db.RequestAssignments.Add(request);
+        _db.RequestAssignmentResources.Add(requestResource);
+        await _db.SaveChangesAsync(Seeder, TestContext.Current.CancellationToken);
+
+        // Changing the keys while the status stays Pending gives one RightsChanged row per change:
+        // first from null (the whole resource) to specific rights, then to other rights.
+        var tracked = await _db.RequestAssignmentResources.FirstAsync(t => t.Id == requestResource.Id, TestContext.Current.CancellationToken);
+        tracked.RequestedRightKeys = ["key-read"];
+        await _db.SaveChangesAsync(Seeder, TestContext.Current.CancellationToken);
+
+        tracked.RequestedRightKeys = ["key-read", "key-write"];
+        await _db.SaveChangesAsync(Seeder, TestContext.Current.CancellationToken);
+
+        var changes = await _db.ActivityLogs.AsNoTracking()
+            .Where(t => t.ItemId == requestResource.Id && t.Trigger == ActivityLogTrigger.RightsChanged)
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(2, changes.Count);
+        Assert.All(changes, changed =>
+        {
+            Assert.Equal(ActivityLogType.Request, changed.Type);
+            Assert.Equal(ActivityLogSubtype.Resource, changed.Subtype);
+            Assert.Equal(RequestStatusV2.Pending, changed.Status);
+            Assert.Equal(request.Id, changed.ParentId);
+            Assert.Equal(resource.Name, changed.ResourceName);
+            Assert.Contains("\"action\": \"rightkeys-test\"", changed.Details);
+            Assert.DoesNotContain("previousStatus", changed.Details);
+        });
+
+        // The previous null is kept as an explicit JSON null, not left out.
+        var fromWholeResource = Assert.Single(changes, e => e.Details!.Contains("\"requestedRightKeys\": [\"key-read\"]"));
+        Assert.Contains("\"previousRequestedRightKeys\": null", fromWholeResource.Details);
+
+        var toMoreRights = Assert.Single(changes, e => e.Details!.Contains("\"requestedRightKeys\": [\"key-read\", \"key-write\"]"));
+        Assert.Contains("\"previousRequestedRightKeys\": [\"key-read\"]", toMoreRights.Details);
+
+        // Writing the same keys again fires no trigger. Raw SQL, since EF sends no UPDATE for an unchanged value.
+        await using (var transaction = await _db.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))
+        {
+            await _db.Database.ExecuteSqlAsync(
+                $"""
+                SELECT set_config('app.changed_by', {((Guid)SystemEntityConstants.StaticDataIngest).ToString()}, true),
+                    set_config('app.changed_by_system', {((Guid)SystemEntityConstants.StaticDataIngest).ToString()}, true),
+                    set_config('app.change_operation_id', {Guid.CreateVersion7().ToString()}, true);
+                UPDATE dbo.requestassignmentresource SET requestedrightkeys = ARRAY['key-read', 'key-write'] WHERE id = {requestResource.Id};
+                """,
+                TestContext.Current.CancellationToken);
+
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        }
+
+        // A status change is still logged as Updated only, with the details it had before.
+        tracked = await _db.RequestAssignmentResources.FirstAsync(t => t.Id == requestResource.Id, TestContext.Current.CancellationToken);
+        tracked.Status = RequestStatusV2.Approved;
+        await _db.SaveChangesAsync(Seeder, TestContext.Current.CancellationToken);
+
+        var updated = await SingleEvent(requestResource.Id, ActivityLogTrigger.Updated);
+        Assert.Equal(RequestStatusV2.Approved, updated.Status);
+        Assert.Contains("previousStatus", updated.Details);
+        Assert.DoesNotContain("requestedRightKeys", updated.Details);
+
+        var events = await _db.ActivityLogs.AsNoTracking()
+            .Where(t => t.ItemId == requestResource.Id)
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(4, events.Count);
     }
 
     [Fact]
@@ -346,6 +441,110 @@ public class ActivityLogTests : IClassFixture<EfDatabaseFixture>, IAsyncLifetime
         var updated = await SingleEvent(instance.Id, ActivityLogTrigger.Updated);
         Assert.Equal(secondAssignment.Id, updated.ParentId);
         Assert.Contains(assignment.Id.ToString(), updated.Details);
+    }
+
+    [Fact]
+    public async Task UpdatesThatChangeNothingLogged_ProduceNoEvent()
+    {
+        // The update triggers have no WHEN condition, so they fire on every update and the
+        // functions must filter. One update per table that touches only columns that are not logged.
+        var (from, to, assignment) = await SeedAssignment();
+        var package = await _db.Packages.AsNoTracking().OrderBy(p => p.Id).FirstAsync(TestContext.Current.CancellationToken);
+
+        var resourceType = new ResourceType { Id = Guid.CreateVersion7(), Name = $"activitylog-rt-{Guid.NewGuid():N}" };
+        var resource = new Resource
+        {
+            Id = Guid.CreateVersion7(),
+            Name = "Aktivitetslogg Ulogget Ressurs",
+            RefId = $"activitylog-resource-{Guid.NewGuid():N}",
+            Description = "Test resource for activity log",
+            TypeId = resourceType.Id,
+            ProviderId = ProviderConstants.Altinn3,
+        };
+        _db.Set<ResourceType>().Add(resourceType);
+        _db.Set<Resource>().Add(resource);
+        await _db.SaveChangesAsync(Seeder, TestContext.Current.CancellationToken);
+
+        var instance = new AssignmentInstance
+        {
+            Id = Guid.CreateVersion7(),
+            AssignmentId = assignment.Id,
+            ResourceId = resource.Id,
+            InstanceId = $"urn:altinn:instance-id:{Guid.NewGuid():N}",
+        };
+        var request = new RequestAssignment { Id = Guid.CreateVersion7(), FromId = from.Id, ToId = to.Id, RoleId = RoleConstants.Rightholder, ById = from.Id };
+        var requestPackage = new RequestAssignmentPackage { Id = Guid.CreateVersion7(), AssignmentId = request.Id, PackageId = package.Id, Status = RequestStatusV2.Pending };
+        var requestResource = new RequestAssignmentResource
+        {
+            Id = Guid.CreateVersion7(),
+            AssignmentId = request.Id,
+            ResourceId = resource.Id,
+            Action = "read",
+            Status = RequestStatusV2.Pending,
+            RequestedRightKeys = ["key-read"],
+        };
+        _db.AssignmentInstances.Add(instance);
+        _db.RequestAssignments.Add(request);
+        _db.RequestAssignmentPackages.Add(requestPackage);
+        _db.RequestAssignmentResources.Add(requestResource);
+        await _db.SaveChangesAsync(Seeder, TestContext.Current.CancellationToken);
+
+        instance.PolicyVersion = "2";
+        requestResource.Action = "write";
+        await _db.SaveChangesAsync(Seeder, TestContext.Current.CancellationToken);
+
+        // A request package has no column besides its status to change. Raw SQL, since EF sends no UPDATE for an unchanged value.
+        await using (var transaction = await _db.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))
+        {
+            await _db.Database.ExecuteSqlAsync(
+                $"""
+                SELECT set_config('app.changed_by', {((Guid)SystemEntityConstants.StaticDataIngest).ToString()}, true),
+                    set_config('app.changed_by_system', {((Guid)SystemEntityConstants.StaticDataIngest).ToString()}, true),
+                    set_config('app.change_operation_id', {Guid.CreateVersion7().ToString()}, true);
+                UPDATE dbo.requestassignmentpackage SET status = status WHERE id = {requestPackage.Id};
+                """,
+                TestContext.Current.CancellationToken);
+
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        }
+
+        // The updates reached the database, and each row still has only its Created event.
+        Assert.Equal("2", await _db.AssignmentInstances.AsNoTracking().Where(t => t.Id == instance.Id).Select(t => t.PolicyVersion).SingleAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("write", await _db.RequestAssignmentResources.AsNoTracking().Where(t => t.Id == requestResource.Id).Select(t => t.Action).SingleAsync(TestContext.Current.CancellationToken));
+
+        var itemIds = new[] { instance.Id, requestPackage.Id, requestResource.Id };
+        var events = await _db.ActivityLogs.AsNoTracking()
+            .Where(t => itemIds.Contains(t.ItemId))
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, events.Count);
+        Assert.All(events, e => Assert.Equal(ActivityLogTrigger.Created, e.Trigger));
+    }
+
+    [Fact]
+    public async Task ActivityLogTriggers_ExistForEveryScriptAndHaveNoCondition()
+    {
+        // tgqual holds a trigger's WHEN condition. A trigger is created only if it does not exist,
+        // so one with a condition could never follow a change to ActivityLogTriggerScripts.
+        var triggers = await _db.Database
+            .SqlQuery<string>($"""
+                SELECT t.tgname || CASE WHEN t.tgqual IS NULL THEN '' ELSE ' WHEN' END AS "Value"
+                FROM pg_trigger t
+                JOIN pg_class c ON c.oid = t.tgrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'dbo' AND NOT t.tgisinternal AND left(t.tgname, 12) = 'activitylog_'
+                """)
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        var expected = ActivityLogTriggerScripts.Tables
+            .SelectMany(table => new[] { "insert", "update", "delete" }
+                .Select(op => $"activitylog_{table}_{op}_trg")
+                .Where(name => ActivityLogTriggerScripts.ForTable("dbo", table).Any(script => script.Contains(name))))
+            .Order()
+            .ToList();
+
+        Assert.Equal(23, expected.Count);
+        Assert.Equal(expected, triggers.Order());
     }
 
     [Fact]

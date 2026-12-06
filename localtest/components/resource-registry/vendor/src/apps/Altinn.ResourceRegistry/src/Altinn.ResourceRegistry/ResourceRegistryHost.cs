@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using System.Text.Json.Serialization;
+using Altinn.Authorization.Integration.Samarbeidsportalen;
 using Altinn.Authorization.ServiceDefaults;
 using Altinn.Common.AccessToken;
 using Altinn.Common.AccessToken.Configuration;
@@ -24,8 +25,10 @@ using AltinnCore.Authentication.JwtCookie;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Microsoft.FeatureManagement;
 using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.Filters;
 
@@ -57,6 +60,7 @@ internal static class ResourceRegistryHost
 
         MapPostgreSqlConfiguration(builder);
         services.AddMemoryCache();
+        services.AddFeatureManagement();
 
         services.Configure<KeyVaultSettings>(config.GetSection("kvSetting"));
         services.AddResourceRegistryCoreServices();
@@ -93,8 +97,14 @@ internal static class ResourceRegistryHost
                 }
             });
 
+        services.AddHybridCache(options =>
+        {
+            options.MaximumPayloadBytes = 1024 * 1024 * 32; // 32 MB
+        });
+
         services.AddUrnSwaggerSupport();
         services.AddHttpClient<IOrgListClient, OrgListClient>();
+        services.AddSamarbeidsportalen(options => config.GetSection("SamarbeidsportalenSettings").Bind(options));
         services.AddHttpClient<IApplications, ApplicationsClient>();
         services.AddAltinnRegisterClient();
 

@@ -4,10 +4,12 @@
 {
   "repository": "Altinn/altinn-auth",
   "branch": "main",
-  "commit": "3d51810374b255aeaa179993e53864d122586a65",
-  "date": "2026-10-19",
+  "commit": "189fab6d7cc7b01a9f329494e8c824bec110933b",
+  "date": "2026-12-04",
   "paths": [
     ".editorconfig",
+    "containers/Dockerfile.aspnet-builder",
+    "containers/Dockerfile.aspnet-runtime",
     "global.json",
     "src/Altinn.ruleset",
     "src/Directory.Build.props",
@@ -18,6 +20,7 @@
     "src/apps/Directory.Build.props",
     "src/apps/Directory.Build.targets",
     "src/libs/Altinn.Authorization.Api.Contracts",
+    "src/libs/Altinn.Authorization.Xacml",
     "src/libs/Directory.Build.props",
     "src/libs/Directory.Build.targets",
     "src/pkgs/Altinn.Authorization.ABAC",
@@ -31,17 +34,24 @@
   "local": "directives",
   "mirrors": [
     {
-      "upstream": "src/apps/Altinn.Authorization/Dockerfile",
-      "ours": "Dockerfile",
-      "merge": true
+      "upstream": "containers/Dockerfile.aspnet-builder",
+      "ours": "Dockerfile"
+    },
+    {
+      "upstream": "containers/Dockerfile.aspnet-runtime",
+      "ours": "Dockerfile"
+    },
+    {
+      "upstream": "src/apps/Altinn.Authorization/containers/Dockerfile.api",
+      "ours": "Dockerfile"
     }
   ],
   "watch": [
-    "src/apps/Altinn.Authorization/docker-bake.hcl",
-    "src/apps/Altinn.Authorization/containers",
-    "containers"
+    "src/apps/Altinn.Authorization/docker-bake.hcl"
   ],
-  "projects": ["src/apps/Altinn.Authorization/src/Altinn.Authorization"],
+  "projects": [
+    "src/apps/Altinn.Authorization/src/Altinn.Authorization"
+  ],
   "follow": [],
   "reminders": []
 }
@@ -50,7 +60,7 @@
 <!-- vendor-sync:begin pin -->
 
 - Repository: https://github.com/Altinn/altinn-auth
-- Commit: [`3d51810374b255aeaa179993e53864d122586a65`](https://github.com/Altinn/altinn-auth/tree/3d51810374b255aeaa179993e53864d122586a65) (main, 2026-10-19)
+- Commit: [`189fab6d7cc7b01a9f329494e8c824bec110933b`](https://github.com/Altinn/altinn-auth/tree/189fab6d7cc7b01a9f329494e8c824bec110933b) (main, 2026-12-04)
 
 <!-- vendor-sync:end pin -->
 - Copied paths, relative layout preserved:
@@ -74,8 +84,8 @@
 | `src/apps/Altinn.Authorization/src/Altinn.Authorization/Program.cs`                                          | 53-58   | addition    | `global::Localtest.Shared.ServiceDiscovery.LocaltestServiceDiscovery....`      |
 | `src/apps/Altinn.Authorization/src/Altinn.Authorization/Program.cs`                                          | 67-71   | addition    | `Altinn.Platform.Authorization.Localtest.LocaltestAuthorizationExtensions....` |
 | `src/apps/Altinn.Authorization/src/Altinn.Authorization/Program.cs`                                          | 278-304 | replacement | `Altinn.Platform.Authorization.Localtest.LocaltestAuthorizationTelemetry....`  |
-| `src/apps/Altinn.Authorization/src/Altinn.Authorization/Services/Implementation/OedRoleAssignmentWrapper.cs` | 47-50   | addition    | `return [];`                                                                   |
-| `src/apps/Altinn.Authorization/src/Altinn.Authorization/Services/Implementation/PolicyRetrievalPoint.cs`     | 54-57   | addition    | `_memoryCache.Remove(policyPath);`                                             |
+| `src/apps/Altinn.Authorization/src/Altinn.Authorization/Services/Implementation/OedRoleAssignmentWrapper.cs` | 48-51   | addition    | `return [];`                                                                   |
+| `src/apps/Altinn.Authorization/src/Altinn.Authorization/Services/Implementation/PolicyRetrievalPoint.cs`     | 55-58   | addition    | `_memoryCache.Remove(policyPath);`                                             |
 
 <!-- vendor-sync:end sites -->
 

@@ -4,10 +4,12 @@
 {
   "repository": "Altinn/altinn-auth",
   "branch": "main",
-  "commit": "3d51810374b255aeaa179993e53864d122586a65",
-  "date": "2026-10-19",
+  "commit": "189fab6d7cc7b01a9f329494e8c824bec110933b",
+  "date": "2026-12-04",
   "paths": [
     ".editorconfig",
+    "containers/Dockerfile.aspnet-builder",
+    "containers/Dockerfile.aspnet-runtime",
     "global.json",
     "src/Directory.Build.props",
     "src/Directory.Build.targets",
@@ -15,18 +17,25 @@
     "src/apps/Altinn.Authentication",
     "src/apps/Directory.Build.props",
     "src/apps/Directory.Build.targets",
-    "src/pkgs/JWTCookieAuthentication",
     "src/pkgs/Directory.Build.props",
     "src/pkgs/Directory.Build.targets",
-    "src/pkgs/Directory.Packages.props"
+    "src/pkgs/Directory.Packages.props",
+    "src/pkgs/JWTCookieAuthentication"
   ],
   "group": "altinn-auth",
   "local": "directives",
   "mirrors": [
     {
-      "upstream": "src/apps/Altinn.Authentication/Dockerfile",
-      "ours": "Dockerfile",
-      "merge": true
+      "upstream": "containers/Dockerfile.aspnet-builder",
+      "ours": "Dockerfile"
+    },
+    {
+      "upstream": "containers/Dockerfile.aspnet-runtime",
+      "ours": "Dockerfile"
+    },
+    {
+      "upstream": "src/apps/Altinn.Authentication/containers/Dockerfile.api",
+      "ours": "Dockerfile"
     }
   ],
   "watch": ["src/apps/Altinn.Authentication/docker-bake.hcl"],
@@ -43,7 +52,7 @@
 <!-- vendor-sync:begin pin -->
 
 - Repository: https://github.com/Altinn/altinn-auth
-- Commit: [`3d51810374b255aeaa179993e53864d122586a65`](https://github.com/Altinn/altinn-auth/tree/3d51810374b255aeaa179993e53864d122586a65) (main, 2026-10-19)
+- Commit: [`189fab6d7cc7b01a9f329494e8c824bec110933b`](https://github.com/Altinn/altinn-auth/tree/189fab6d7cc7b01a9f329494e8c824bec110933b) (main, 2026-12-04)
 
 <!-- vendor-sync:end pin -->
 - Copied paths, relative layout preserved: `src/apps/Altinn.Authentication/`, `src/pkgs/JWTCookieAuthentication/`
