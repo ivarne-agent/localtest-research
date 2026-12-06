@@ -5,7 +5,7 @@
 # token (as the app runner does), gets user tokens from authentication, and asks the production decision endpoint what
 # an app's PEP would ask. Requires the stack (`studioctl env up -r localtest-v2`, see ../../README.md).
 #   ./smoke-test.sh [BASE]   (default http://local.altinn.cloud:8000)
-# 38 checks, 39 with the monitoring group up (`--with monitoring`: the PDP's server span in VictoriaTraces, task 53).
+# 39 checks, 40 with the monitoring group up (`--with monitoring`: the PDP's server span in VictoriaTraces, task 53).
 # The "store:" listing and the closing "PDP log errors" check read the PDP's container (studioctl's
 # localtest-v2-authorization or the Aspire package's authorization-<suffix>, see ../../smoke/lib/containers.sh; override
 # with CONTAINER=... or LOCALTEST_CONTAINER_AUTHORIZATION=...) through podman or docker; without either or the container
@@ -71,6 +71,17 @@ decide NotApplicable  "Kari (A0239-41 only) instantiate on 500000"            "$
 decide NotApplicable  "Kari instantiate on 500700 (listed, no roles)"         "$KARI" instantiate ttd testapp 500700
 echo "== instance-scoped on an instance Storage does not have (authinfo 404)"
 decide Indeterminate  "Sophie read instance 500000/<guid> (unknown instance)"   "$SOPHIE" read ttd testapp 500000 0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7
+echo "== instance-scoped on an instance Storage has: the PDP reads the app and task from Storage (process/authinfo)"
+# The test app's policy permits write only in Task_1, and the request names no task: a Permit means the PDP got the
+# instance's current task from Storage's process/authinfo, which requires a platform access token from the PDP.
+TESTAPP_DIR=$Z/../../smoke/apps/ttd/testapp
+SO=$(curl -s "$BASE/Home/GetTestOrgToken?org=ttd&orgNumber=991825827&authenticationLevel=3&scopes=altinn:serviceowner/instances.read%20altinn:serviceowner/instances.write" | tr -d '"')
+MD=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $STUDIO" -H 'Content-Type: application/json' -X POST "$BASE/storage/api/v1/applications?appId=ttd/testapp" --data-binary @"$TESTAPP_DIR/applicationmetadata.json")
+[[ "$MD" == "201" ]] || MD=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $STUDIO" -H 'Content-Type: application/json' -X PUT "$BASE/storage/api/v1/applications/ttd/testapp" --data-binary @"$TESTAPP_DIR/applicationmetadata.json")
+INST=$(curl -s -H "Authorization: Bearer $SOPHIE" -H 'Content-Type: application/json' -X POST "$BASE/storage/api/v1/instances?appId=ttd/testapp" -d '{"instanceOwner":{"partyId":"500000"},"appId":"ttd/testapp","org":"ttd"}' | python3 -I -c 'import sys,json; print(json.load(sys.stdin).get("id",""))' 2>/dev/null)
+PS=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SO" -H 'Content-Type: application/json' -X PUT "$BASE/storage/api/v1/instances/$INST/process" -d '{"started":"2026-10-17T07:00:00Z","startEvent":"StartEvent_1","currentTask":{"flow":2,"elementId":"Task_1","name":"Utfylling","altinnTaskType":"data","started":"2026-10-17T07:00:00Z"}}')
+echo "   app metadata $MD, instance ${INST:-none}, process start $PS (expected 200 or 201, an id, 200)"
+decide Permit         "Sophie write on her instance in Task_1 (task from authinfo)" "$SOPHIE" write ttd testapp 500000 "${INST#*/}"
 echo "== app whose policy was never pushed"
 decide Indeterminate  "Sophie read on ttd/otherapp (policy not found)"        "$SOPHIE" read ttd otherapp 500000
 echo "== a re-pushed policy applies at once (the store is read on every app-policy lookup)"

@@ -34,10 +34,12 @@ RUN mkdir -p /rootfs/usr/lib /rootfs/etc /rootfs/tmp/logtelemetry \
     && printf 'root:x:0:0:root:/root:/bin/false\ndotnet:x:1000:3000::/app:/bin/false\n' > /rootfs/etc/passwd \
     && printf 'root:x:0:\ndotnet:x:3000:\n' > /rootfs/etc/group \
     && chown 1000:3000 /rootfs/tmp/logtelemetry
-# localtest: /tmp keeps the base image's mode (1777): copying /rootfs/ over it with buildah (podman build) applies the
-# staged directory's 755, so the app user could not write temporary files (as Access Management found). Whether
-# BuildKit, which upstream releases with, behaves the same, or production mounts its own /tmp, is not verified.
-RUN chmod 1777 /rootfs/tmp
+# localtest: /home/dotnet, the app user's writable home (see the final stage). And /tmp keeps the base image's mode
+# (1777): copying /rootfs/ over it with buildah (podman build) applies the staged directory's 755, so the app user could
+# not write temporary files (as Access Management found). Whether BuildKit, which upstream releases with, behaves the
+# same, or production mounts its own /tmp, is not verified.
+RUN chmod 1777 /rootfs/tmp \
+    && mkdir -p /rootfs/home/dotnet && chown 1000:3000 /rootfs/home/dotnet
 
 # The extra variant includes timezone data and ICU. Keep Kerberos support from
 # the matching Ubuntu SDK and preserve the existing dotnet UID/GID.
@@ -61,8 +63,11 @@ RUN dotnet publish /src/vendor/src/apps/Altinn.Authentication/src/Altinn.Platfor
 FROM aspnet-runtime AS final
 COPY --from=build /app .
 # localtest: settings production gets from its deployment. The stack reaches the service on 5101 (the localtest
-# app's upstream table). No HEALTHCHECK: podman builds OCI images, which drop the
-# instruction; studioctl polls the health endpoint instead.
+# app's upstream table). Development keeps the data-protection keys under the user's home (production keeps them in
+# Azure Blob), and the runtime's HOME=/app is not writable by the app user, so ASP.NET finds no key folder and the host
+# fails at start; HOME is the writable /home/dotnet made in the setup stage, as the Alpine image's adduser made it. No
+# HEALTHCHECK: podman builds OCI images, which drop the instruction; studioctl polls the health endpoint instead.
 ENV ASPNETCORE_ENVIRONMENT=Development \
-    ASPNETCORE_URLS=http://+:5101
+    ASPNETCORE_URLS=http://+:5101 \
+    HOME=/home/dotnet
 ENTRYPOINT ["dotnet", "Altinn.Platform.Authentication.dll"]

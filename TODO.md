@@ -334,6 +334,16 @@ local Maskinporten client", "Which Maskinporten tokens the stack trusts") and Au
 - **Storage sync of 2026-12-02 (to `d8a1b59`).** Storage calls `UseOtlpExporter()` itself since altinn-storage#1175,
   so its OTLP directive site is gone (a second call throws at start); whether `OTEL_SERVICE_NAME` still wins over
   upstream's service name, and the exporter's HttpClient logging, were not checked against the monitoring group.
+- **Sync of 2026-12-06: Storage to `2db1d2d`, the altinn-auth group to `189fab6`.** Storage moved to .NET 11 (base
+  images in the mirror). Authentication, Authorization and the Resource Registry now mirror the release image that
+  `docker-bake.hcl` builds (chiseled runtime), as Access Management did; Authentication needs a writable `HOME` there
+  for Development's data-protection keys. The Resource Registry now copies `src/libs` and `src/pkgs` projects
+  (`Altinn.Authorization.Xacml`, ABAC, Integration). Access Management's refresh carries its own copy of the
+  assignment-package import that altinn-auth#5023 removed. Verified with `--dev-` images for the five components on
+  the default stack: root 29 (1 skip), front door 86 (the known `FRONTEND_DIST` FAIL), authentication 39,
+  authorization 39 (new: a decision on a real instance that needs `process/authinfo`), resource registry 43; with
+  `--with access-management`, the Access Management UI 40. Not run: the other optional groups, Cypress, the Aspire
+  samples. Pending after the merge: the images workflow, then the pinned check (verify-after-sync 5.2) and `bump-tag.sh`.
 - **studioctl, process mode with a symlinked `STUDIOCTL_HOME`.** An app started with `studioctl run` from
   `.worktrees/<task>/src/test/apps/multiple-datamodels-test` with `STUDIOCTL_HOME=/home/agent/st1235-home` (a symlink
   into `/tmp`) got `AccessTokenSettings__AccessTokenSigningKeysFolder=/../../../../../../../st1235-home/data/infra/localtest-v2/certs/`,

@@ -131,7 +131,7 @@ after Postgres, the Register, the Resource Registry and the profile component (i
 and the Resource Registry; its production Profile client reads users through `profile/api/v1/internal/user`, served by production Profile).
 
 There is no smoke test in this folder: `../authorization/smoke-test.sh` exercises Access Management through the PDP
-(roles, access packages, authorized parties; 38 checks, all ok on 2026-11-04, task 70).
+(roles, access packages, authorized parties; 39 checks, all ok on 2026-12-06).
 
 ### Pruning what the seed no longer grants
 
