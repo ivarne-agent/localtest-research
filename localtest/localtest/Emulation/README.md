@@ -101,8 +101,10 @@ the body as is).
 
 The store ([`TestData/TestDataStore.cs`](TestData/TestDataStore.cs)) is built from the seed plus every registered
 app's `testData.json`, with the merge rules of [`localtest/testdata/README.md`](../../testdata/README.md): when every
-registered app has test data only the apps' data is loaded, otherwise the apps' data is added to the seed. Registration
-rebuilds it; deprovisioning removes the app's contribution. Persons and organisations whose identifiers fail the
+registered app has test data only the apps' data is loaded, otherwise the apps' data is added to the seed, and the
+service owners the front door knows are added either way ([`../README.md`](../README.md#service-owners)). Registration
+rebuilds it, and so does the service owners' arrival; deprovisioning removes the app's contribution. The emulated
+`exchange/maskinporten` names the org from the same list, as production does from the CDN. Persons and organisations whose identifiers fail the
 mod-11 checks are skipped with a warning, as the Register does. The emulated Register, Profile, Authorization, Access
 Management, Notifications, the picker and Home read it on every request.
 

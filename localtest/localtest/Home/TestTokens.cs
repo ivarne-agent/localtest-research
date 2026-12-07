@@ -1,3 +1,4 @@
+using Altinn.Register.Localtest.TestData;
 using Localtest.IdPorten;
 using Localtest.Maskinporten;
 using Localtest.Proxy;
@@ -15,10 +16,11 @@ public sealed class TestTokens(
     TestUsers testUsers,
     AuthenticationClient authentication,
     [FromKeyedServices(MaskinportenApi.KeyName)] SigningKey maskinportenKey,
-    MaskinportenSettings maskinporten)
+    MaskinportenSettings maskinporten,
+    ServiceOwnerList serviceOwners)
 {
     /// <summary>Digdir, which production <c>exchange/maskinporten?test=true</c> turns into <c>ttd</c>.</summary>
-    public const string DefaultOrgNumber = "991825827";
+    public const string DefaultOrgNumber = ServiceOwnerList.TestOrgNumber;
 
     public const string DefaultServiceOwnerScopes = "altinn:serviceowner/instances.read altinn:serviceowner/instances.write";
 
@@ -77,20 +79,33 @@ public sealed class TestTokens(
     }
 
     /// <summary>
-    /// A fake Maskinporten token for <paramref name="orgNumber"/> (default Digdir) and <paramref name="scopes"/> (default
-    /// the service-owner instance scopes), exchanged through production <c>exchange/maskinporten?test=true</c>.
+    /// A fake Maskinporten token for the service owner <paramref name="org"/> or the organisation
+    /// <paramref name="orgNumber"/> (default Digdir), with <paramref name="scopes"/> (default the service-owner instance
+    /// scopes), exchanged through production <c>exchange/maskinporten</c>, which names the org from the organisation
+    /// number as in production.
     /// </summary>
-    public async Task<(string? Token, Failure? Failure)> ForOrg(string? orgNumber, string? scopes, CancellationToken cancellationToken)
+    /// <remarks>
+    /// A service owner in the CDN's list gets its own number, whatever <paramref name="orgNumber"/> says: the app libraries
+    /// send Digdir's number for every org, and an app's service-owner token must be its own org. <c>ttd</c> gets Digdir's
+    /// number, which <c>test=true</c> turns into <c>ttd</c>; <c>digdir</c> is exchanged without <c>test=true</c>, so it
+    /// stays <c>digdir</c>. An org the list does not have gets <paramref name="orgNumber"/> or Digdir's, so it comes out
+    /// as <c>ttd</c>: production's exchange cannot name an org that is not in the list.
+    /// </remarks>
+    public async Task<(string? Token, Failure? Failure)> ForOrg(string? org, string? orgNumber, string? scopes, CancellationToken cancellationToken)
     {
+        org = string.IsNullOrWhiteSpace(org) ? null : org.Trim();
+        var number = org is null ? null : await serviceOwners.OrgNumberFor(org, cancellationToken);
+        number ??= string.IsNullOrWhiteSpace(orgNumber) ? DefaultOrgNumber : orgNumber.Trim();
         var token = MaskinportenApi.Mint(
             maskinportenKey,
             maskinporten,
-            string.IsNullOrWhiteSpace(orgNumber) ? DefaultOrgNumber : orgNumber.Trim(),
+            number,
             string.IsNullOrWhiteSpace(scopes) ? DefaultServiceOwnerScopes : scopes.Trim(),
             MaskinportenApi.LocaltestClientId);
         try
         {
-            var (exchanged, error) = await authentication.Exchange("maskinporten", token, cancellationToken);
+            var test = !string.Equals(org, "digdir", StringComparison.OrdinalIgnoreCase);
+            var (exchanged, error) = await authentication.Exchange("maskinporten", token, cancellationToken, test);
             return exchanged is null ? (null, new Failure(StatusCodes.Status502BadGateway, error ?? "The exchange failed.")) : (exchanged, null);
         }
         catch (Exception ex) when (ServiceCalls.Unreachable(ex))

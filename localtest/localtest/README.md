@@ -207,7 +207,9 @@ absent). The organisation number, which becomes `consumer` (`0192:{orgNumber}`),
 
 1. `consumer_org` in the assertion;
 2. `iss` when it is exactly nine digits (the client id is the organisation number);
-3. 991825827 (Digdir), which production `exchange/maskinporten?test=true` turns into `ttd`.
+3. a client id `<org>-localtest` (an app's local client, which the app runners write): that service owner's number in
+   the CDN's organisation list, Digdir's for `ttd` (below, [Service owners](#service-owners));
+4. 991825827 (Digdir), which production `exchange/maskinporten?test=true` turns into `ttd`.
 
 There is no client table and no client is refused; one Information line names the client id and the rule that applied.
 `/Home/GetTestOrgToken` mints in-process with the same `MaskinportenApi.Mint` (`client_id` `localtest`): `iss`, `scope`,
@@ -226,8 +228,20 @@ its production exchanges. Calls to Authentication go by service name (`http://au
 | `POST /Home/LogInTestUser` | Form or JSON: `UserSelect`, `AuthenticationLevel` (-1 skips the login), `action`, `RedirectUrl`, `AppPathSelection`. Runs the production sign-in headlessly (production `authentication?goTo=`, a code from the fake ID-porten for the chosen user, production `upstream/callback`), appends its cookies with `AltinnPartyId`/`AltinnPartyUuid` replaced by the selected party (Authentication sets them without `Secure` over http; the JWT keeps the user's own party, as in production). `action=reauthenticate` answers 204; otherwise redirects to `RedirectUrl` (same origin only), else `/{AppPathSelection}/`, else `/` |
 | `GET /Home/Localtest/Version` | `8` (`application/json`), the version `LocaltestValidation` in app-lib probes |
 | `GET /Home/GetTestUserToken[/{userId}]?userId&partyId&authenticationLevel` | Same headless sign-in; returns the JWT and sets the cookies (party cookies on `partyId` when given). Default level 2 |
-| `GET /Home/GetTestOrgToken[/{org}]?org&orgNumber&authenticationLevel&scopes` | A fake Maskinporten token for `orgNumber` (default 991825827, Digdir) and `scopes` (default the service-owner instance scopes), exchanged through production `exchange/maskinporten?test=true`, which answers level 3 and turns Digdir into `ttd`. `org` and `authenticationLevel` are accepted and ignored, as before |
+| `GET /Home/GetTestOrgToken[/{org}]?org&orgNumber&authenticationLevel&scopes` | A fake Maskinporten token for the service owner `org` (query or path) and `scopes` (default the service-owner instance scopes), exchanged through production `exchange/maskinporten`, which answers level 3 and names the org from the organisation number. A service owner in the CDN's list gets its own number whatever `orgNumber` says, since the app libraries send Digdir's for every org; `ttd` gets Digdir's, which `test=true` turns into `ttd`; `digdir` is exchanged without `test=true`, so it stays `digdir`. Without `org`, or for an org the list does not have, `orgNumber` (default 991825827) with `test=true`, so such an org comes out as `ttd`. `authenticationLevel` is accepted and ignored ([Service owners](#service-owners)) |
 | `GET /Home/GetTestStudioToken` | Designer's credential: a platform access token with issuer `studio` and app `studio.designer`, signed with the shared test certificate (`Localtest:AccessTokenCertificatePath`, `/certs` mounted from `../certs`), exchanged through production `exchange/altinnstudio`. Carries `urn:altinn:app=studio.designer`, which Storage's and Authorization's `StudioDesignerAccess` policy requires for pushing metadata, texts and policies |
+
+## Service owners
+
+`ServiceOwners/ServiceOwners.cs`, a byte-identical copy of the Register fake's
+(`components/register/fakes/Altinn.Register.Localtest/TestData/ServiceOwners.cs`; `TestDataTests` fails when they differ),
+downloads the CDN's organisation list (`Localtest:ServiceOwnersUrl`, default `https://altinncdn.no/orgs/altinn-orgs.json`;
+empty turns it off, as in the tests) at start and on the first org token, with a client of its own (the factory clients
+resolve service names only). It is kept until the container stops; a failed download is retried after a minute, and
+until then Digdir is the one service owner. It gives `/Home/GetTestOrgToken` and the fake Maskinporten's local clients
+their organisation numbers, so an app's service tasks and PDFs act as the app's own org, and in minimal mode it gives the
+emulated exchange its org codes and the test data its service owners. `ttd` has no number in the list and always
+gets Digdir's, also offline.
 
 Production `exchange/maskinporten` looks the organisation code up in `https://altinncdn.no/orgs/altinn-orgs.json`, so a
 service-owner org token needs internet access from the authentication container.

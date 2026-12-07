@@ -374,7 +374,8 @@ Seen on the way: `signering-brukerstyrt`'s PDF task needs `--dev-frontend` and t
 `altinn-app-frontend.js` from the app-frontend host; without it the PDF generator times out on `#readyForPrint` and
 `process/next` answers 504, the instance waiting in the PDF task until the frontend is served). With `signering-brukerstyrt`
 the only app the Register serves only the apps' test data, without Digdir (991825827), and the app's page answered 500 on its
-party lookup for that organisation; that run was not isolated from the missing frontend.
+party lookup for that organisation; that run was not isolated from the missing frontend. Since 2026-12-07 every service
+owner in the CDN's list is an organisation whatever test data the apps bring ([`../register/README.md`](../register/README.md#app-test-data)).
 
 ### Task 7 (2026-10-21)
 

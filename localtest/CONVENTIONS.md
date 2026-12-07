@@ -452,7 +452,9 @@ overwritten, and an unreadable file is left alone. The local client is recognise
 container) and `app env`; the Aspire package when the app resource starts, once the public port is known. Both
 compare the bytes with the shared golden file `internal/appsecrets/testdata/local-maskinporten.golden.json`. The real
 `MaskinportenClient` then gets a token from the front door's Maskinporten fake and production Authentication's
-`exchange/maskinporten` turns it into an Altinn token for `ttd` (the `<org>-localtest` rule in Authentication, below).
+`exchange/maskinporten` turns it into an Altinn token for the app's org: the fake gives `<org>-localtest` that service
+owner's number from the CDN's list, and Digdir's for `ttd`, which the `<org>-localtest` rule in Authentication (below)
+turns into `ttd`. `/Home/GetTestOrgToken` gives the same org ([`localtest/README.md`](localtest/README.md#service-owners)).
 The monorepo resolver still takes the `/Home/GetTestOrgToken` short-cut at the default origin until TODO 67b (and app-lib
 8 until 67c, which needs a release); at another origin it takes the real client, which now works.
 
@@ -465,7 +467,7 @@ and only that endpoint's keys validate it, so a test or production Maskinporten 
 only its own tokens. That adds two egress hosts to Authentication's (task 44): `test.maskinporten.no` and
 `maskinporten.no`, fetched only when such a token arrives. A real token becomes the organisation the org list
 (`altinncdn.no`) names for its `consumer` organisation number, without `test=true` as the apps call it (Digdir's
-clients therefore `digdir`); a fake token from a `<org>-localtest` client becomes `ttd`, as with `test=true`. The other
+clients therefore `digdir`); a fake token from a `<org>-localtest` client becomes that org (its number from the fake, Digdir's and so `ttd` as with `test=true` for `ttd`). The other
 components that validate Maskinporten tokens themselves (Dialogporten's and Correspondence's Maskinporten schemes) trust
 the fake only: see TODO.md section 67.
 

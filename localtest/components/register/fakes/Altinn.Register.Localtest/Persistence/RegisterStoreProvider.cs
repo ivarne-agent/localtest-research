@@ -13,12 +13,15 @@ namespace Altinn.Register.Localtest.Persistence;
 /// <remarks>
 /// Merge rule (as the old localtest): when every registered app serves a <c>testData.json</c>, only the apps'
 /// users exist; when no app is registered or at least one serves none, the apps' users are added to the seed.
+/// Either way, every service owner in the CDN's organisation list is an organisation too (<see cref="ServiceOwnerList"/>),
+/// so an app acting as its service owner finds its own organisation; the seed's definition when it has one (Digdir).
 /// </remarks>
 public sealed class RegisterStoreProvider
 {
 
     private readonly IOptions<LocaltestRegisterOptions> _options;
     private readonly StaticExternalRoleDefinitionPersistence _roleDefinitions;
+    private readonly ServiceOwnerList _serviceOwners;
     private readonly ILogger<RegisterStore> _storeLogger;
     private readonly ILogger<RegisterStoreProvider> _logger;
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -29,14 +32,18 @@ public sealed class RegisterStoreProvider
     public RegisterStoreProvider(
         IOptions<LocaltestRegisterOptions> options,
         StaticExternalRoleDefinitionPersistence roleDefinitions,
+        ServiceOwnerList serviceOwners,
         ILogger<RegisterStore> storeLogger,
         ILogger<RegisterStoreProvider> logger)
     {
         _options = options;
         _roleDefinitions = roleDefinitions;
+        _serviceOwners = serviceOwners;
         _storeLogger = storeLogger;
         _logger = logger;
-        _current = Build([("seed", LoadSeed())], out _conflicts);
+        var seed = LoadSeed();
+        _current = Build([("seed", seed)], seed, out _conflicts);
+        serviceOwners.Loaded += OnServiceOwnersLoaded;
     }
 
     public RegisterStore Current => _current;
@@ -108,11 +115,12 @@ public sealed class RegisterStoreProvider
             sources = sources.Prepend(("seed", seed));
         }
 
-        _current = Build(sources, out _conflicts);
+        _current = Build(sources, seed, out _conflicts);
         _logger.LogInformation(
-            "Localtest register rebuilt from {Sources}: {Users} users, {Conflicts} conflicts",
+            "Localtest register rebuilt from {Sources} and the service owners: {Users} users, {Parties} parties, {Conflicts} conflicts",
             appsOnly ? "registered apps only" : "seed and registered apps",
             _current.Users.Length,
+            _current.Parties.Length,
             _conflicts.Length);
         return State;
     }
@@ -124,10 +132,23 @@ public sealed class RegisterStoreProvider
         return TestDataFile.Load(path);
     }
 
-    private RegisterStore Build(IEnumerable<(string Source, TestDataFile Data)> sources, out ImmutableArray<string> conflicts)
+    private async void OnServiceOwnersLoaded()
+    {
+        try
+        {
+            await Refresh(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not rebuild the register with the service owners");
+        }
+    }
+
+    private RegisterStore Build(IEnumerable<(string Source, TestDataFile Data)> sources, TestDataFile seed, out ImmutableArray<string> conflicts)
     {
         var found = new List<string>();
         var merged = TestDataMerger.Merge(sources, found);
+        ServiceOwnerList.AddTo(merged, seed, _serviceOwners.Known);
         foreach (var conflict in found)
         {
             _logger.LogWarning("Test data conflict: {Conflict}", conflict);

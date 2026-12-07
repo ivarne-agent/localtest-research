@@ -92,17 +92,18 @@ public sealed class AuthenticationClient(IHttpClientFactory httpClientFactory, L
 
     /// <summary>
     /// Production <c>exchange/{provider}</c> with <paramref name="externalToken"/>; the Altinn token, or null when the
-    /// exchange refused it. <c>test=true</c> lets a Digdir consumer with a service-owner scope come out as <c>ttd</c>.
+    /// exchange refused it. <paramref name="test"/> (<c>test=true</c>) lets a Digdir consumer with a service-owner scope
+    /// come out as <c>ttd</c>; without it Digdir stays <c>digdir</c>.
     /// </summary>
-    public async Task<(string? Token, string? Error)> Exchange(string provider, string externalToken, CancellationToken cancellationToken)
+    public async Task<(string? Token, string? Error)> Exchange(string provider, string externalToken, CancellationToken cancellationToken, bool test = true)
     {
         if (inProcess is not null)
         {
-            return await inProcess.Exchange(provider, externalToken, cancellationToken);
+            return await inProcess.Exchange(provider, externalToken, test, cancellationToken);
         }
 
         using var client = httpClientFactory.CreateClient(HttpClientName);
-        using var request = Request(HttpMethod.Get, $"authentication/api/v1/exchange/{provider}?test=true");
+        using var request = Request(HttpMethod.Get, $"authentication/api/v1/exchange/{provider}?test={(test ? "true" : "false")}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", externalToken);
         using var response = await client.SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -158,6 +159,6 @@ public interface IInProcessAuthentication
     /// <summary>As <see cref="AuthenticationClient.SignIn"/>: the user's token and the cookies of a browser sign-in.</summary>
     Task<(AuthenticationClient.SignInResult? Result, string? Error)> SignIn(TestUser user, string acr, CancellationToken cancellationToken);
 
-    /// <summary>As <see cref="AuthenticationClient.Exchange"/> (with <c>test=true</c>).</summary>
-    Task<(string? Token, string? Error)> Exchange(string provider, string externalToken, CancellationToken cancellationToken);
+    /// <summary>As <see cref="AuthenticationClient.Exchange"/>.</summary>
+    Task<(string? Token, string? Error)> Exchange(string provider, string externalToken, bool test, CancellationToken cancellationToken);
 }

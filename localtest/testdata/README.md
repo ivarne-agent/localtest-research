@@ -245,7 +245,11 @@ When an app is registered with the front door, the localtest container posts the
 the posted files ([`components/register/README.md`](../components/register/README.md#app-test-data)):
 
 - if **every** registered app posted test data, only the apps' data is loaded (the seed is left out);
-- otherwise the apps' data is added to the seed, the seed first.
+- otherwise the apps' data is added to the seed, the seed first;
+- either way, every service owner in the CDN's organisation list (`altinncdn.no`) is an organisation, unless the
+  data already has its organisation number: an app acting as its service owner finds its own organisation. Digdir
+  keeps the seed's definition (party 500006); the others get their organisation number as party id
+  ([`components/register/README.md`](../components/register/README.md#app-test-data)).
 
 Entries are merged by identifier: persons by `userId`, `partyId` and `ssn`; organisations by `partyId` and `orgNumber`;
 systems by `id`; a `partyId` is unique across persons and organisations. An identical duplicate (same JSON after

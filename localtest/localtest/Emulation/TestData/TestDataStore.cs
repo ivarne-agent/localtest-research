@@ -9,25 +9,38 @@ namespace Localtest.Emulated;
 /// The minimal mode's test data: the seed (<c>testData.json</c>, a copy of the Register component's, embedded) plus
 /// every registered app's <c>testData.json</c>, merged with the rules of <c>localtest/testdata/README.md</c> by
 /// <see cref="TestDataMerger"/> (a copy of the Register fake's): when every registered app has test data only the apps'
-/// data is loaded, otherwise the apps' data is added to the seed. Readers take <see cref="Current"/> once per request; a
-/// registration swaps the whole snapshot.
+/// data is loaded, otherwise the apps' data is added to the seed. Either way every service owner the front door knows
+/// (<see cref="ServiceOwnerList"/>, the CDN's organisation list) is an organisation too, as in the Register fake. Readers
+/// take <see cref="Current"/> once per request; a registration, or the service owners' arrival, swaps the whole snapshot.
 /// </summary>
 public sealed class TestDataStore
 {
     private readonly TestDataFile _seed;
     private readonly ILogger<TestDataStore> _logger;
+    private readonly ServiceOwnerList? _serviceOwners;
     private readonly Lock _lock = new();
     private ImmutableSortedDictionary<string, TestDataFile?> _apps = ImmutableSortedDictionary.Create<string, TestDataFile?>(StringComparer.Ordinal);
     private volatile TestDataSnapshot _current;
 
-    public TestDataStore(ILogger<TestDataStore> logger)
+    public TestDataStore(ILogger<TestDataStore> logger, ServiceOwnerList? serviceOwners = null)
     {
         _logger = logger;
+        _serviceOwners = serviceOwners;
         using var stream = typeof(TestDataStore).Assembly.GetManifestResourceStream(SeedResource)
             ?? throw new InvalidOperationException($"The embedded seed {SeedResource} is missing.");
         using var reader = new StreamReader(stream, Encoding.UTF8);
         _seed = TestDataFile.Parse(reader.ReadToEnd(), "seed");
         _current = Build();
+        if (serviceOwners is not null)
+        {
+            serviceOwners.Loaded += () =>
+            {
+                lock (_lock)
+                {
+                    _current = Build();
+                }
+            };
+        }
     }
 
     /// <summary>The embedded copy of <c>components/register/testdata/testData.json</c>.</summary>
@@ -78,6 +91,7 @@ public sealed class TestDataStore
 
         var conflicts = new List<string>();
         var merged = TestDataMerger.Merge(sources, conflicts);
+        ServiceOwnerList.AddTo(merged, _seed, _serviceOwners?.Known ?? []);
         var snapshot = new TestDataSnapshot(merged, conflicts, appsOnly ? "apps" : "seed+apps");
         foreach (var message in conflicts.Concat(snapshot.Warnings))
         {

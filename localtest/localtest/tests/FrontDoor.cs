@@ -32,6 +32,8 @@ internal sealed class FrontDoor : WebApplicationFactory<Program>
             ["Proxy:AppRoutesFile"] = Path.Combine(DataDirectory, "app-routes.json"),
             ["Proxy:FrontendRoot"] = Path.Combine(DataDirectory, "no-frontend"),
             ["Localtest:AccessTokenCertificatePath"] = certificate,
+            // No download of the CDN's organisation list: Digdir alone, unless a test serves a list.
+            ["Localtest:ServiceOwnersUrl"] = string.Empty,
         };
         foreach (var (name, address) in services ?? new Dictionary<string, string?>())
         {

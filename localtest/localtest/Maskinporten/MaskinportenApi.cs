@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Altinn.Register.Localtest.TestData;
 using Localtest.Tokens;
 
 namespace Localtest.Maskinporten;
@@ -22,7 +23,10 @@ public static class MaskinportenApi
     public const string LocaltestClientId = "localtest";
 
     private const string JwtBearerGrant = "urn:ietf:params:oauth:grant-type:jwt-bearer";
-    private const string DefaultOrgNumber = "991825827";
+    private const string DefaultOrgNumber = ServiceOwnerList.TestOrgNumber;
+
+    /// <summary>The suffix of an app's local client id, <c>&lt;org&gt;-localtest</c>, which the app runners write.</summary>
+    private const string LocalClientSuffix = "-localtest";
 
     /// <summary>The lifetime <see cref="Mint"/> gives a token, which the token response reports as <c>expires_in</c>.</summary>
     private static readonly TimeSpan TokenLifetime = TimeSpan.FromMinutes(30);
@@ -45,6 +49,7 @@ public static class MaskinportenApi
             HttpRequest request,
             [FromKeyedServices(KeyName)] SigningKey key,
             MaskinportenSettings settings,
+            ServiceOwnerList serviceOwners,
             ILogger<MaskinportenSettings> logger,
             CancellationToken cancellationToken) =>
         {
@@ -82,6 +87,11 @@ public static class MaskinportenApi
                 else if (clientId.Length == 9 && clientId.All(char.IsAsciiDigit))
                 {
                     (orgNumber, rule) = (clientId, "a nine-digit client id is the organisation number");
+                }
+                else if (clientId.EndsWith(LocalClientSuffix, StringComparison.Ordinal)
+                    && await serviceOwners.OrgNumberFor(clientId[..^LocalClientSuffix.Length], cancellationToken) is { } ownerNumber)
+                {
+                    (orgNumber, rule) = (ownerNumber, "an app's local client <org>-localtest is its service owner's organisation number");
                 }
                 else
                 {

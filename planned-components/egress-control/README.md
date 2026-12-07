@@ -97,7 +97,7 @@ app's resolver can be ours, the lookup is both the inventory and the block:
 ### 3c. The stack's components: firewall, not proxy
 
 The components reach the public origin through the host gateway and each other by service name; nothing else is
-legitimate except `altinncdn.no` (six org-list fetches, task 44 section 3.5). So the stack network gets a firewall:
+legitimate except `altinncdn.no` (six org-list fetches, task 44 section 3.5; eight since 2026-12-07, when the Register and the localtest app started reading it for the service owners). So the stack network gets a firewall:
 forward traffic from the stack bridge is allowed to the host (the gateway) and to `altinncdn.no`'s addresses (resolved
 at `env up`, refreshed when a lookup answers), and **dropped** otherwise, with a counter per destination for the
 inventory. On Podman that is an `nftables` chain the runner installs with root (`studioctl env up` already needs sudo

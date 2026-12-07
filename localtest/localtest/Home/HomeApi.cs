@@ -37,12 +37,12 @@ public static class HomeApi
         app.MapGet("/Home/GetTestUserToken/{userId:int}", (HttpContext context, int userId, int? partyId, int? authenticationLevel, TestTokens tokens, CancellationToken cancellationToken)
             => GetTestUserToken(context, userId, partyId, authenticationLevel, tokens, cancellationToken));
 
-        // The org code (query or path) and the level are accepted for compatibility with the old localtest; the exchange
-        // derives the org from the organisation number and always answers level 3.
-        app.MapGet("/Home/GetTestOrgToken", (string? orgNumber, string? scopes, TestTokens tokens, CancellationToken cancellationToken)
-            => GetTestOrgToken(orgNumber, scopes, tokens, cancellationToken));
+        // The org code, in the query or the path, names the service owner (TestTokens.ForOrg). The level is accepted for
+        // compatibility with the old localtest; the exchange always answers level 3.
+        app.MapGet("/Home/GetTestOrgToken", (string? org, string? orgNumber, string? scopes, TestTokens tokens, CancellationToken cancellationToken)
+            => GetTestOrgToken(org, orgNumber, scopes, tokens, cancellationToken));
         app.MapGet("/Home/GetTestOrgToken/{org}", (string org, string? orgNumber, string? scopes, TestTokens tokens, CancellationToken cancellationToken)
-            => GetTestOrgToken(orgNumber, scopes, tokens, cancellationToken));
+            => GetTestOrgToken(org, orgNumber, scopes, tokens, cancellationToken));
 
         app.MapGet("/Home/GetTestStudioToken", GetTestStudioToken);
     }
@@ -192,9 +192,9 @@ public static class HomeApi
     }
 
     /// <summary>An org token for an app running locally: a Maskinporten token for the organisation, through the production exchange.</summary>
-    private static async Task<IResult> GetTestOrgToken(string? orgNumber, string? scopes, TestTokens tokens, CancellationToken cancellationToken)
+    private static async Task<IResult> GetTestOrgToken(string? org, string? orgNumber, string? scopes, TestTokens tokens, CancellationToken cancellationToken)
     {
-        var (token, failure) = await tokens.ForOrg(orgNumber, scopes, cancellationToken);
+        var (token, failure) = await tokens.ForOrg(org, orgNumber, scopes, cancellationToken);
         return token is null ? Results.Problem(failure!.Message, statusCode: failure.Status) : Results.Text(token);
     }
 

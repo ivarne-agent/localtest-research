@@ -24,7 +24,7 @@ internal sealed class MinimalFrontDoor : WebApplicationFactory<Program>
 
     private readonly Dictionary<string, string?> _settings;
 
-    public MinimalFrontDoor(IDictionary<string, string?>? services = null, IEnumerable<string>? emulated = null)
+    public MinimalFrontDoor(IDictionary<string, string?>? services = null, IEnumerable<string>? emulated = null, IDictionary<string, string?>? settings = null)
     {
         DataDirectory = Directory.CreateTempSubdirectory("localtest-minimal-tests-").FullName;
         Certificate = Path.Combine(DataDirectory, "test.pfx");
@@ -41,6 +41,8 @@ internal sealed class MinimalFrontDoor : WebApplicationFactory<Program>
             ["Proxy:AppRoutesFile"] = string.Empty,
             ["Proxy:FrontendRoot"] = Path.Combine(DataDirectory, "no-frontend"),
             ["Localtest:AccessTokenCertificatePath"] = Certificate,
+            // No download of the CDN's organisation list: Digdir alone, unless a test serves a list.
+            ["Localtest:ServiceOwnersUrl"] = string.Empty,
         };
         // As every runtime sets it, in both modes: the front door's own entry.
         _settings["services:localtest:http:0"] = Self;
@@ -52,6 +54,11 @@ internal sealed class MinimalFrontDoor : WebApplicationFactory<Program>
         foreach (var (name, address) in services ?? new Dictionary<string, string?>())
         {
             _settings[$"services:{name}:http:0"] = address;
+        }
+
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+        {
+            _settings[key] = value;
         }
     }
 

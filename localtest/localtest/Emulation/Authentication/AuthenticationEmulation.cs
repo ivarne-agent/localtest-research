@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using Localtest.Home;
 using Localtest.IdPorten;
 using Localtest.Maskinporten;
+using Altinn.Register.Localtest.TestData;
 using Localtest.Tokens;
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -27,7 +28,8 @@ public sealed class AuthenticationEmulation(
     MaskinportenSettings maskinporten,
     [FromKeyedServices(MaskinportenApi.KeyName)] SigningKey maskinportenKey,
     [FromKeyedServices(IdPortenSettings.KeyName)] SigningKey idPortenKey,
-    LocaltestSettings localtest)
+    LocaltestSettings localtest,
+    ServiceOwnerList serviceOwners)
 {
     public const string Service = "authentication";
 
@@ -228,7 +230,7 @@ public sealed class AuthenticationEmulation(
                 // An app's local Maskinporten client (<org>-localtest, which the app runners write) acts as ttd, as with
                 // test=true: the stack's Authentication has the same rule.
                 var localClient = Jwt.Claim(claims, "client_id")?.EndsWith("-localtest", StringComparison.Ordinal) == true;
-                var org = Jwt.Claim(claims, "scope")?.Contains("altinn:serviceowner", StringComparison.Ordinal) == true ? OrgCode(orgNumber, test || localClient) : null;
+                var org = Jwt.Claim(claims, "scope")?.Contains("altinn:serviceowner", StringComparison.Ordinal) == true ? OrgCode(orgNumber, test || localClient, serviceOwners) : null;
                 return (minter.Org(claims, orgNumber, org), null, StatusCodes.Status200OK);
             }
 
@@ -272,14 +274,15 @@ public sealed class AuthenticationEmulation(
     }
 
     /// <summary>
-    /// The org code of an organisation number, as production looks it up in the CDN's organisation list: the test
-    /// organisations only. With <c>test=true</c> Digdir comes out as <c>ttd</c>, as in production.
+    /// The org code of an organisation number, as production looks it up in the CDN's organisation list (the list as the
+    /// front door has it, <see cref="ServiceOwnerList"/>). With <c>test=true</c> Digdir comes out as <c>ttd</c>, as in
+    /// production.
     /// </summary>
-    public static string? OrgCode(string orgNumber, bool test) => orgNumber switch
+    public static string? OrgCode(string orgNumber, bool test, ServiceOwnerList serviceOwners) => orgNumber switch
     {
-        "991825827" => test ? "ttd" : "digdir",
+        ServiceOwnerList.TestOrgNumber => test ? "ttd" : "digdir",
         "405003309" => "ttd",
-        _ => null,
+        _ => serviceOwners.OrgFor(orgNumber),
     };
 
     private static string Challenge(string verifier) => Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
@@ -304,9 +307,9 @@ public sealed class InProcessAuthentication(AuthenticationEmulation authenticati
         return Task.FromResult<(AuthenticationClient.SignInResult?, string?)>((new AuthenticationClient.SignInResult(cookies, jwt), null));
     }
 
-    public Task<(string? Token, string? Error)> Exchange(string provider, string externalToken, CancellationToken cancellationToken)
+    public Task<(string? Token, string? Error)> Exchange(string provider, string externalToken, bool test, CancellationToken cancellationToken)
     {
-        var (token, error, status) = authentication.Exchange(provider, externalToken, test: true);
+        var (token, error, status) = authentication.Exchange(provider, externalToken, test);
         return Task.FromResult(token is null ? ((string?)null, (string?)$"exchange/{provider} answered {status}: {error}") : (token, (string?)null));
     }
 }

@@ -18,6 +18,7 @@ public sealed class TestDataTests
         { "localtest/Emulation/TestData/TestDataFile.cs", "components/register/fakes/Altinn.Register.Localtest/TestData/TestDataFile.cs" },
         { "localtest/Emulation/TestData/TestDataMerger.cs", "components/register/fakes/Altinn.Register.Localtest/TestData/TestDataMerger.cs" },
         { "localtest/Emulation/TestData/testData.json", "components/register/testdata/testData.json" },
+        { "localtest/ServiceOwners/ServiceOwners.cs", "components/register/fakes/Altinn.Register.Localtest/TestData/ServiceOwners.cs" },
     };
 
     [Theory]

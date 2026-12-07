@@ -1,3 +1,4 @@
+using Altinn.Register.Localtest.TestData;
 using Localtest;
 using Localtest.Authentication;
 using Localtest.Home;
@@ -6,6 +7,7 @@ using Localtest.IdPorten;
 using Localtest.Maskinporten;
 using Localtest.Provisioning;
 using Localtest.Proxy;
+using Localtest.ServiceOwners;
 using Localtest.Telemetry;
 using Localtest.TokenGenerator;
 using Localtest.Tokens;
@@ -68,6 +70,13 @@ builder.Services.AddSingleton(sp => MaskinportenSettings.FromConfiguration(sp.Ge
 builder.Services.AddKeyedSingleton<SigningKey>(MaskinportenApi.KeyName);
 builder.Services.AddSingleton<AuthenticationClient>();
 builder.Services.AddSingleton<StudioToken>();
+// The service owners in the CDN's organisation list (altinncdn.no), for /Home/GetTestOrgToken and the minimal mode. A
+// client of its own: the factory clients resolve service names only, and altinncdn.no is none.
+builder.Services.AddSingleton(sp => new ServiceOwnerList(
+    new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(15) }),
+    sp.GetRequiredService<IConfiguration>()["Localtest:ServiceOwnersUrl"] ?? ServiceOwnerList.DefaultUrl,
+    sp.GetRequiredService<ILogger<ServiceOwnerList>>()));
+builder.Services.AddHostedService<ServiceOwnerLoader>();
 builder.Services.AddSingleton<TestTokens>();
 // The instances page (Home/Instances/): Storage's instance query with a test token, rendered as HTML.
 builder.Services.AddSingleton<StorageClient>();

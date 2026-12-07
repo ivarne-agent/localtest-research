@@ -104,12 +104,19 @@ The app runner (`../../run-app.sh`) registers an app with `PUT register/api/loca
 fetches nothing from apps. On every registration, unregistration and refresh it builds a new `RegisterStore` from the
 built-in seed and the posted data, which replaces the current one atomically. Merge rule, as the old localtest: if
 every registered app posted test data, only the apps' users exist; otherwise the apps' users are added to the seed.
+Either way every service owner in the CDN's organisation list is an organisation, because an app acting as its service
+owner (service tasks, the PDF generator) looks its own organisation up: the seed's definition when the seed has its
+number (Digdir, 500006), otherwise one whose party id is the organisation number, unit type `ORGL`, and never one whose
+organisation number or party id the test data already uses (`TestData/ServiceOwners.cs`). The list is downloaded at
+start without holding it up, retried every minute until it arrives (Digdir alone until then, and offline), and the
+register is rebuilt with it once.
 Identical duplicates (same JSON) are fine; an entry that reuses a user id, party id, fødselsnummer or organisation
 number with a different definition is skipped (first definition wins) and listed under `conflicts`.
 
 | Setting | Default | |
 | --- | --- | --- |
 | `Localtest:Register:TestDataPath` | `/testdata/testData.json` | Seed file |
+| `Localtest:Register:ServiceOwnersUrl` | `https://altinncdn.no/orgs/altinn-orgs.json` | The service owners added as organisations; empty: Digdir alone (no download) |
 
 ## Self-identified users
 

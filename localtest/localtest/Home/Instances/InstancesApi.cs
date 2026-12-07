@@ -139,7 +139,7 @@ public static class InstancesApi
                 var (user, userFailure) = await tokens.ForUser(choice.UserId!.Value, choice.PartyId, choice.AuthenticationLevel, cancellationToken);
                 return user is null ? (null, null, userFailure) : (choice, user.Jwt, null);
             case TokenKind.Org:
-                var (org, orgFailure) = await tokens.ForOrg(choice.OrgNumber, choice.Scopes, cancellationToken);
+                var (org, orgFailure) = await tokens.ForOrg(org: null, choice.OrgNumber, choice.Scopes, cancellationToken);
                 return org is null ? (null, null, orgFailure) : (choice, org, null);
             case TokenKind.Pasted:
                 return (choice, choice.Token, null);

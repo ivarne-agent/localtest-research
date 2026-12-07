@@ -5,11 +5,14 @@ using Altinn.Register.Core.RateLimiting;
 using Altinn.Register.Localtest.Auth;
 using Altinn.Register.Localtest.Controllers;
 using Altinn.Register.Localtest.Persistence;
+using Altinn.Register.Localtest.TestData;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Altinn.Register.Localtest;
 
@@ -53,6 +56,11 @@ public static class LocaltestRegisterExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<StaticExternalRoleDefinitionPersistence>();
         services.AddSingleton<IExternalRoleDefinitionPersistence>(sp => sp.GetRequiredService<StaticExternalRoleDefinitionPersistence>());
+        services.AddSingleton(sp => new ServiceOwnerList(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(ServiceOwnerList)),
+            sp.GetRequiredService<IOptions<LocaltestRegisterOptions>>().Value.ServiceOwnersUrl,
+            sp.GetRequiredService<ILogger<ServiceOwnerList>>()));
+        services.AddHostedService<ServiceOwnerLoader>();
         services.AddSingleton<RegisterStoreProvider>();
         services.AddSingleton<InMemoryPartyPersistence>();
         services.AddSingleton<InMemoryPartyExternalRolePersistence>();
