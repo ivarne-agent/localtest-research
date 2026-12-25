@@ -1,9 +1,10 @@
 # Builds, tests and packs the Aspire hosting package Altinn.App.Aspire (localtest/aspire/Altinn.App.Aspire) and pushes it
 # to this repository owner's NuGet feed on GitHub Packages as 0.1.0-alpha.<run number>; the .nupkg is also a workflow
 # artifact. A tag aspire-v<version> (aspire-v0.1.0) packs that version and attaches the .nupkg to a GitHub release, the
-# token-free way to get it. The package embeds studioctl's manifest and the shared test certificate from the studioctl
-# tree, and its tests read studioctl's container, app environment and app codes golden files, so changes there build it
-# too.
+# token-free way to get it. The package embeds studioctl's manifest, the app contract and the shared test certificate
+# from the studioctl tree and compiles the app model (src/common/dotnet) and studioctl-server's local run rules
+# (LocalRunRules.cs) into itself, and its tests read studioctl's container, app environment, app codes and local run
+# golden files, so changes there build it too.
 name: aspire-package
 
 on:
@@ -17,6 +18,10 @@ on:
       - "localtest/studioctl/src/cli/internal/cmd/env/localtestv2/testdata/**"
       - "localtest/studioctl/src/cli/internal/cmd/app/testdata/**"
       - "localtest/studioctl/src/cli/internal/appsecrets/testdata/**"
+      - "localtest/studioctl/src/cli/studioctl-server/Studioctl/LocalRunRules.cs"
+      - "localtest/studioctl/src/cli/studioctl-server-tests/Studioctl/testdata/**"
+      - "localtest/studioctl/src/common/dotnet/**"
+      - "localtest/studioctl/src/common/app-contract/**"
       - ".github/workflows/aspire-package.yml"
   workflow_dispatch:
 

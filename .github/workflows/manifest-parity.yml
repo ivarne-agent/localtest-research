@@ -10,6 +10,10 @@
 # - dotnet: the package's tests, which embed the manifest and read the same three snapshots by relative path: per
 #   container the application model the package builds against environment.golden.json, the C# app environment against
 #   every case of app-environment.golden.json, the app codes byte for byte.
+# - dotnet (studioctl-server): the local run's decision (which setup an app gets, by its runtime version) for every app
+#   of studioctl-server-tests/Studioctl/testdata/local-run-apps.json against local-run.golden.json
+#   (STUDIOCTL_UPDATE_GOLDEN=1 dotnet test studioctl-server-tests regenerates it), which the package's
+#   LocalRunParityTests hold its own decision to: the package compiles the same rules and model.
 #
 # aspire-package.yml builds and publishes the package on main; this workflow is the check on pull requests.
 name: manifest-parity
@@ -26,6 +30,11 @@ on:
       - "localtest/studioctl/src/cli/go.mod"
       - "localtest/studioctl/src/cli/go.sum"
       - "localtest/studioctl/src/Runtime/devenv/**"
+      - "localtest/studioctl/src/cli/studioctl-server/Studioctl/LocalRun*.cs"
+      - "localtest/studioctl/src/cli/studioctl-server-tests/Studioctl/LocalRun*.cs"
+      - "localtest/studioctl/src/cli/studioctl-server-tests/Studioctl/testdata/**"
+      - "localtest/studioctl/src/common/dotnet/**"
+      - "localtest/studioctl/src/common/app-contract/**"
       - "localtest/postgres/Dockerfile"
       - "localtest/aspire/**"
       - ".github/workflows/manifest-parity.yml"
@@ -41,6 +50,11 @@ on:
       - "localtest/studioctl/src/cli/go.mod"
       - "localtest/studioctl/src/cli/go.sum"
       - "localtest/studioctl/src/Runtime/devenv/**"
+      - "localtest/studioctl/src/cli/studioctl-server/Studioctl/LocalRun*.cs"
+      - "localtest/studioctl/src/cli/studioctl-server-tests/Studioctl/LocalRun*.cs"
+      - "localtest/studioctl/src/cli/studioctl-server-tests/Studioctl/testdata/**"
+      - "localtest/studioctl/src/common/dotnet/**"
+      - "localtest/studioctl/src/common/app-contract/**"
       - "localtest/postgres/Dockerfile"
       - "localtest/aspire/**"
       - ".github/workflows/manifest-parity.yml"
@@ -80,8 +94,13 @@ jobs:
       fail-fast: false
       matrix:
         project:
-          # The package's tests: the C# manifest reader and the app environment against the golden files.
-          - { name: Altinn.App.Aspire, dir: localtest/aspire/Altinn.App.Aspire }
+          # The package's tests: the C# manifest reader, the app environment and the local run's decision against the
+          # golden files.
+          - { name: Altinn.App.Aspire, dir: localtest/aspire/Altinn.App.Aspire, test: tests }
+          # studioctl-server's decision of the local run against its golden file, which the package is held to too.
+          - name: studioctl-server
+            dir: localtest/studioctl/src/cli
+            test: studioctl-server-tests --filter FullyQualifiedName~Studioctl.Tests.Studioctl.LocalRun
     name: dotnet (${{ matrix.project.name }})
     steps:
       - uses: actions/checkout@v4
@@ -90,4 +109,4 @@ jobs:
           global-json-file: ${{ matrix.project.dir }}/global.json
       - name: Test
         working-directory: ${{ matrix.project.dir }}
-        run: dotnet test tests -c Release
+        run: dotnet test ${{ matrix.project.test }} -c Release
