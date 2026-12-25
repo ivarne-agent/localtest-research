@@ -332,8 +332,9 @@ local Maskinporten client", "Which Maskinporten tokens the stack trusts") and Au
   name (upstream keeps `platform-notifications` over `OTEL_SERVICE_NAME`), or goes if the stack accepts that name.
   Register still waits for altinn-auth#4056 (open).
 - **Storage sync of 2026-12-02 (to `d8a1b59`).** Storage calls `UseOtlpExporter()` itself since altinn-storage#1175,
-  so its OTLP directive site is gone (a second call throws at start); whether `OTEL_SERVICE_NAME` still wins over
-  upstream's service name, and the exporter's HttpClient logging, were not checked against the monitoring group.
+  so its OTLP directive site is gone (a second call throws at start). `OTEL_SERVICE_NAME` still wins over upstream's
+  service name (upstream adds the environment detector after its attributes; the root suite's span check found
+  `storage` with the monitoring group on `sha-cb7a254`, 2026-12-25); the exporter's HttpClient logging was not checked.
 - **Sync of 2026-12-06: Storage to `2db1d2d`, the altinn-auth group to `189fab6`.** Storage moved to .NET 11 (base
   images in the mirror). Authentication, Authorization and the Resource Registry now mirror the release image that
   `docker-bake.hcl` builds (chiseled runtime), as Access Management did; Authentication needs a writable `HOME` there
@@ -343,7 +344,17 @@ local Maskinporten client", "Which Maskinporten tokens the stack trusts") and Au
   the default stack: root 29 (1 skip), front door 86 (the known `FRONTEND_DIST` FAIL), authentication 39,
   authorization 39 (new: a decision on a real instance that needs `process/authinfo`), resource registry 43; with
   `--with access-management`, the Access Management UI 40. Not run: the other optional groups, Cypress, the Aspire
-  samples. Pending after the merge: the images workflow, then the pinned check (verify-after-sync 5.2) and `bump-tag.sh`.
+  samples.
+  **Pinned** (2026-12-25): the images workflow on `cb7a254` (run 47936718708) succeeded, all 21 research images for
+  linux/amd64 and linux/arm64; `tools/bump-tag.sh sha-cb7a254` (21 images; the golden diff only the tags), studioctl's
+  `go test ./...` and lint, and the Aspire tests (209, with the parity) pass. On the pinned images without a `--dev`
+  flag (studioctl from `go run ./cmd/dev dist` and `self install`): minimal mode root 26 and four skips, front door 95
+  (the known `FRONTEND_DIST` FAIL), Register 7 and eight skips; the default stack root 29 and one skip, front door 86
+  (the known FAIL), authentication 39, authorization 39, resource registry 43, events 27, notifications 64, profile 52,
+  Register 15, adapter `--off` 7, shared all ok; `--with access-management` the Access Management UI 40;
+  `--with dialogporten` adapter 39, Dialogporten 60, authentication 41; `--with correspondence` 79; `--with receipt`
+  27; `--with arbeidsflate --with dialogporten` Arbeidsflate 59; `--with monitoring` root 30. Not run: Cypress, the app
+  through to a PDF (4.4), the Aspire samples.
 - **studioctl, process mode with a symlinked `STUDIOCTL_HOME`.** An app started with `studioctl run` from
   `.worktrees/<task>/src/test/apps/multiple-datamodels-test` with `STUDIOCTL_HOME=/home/agent/st1235-home` (a symlink
   into `/tmp`) got `AccessTokenSettings__AccessTokenSigningKeysFolder=/../../../../../../../st1235-home/data/infra/localtest-v2/certs/`,
