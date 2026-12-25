@@ -17,6 +17,7 @@ Section ordering: Added, Changed, Fixed, Removed, Security, Deprecated.
     - `--host` and `--port` serve it on another address
     - `--dev-<container>` builds a container from a Dockerfile
 - `studioctl app run` and `studioctl app env` against `localtest-v2` give the app a Maskinporten client for the stack's own Maskinporten, so service-owner requests work at any `--host` and `--port` without a client of yours. A client you store with `studioctl app maskinporten set` is used instead, and the stack accepts its test or production Maskinporten tokens too. v8 apps now read the same secrets directory as v9 apps.
+- `studioctl run` and `studioctl app env` give a v9 app its runtime directory with the `localtest-v2` stack's addresses, and while the stack runs the `platform-proxy` group (`--with platform-proxy`), its platform APIs at its own route through the platform proxy, `/platform-proxy/<org>/<app>/`, which adds the platform access token v9 apps no longer send. v8 apps keep calling the platform directly.
 
 ### Fixed
 

@@ -33,6 +33,7 @@ func TestTheAccessManagementLinksFollowTheAccessManagementGroup(t *testing.T) {
 		},
 		arbeidsflate:     true,
 		accessManagement: false,
+		platformProxy:    false,
 	}
 	if links := accessManagementLinks(envtopology.NewLocal("8000"), &signing); len(links) != 0 {
 		t.Fatalf("without the group: %v, want none", links)

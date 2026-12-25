@@ -244,7 +244,7 @@ func (s *Service) runEnv(
 			return nil, err
 		}
 	}
-	values := localPlatformValues(current, topology, appFrontendAssetBaseUrl, onStack)
+	values := localPlatformValues(current, topology, appFrontendAssetBaseUrl, onStack, appID)
 	if err = writeRuntimeDirectory(paths.runtimeDir, versionSetup, values); err != nil {
 		return nil, fmt.Errorf("write the runtime directory: %w", err)
 	}
@@ -294,6 +294,7 @@ func newStackRun(state localtestv2.State, signing accessTokenSigning) *stackRun 
 		signing:          signing,
 		arbeidsflate:     arbeidsflateUp(state),
 		accessManagement: accessManagementUp(state),
+		platformProxy:    state.Runs(localtestv2.PlatformProxyContainer),
 	}
 }
 

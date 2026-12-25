@@ -32,6 +32,9 @@ type stackRun struct {
 	// accessManagement is set while localtest-v2 runs the access-management group, the Access Management GUI (am.ui)
 	// the party switch and the access management link go to.
 	accessManagement bool
+	// platformProxy is set while localtest-v2 runs the platform-proxy group, which adds the platform access token
+	// that the platform's APIs require and the v9 app libraries no longer send (altinn-studio#22656).
+	platformProxy bool
 }
 
 // v8 compatibility: accessTokenSigning is the certificate an app-lib 8 app signs its platform access tokens with;
@@ -80,7 +83,9 @@ func newAppRunEnv(
 	env := newAppEnv(current)
 	env.addRunDefaults(kestrelURL, secretsDir, keysDir)
 	env.addV8Defaults(secretsDir, stack)
-	env.addPlatformDefaults(topology, appFrontendAssetBaseUrl, stack)
+	// v8 compatibility: a v8 app calls the platform directly, also while the platform proxy runs: it signs its own
+	// platform access tokens, and the proxy signs for one service owner (ttd) only.
+	env.addPlatformDefaults(topology, appFrontendAssetBaseUrl, stack, "")
 	env.addOTLPDefaults(otlpEndpoint)
 	return env.entries()
 }
@@ -103,16 +108,33 @@ func (e appEnv) addV8Defaults(secretsDir string, stack *stackRun) {
 
 // localPlatformValues is the value of each key of runtime configuration that studioctl gives a local run, by the name
 // of the environment variable that sets it in the setup v8 apps have, such as PlatformSettings__ApiStorageEndpoint.
-// A variable from the shell wins, as it does for a v8 app. stack is set while localtest-v2 runs.
+// A variable from the shell wins, as it does for a v8 app. stack is set while localtest-v2 runs; while it runs the
+// platform proxy, the app's platform APIs are its own route on the front door, as in a runtime cluster the proxy
+// stands between the app and the platform.
 func localPlatformValues(
 	current []string,
 	topology envtopology.Local,
 	appFrontendAssetBaseUrl string,
 	stack *stackRun,
+	appID string,
 ) map[string]string {
 	env := newAppEnv(current)
-	env.addPlatformDefaults(topology, appFrontendAssetBaseUrl, stack)
+	env.addPlatformDefaults(topology, appFrontendAssetBaseUrl, stack, platformAPIBase(topology, stack, appID))
 	return env.values
+}
+
+// platformProxyPath is the front door's route to the platform proxy, /platform-proxy/{org}/{app}/{api}/...: the
+// front door sets the app's identity from the address, as Linkerd sets it from the connection in a runtime cluster.
+const platformProxyPath = "/platform-proxy/"
+
+// platformAPIBase is where an app on a runtime version calls the platform's APIs: through the platform proxy, at the
+// app's own route, while localtest-v2 runs it, and "" (the platform's public base) otherwise. This is the one place
+// that decides it.
+func platformAPIBase(topology envtopology.Local, stack *stackRun, appID string) string {
+	if stack == nil || !stack.platformProxy || appID == "" {
+		return ""
+	}
+	return topology.PublicBaseURL(envtopology.ComponentPlatform) + platformProxyPath + appID
 }
 
 func newAppEnv(current []string) appEnv {
@@ -153,14 +175,19 @@ func (e appEnv) addRunDefaults(kestrelURL string, secretsDir string, keysDir str
 	e.setDefault(envKestrelURL, kestrelURL)
 }
 
-// addPlatformDefaults sets the platform values every setup gets.
+// addPlatformDefaults sets the platform values every setup gets. apiBase is where the app calls the platform's APIs,
+// "" for the platform itself (platformAPIBase); the browser's pages (sign-in, logout) are always the platform's own.
 func (e appEnv) addPlatformDefaults(
 	topology envtopology.Local,
 	appFrontendAssetBaseUrl string,
 	stack *stackRun,
+	apiBase string,
 ) {
 	endpoints := newAppEndpointConfig(topology)
 	api := endpoints.platform
+	if apiBase != "" {
+		api = apiBase
+	}
 	if appFrontendAssetBaseUrl != "" {
 		e.values["AppSettings__AppFrontendAssetBaseUrl"] = appFrontendAssetBaseUrl
 	}

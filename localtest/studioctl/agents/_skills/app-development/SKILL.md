@@ -253,6 +253,10 @@ Altinn Studio platform components.
   `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and `AppSettings__UseOpenTelemetry=true` in the environment of
   `studioctl run`. A v9 app exports over gRPC, which the front door's `/otlp` does not take, so its own telemetry is
   not in the files. See "Telemetry files in minimal mode" below.
+- `studioctl env up -r localtest-v2 --with platform-proxy` adds the platform proxy, which adds the platform access token
+  that the platform's APIs require and v9 app libraries no longer send. While it runs, `studioctl run` and `app env`
+  give a v9 app its platform APIs at its own route, `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/`.
+  Without it, a v9 app gets `403` from Register and Profile on the default stack. The proxy signs for `ttd` only.
 - `studioctl env up -r localtest-v2 --host <name> --port <n>` runs the stack on `http://<name>:<n>` instead of
   `http://local.altinn.cloud:8000`, and `--port 0` picks a free port. `env status` prints where it serves the platform, and `run`,
   `app env` and the other `env` commands use it. `run --mode container` is refused there, since it works only at the
