@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Spans in the monitoring group's trace store, for the components' OTLP checks (TODO.md task 53: a component exports
 # over OTLP exactly when OTEL_EXPORTER_OTLP_ENDPOINT is set, which studioctl does while the collector runs, with
-# OTEL_SERVICE_NAME set to the manifest name). Source it; it defines four functions and sets nothing else:
+# OTEL_SERVICE_NAME set to the manifest name). Source it; it defines six functions and sets nothing else:
 #
 #   localtest_monitoring_up BASE          status 0 when the front door at BASE routes Grafana (the monitoring group is up)
 #   localtest_traceparent                 prints "TRACE_ID TRACEPARENT": a new sampled trace id and a W3C traceparent
@@ -12,6 +12,11 @@
 #                                         polls localtest_spans until it prints a server span (default 90 s; the exporters
 #                                         batch for up to 5 s and VictoriaTraces makes spans searchable about 30 s later)
 #                                         and prints its last answer
+#   localtest_server_traces BASE SERVICE [MINUTES]
+#                                         prints the trace ids of SERVICE's server spans in the last MINUTES (default
+#                                         10), newest first, one per line: an app's own traces, which it starts for each
+#                                         incoming request (app-lib's root request spans)
+#   localtest_trace_services BASE TRACE   prints "service:count" for every service.name with spans in TRACE, sorted
 #
 # The spans are read from VictoriaTraces through Grafana's datasource proxy (LogsQL), as the front door's check does
 # (../../localtest/smoke-test.sh).
@@ -48,4 +53,26 @@ localtest_wait_spans() {
     sleep 1
   done
   printf '%s\n' "$found"
+}
+
+localtest_server_traces() {
+  local base=${1:?localtest_server_traces: BASE} service=${2:?localtest_server_traces: SERVICE} minutes=${3:-10}
+  curl -s -m 10 "$base/grafana/api/datasources/proxy/uid/altinn-studio-traces-logsql/select/logsql/query" \
+    --data-urlencode "query=_time:${minutes}m \"resource_attr:service.name\":=\"$service\" kind:=2 | fields _time, trace_id | sort by (_time desc)" \
+    | python3 -I -c 'import sys, json
+seen = []
+for l in sys.stdin:
+    t = json.loads(l)["trace_id"] if l.strip() else ""
+    if t and t not in seen:
+        seen.append(t)
+print("\n".join(seen))' 2>/dev/null
+}
+
+localtest_trace_services() {
+  local base=${1:?localtest_trace_services: BASE} trace=${2:?localtest_trace_services: TRACE}
+  curl -s -m 10 "$base/grafana/api/datasources/proxy/uid/altinn-studio-traces-logsql/select/logsql/query" \
+    --data-urlencode "query=_time:30m trace_id:=\"$trace\" | stats by (\"resource_attr:service.name\") count() n" \
+    | python3 -I -c 'import sys, json
+r = [json.loads(l) for l in sys.stdin if l.strip()]
+print(" ".join(sorted(x["resource_attr:service.name"] + ":" + x["n"] for x in r)))' 2>/dev/null
 }
