@@ -89,4 +89,4 @@ triage, build and verify; the agent finishes it by hand as [`docs/vendor-sync.md
 describes. `sync` writes upstream's blobs for the paths, then carries each patch over (a clean cherry-pick rewrites it
 with fresh context and its `Against` line; a conflict keeps the old text and is reported). Then `../go-test.sh` (both
 builds), the image (`podman build -t localtest-v2-dev-platform-proxy .` from the component folder) and
-`../smoke-test.sh` against a stack with `--with platform-proxy`.
+`../smoke-test.sh` against the default stack (with `--dev-platform-proxy`).

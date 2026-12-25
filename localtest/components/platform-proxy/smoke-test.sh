@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Smoke test for the platform proxy (task 71) in the running stack, through the front door.
-#   studioctl env up -r localtest-v2 --with platform-proxy   (or --with everything; .WithPlatformProxy() under Aspire)
+#   studioctl env up -r localtest-v2                         (the default stack; AddAltinnLocaltest() under Aspire)
 #   ./smoke-test.sh [BASE]                                   (default http://local.altinn.cloud:8000)
+# Minimal mode has no proxy container: the front door answers the route itself, which localtest/smoke-test.sh checks;
+# this test says so and exits 0.
 #
 # In order: the proxy is part of the stack and its liveness probe answers; a probe app is registered with the front door
 # (its route is kept although provisioning it fails: nothing answers at its address) and becomes known to the proxy;
@@ -65,11 +67,15 @@ FORGED="eyJhbGciOiJub25lIn0.eyJpc3MiOiJ0dGQiLCJ1cm46YWx0aW5uOmFwcCI6Im90aGVyIn0.
 OTHER_ID="ttd-other-app-deployment.default.serviceaccount.identity.linkerd.cluster.local"
 
 # --- the proxy in the stack
-curl -s "$BASE/localtest/api/routes" | check "the front door has an address for platform-proxy (the group runs)" \
-  'any(r["service"] == "platform-proxy" and r["address"] for r in d["platform"])'
 PROXY_ADDRESS=$(curl -s "$BASE/localtest/api/routes" | python3 -c 'import json,sys; print(next((r["address"] for r in json.load(sys.stdin)["platform"] if r["service"] == "platform-proxy"), "") or "")' 2>/dev/null)
+if [[ $PROXY_ADDRESS == emulated ]]; then
+  echo "minimal mode: the front door answers the platform proxy's route itself; localtest/smoke-test.sh checks it"
+  exit 0
+fi
+curl -s "$BASE/localtest/api/routes" | check "the front door has an address for platform-proxy (the default stack)" \
+  'any(r["service"] == "platform-proxy" and r["address"] for r in d["platform"])'
 if [[ -z "$PROXY_ADDRESS" ]]; then
-  echo "platform-proxy is not running: start the stack with --with platform-proxy"
+  echo "platform-proxy is not running: start the default stack, studioctl env up -r localtest-v2"
   echo "$OK ok, 1 FAIL"
   exit 1
 fi

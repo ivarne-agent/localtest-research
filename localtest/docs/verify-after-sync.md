@@ -257,7 +257,7 @@ Image builds behind the proxy are covered in the Dockerfiles themselves (for exa
 
 ### 3.5 One stack at a time, and the lock
 
-The machine runs one stack: memory is the limit (2.7 GB used with the 13 default containers idle; 4.1 GiB available
+The machine runs one stack: memory is the limit (2.7 GB used with the 13 default containers idle before the platform proxy joined them, about 20 MB more; 4.1 GiB available
 after `--with everything` started, 2.0 GiB with an app and Chromium on top: tasks 38 and 53), and both runtimes
 (studioctl and an Aspire AppHost) need port 8000. Agents share the machine through a lock file. Wait for it, then take
 it atomically:
@@ -297,7 +297,8 @@ ls "$STUDIOCTL_HOME/data/infra/localtest-v2/telemetry" 2>&1   # No such file or 
 
 - `env up`: five containers (`localtest`, `postgres`, `storage`, `workflow-engine`, `otel-files`), about 6 s (task 55);
   `env status` says "running (minimal mode)" and lists the emulated services (register, profile, authentication,
-  authorization, access-management, events, resource-registry, notifications, pdf3).
+  authorization, access-management, events, resource-registry, notifications, platform-proxy, pdf3; platform-proxy since
+  task 71: the front door answers its route).
 - Root smoke test, about 1 s: "minimal mode: …" first, then 26 `ok`, no `FAIL`, exit 0, and four `skip` lines: the
   three checks that need real authorization decisions and the OTLP span check (no `monitoring` group). Without
   Podman the Storage log check is skipped too.
@@ -308,7 +309,7 @@ ls "$STUDIOCTL_HOME/data/infra/localtest-v2/telemetry" 2>&1   # No such file or 
 - Memory: the five containers about 0.64 GB by `podman stats` (Postgres 249 MB, Storage 148, the engine 128,
   `otel-files` 81, the front door 33).
 
-Also useful in minimal mode: `localtest/smoke-test.sh` (one check per emulated service; 95 `ok` and the one known
+Also useful in minimal mode: `localtest/smoke-test.sh` (one check per emulated service and the platform proxy's emulated route; 100 `ok` since task 71, 95 before, and the one known
 `FAIL`, 6.1, on 2026-10-27) and
 `components/register/smoke-test.sh http://local.altinn.cloud:8000` (the emulated Register).
 
@@ -326,13 +327,13 @@ app registered (6.6).
 
 **Expected:**
 
-- `env up`: 13 containers, `env status` lists them `running`; 17 s with the images present (2026-10-27), 43 s with
-  pulls (task 27).
+- `env up`: 14 containers (13 before the platform proxy joined the default stack, task 71), `env status` lists them
+  `running`; 17 s with the images present (2026-10-27), 43 s with pulls (task 27).
 - Root smoke test, about 3 s: 29 `ok`, no `FAIL`, exit 0, one `skip` line (the OTLP span check;
   with the `monitoring` group it runs and makes 30).
 - `localtest/smoke-test.sh`, about 6 s: 86 `ok` and one `FAIL`, `app-frontend bundle with CORS (needs FRONTEND_DIST)`
   (6.1), exit 1.
-- Memory: the 13 containers 1.7 GB by `podman stats`. Release the .NET build servers that section 2 left behind
+- Memory: the 13 containers 1.7 GB by `podman stats` (2026-10-27; the platform proxy adds 13-26 MB). Release the .NET build servers that section 2 left behind
   before the stack levels, when no other agent is building: `dotnet build-server shutdown` (on 2026-10-27 the
   compiler server and three MSBuild nodes held 1.5 GB, and `free -m` showed 1.5 GB available with the default stack).
 
@@ -348,13 +349,12 @@ if memory is short. `--with everything --with monitoring` was 27 containers with
 
 | Group (`env up -r localtest-v2 …`) | Suites, from `$L`                                                                                                                                                                                                                                                      | Last recorded result                                                                                                                                                                                   |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| none (default)                     | `components/{authentication,authorization,events,notifications,profile,resource-registry}/smoke-test.sh`, `components/register/smoke-test.sh http://local.altinn.cloud:8000`, `components/dialogporten-adapter/smoke-test.sh --off`, `components/shared/smoke-test.sh` | authentication 39 (41 with `dialogporten`), authorization 39 (2026-12-06, with the instance check through `process/authinfo`), events 37 (2026-12-25), notifications 64, profile 52, resource registry 43, register 15, adapter `--off` 7, shared "all ok" |
+| none (default)                     | `components/{authentication,authorization,events,notifications,platform-proxy,profile,resource-registry}/smoke-test.sh` (platform-proxy's starts a second proxy container and a capture server on the host for its last checks; needs podman and python3), `components/register/smoke-test.sh http://local.altinn.cloud:8000`, `components/dialogporten-adapter/smoke-test.sh --off`, `components/shared/smoke-test.sh` | authentication 43 (2026-12-25, the ID-porten exchange fix; 41 with `dialogporten` before it), authorization 39 (2026-12-06, with the instance check through `process/authinfo`), events 37 (2026-12-25), platform-proxy 19 (task 71, 2026-12-25), notifications 64, profile 52, resource registry 43, register 15, adapter `--off` 7, shared "all ok" |
 | `--with dialogporten`              | `components/dialogporten-adapter/smoke-test.sh` **before** `components/dialogporten/smoke-test.sh` (6.7)                                                                                                                                                               | adapter 39, dialogporten 60                                                                                                                                                                            |
 | `--with correspondence`            | `components/correspondence/smoke-test.sh` (`CORRESPONDENCE_RESTART=1` adds the restart)                                                                                                                                                                                | 79 (task 65, 2026-10-29: `--with correspondence` alone, 17 containers)                                                                                                                                 |
 | `--with receipt`                   | `components/receipt/smoke-test.sh`                                                                                                                                                                                                                                     | 27                                                                                                                                                                                                     |
 | `--with arbeidsflate`              | `components/arbeidsflate/smoke-test.sh`                                                                                                                                                                                                                                | 59 (task 68, 2026-10-30, with `--with everything`)                                                                                                                                                     |
 | `--with access-management`         | `components/access-management-ui/smoke-test.sh`                                                                                                                                                                                                                        | 40 (task 68, 2026-10-30: `--with access-management` alone and `--with everything`)                                                                                                                     |
-| `--with platform-proxy`            | `components/platform-proxy/smoke-test.sh` (starts a second proxy container and a capture server on the host for its last checks; needs podman and python3)                                                                                                         | 19 (task 71, 2026-12-25, `--with platform-proxy --dev-platform-proxy`)                                                                                                                               |
 | `--with monitoring`                | every suite above adds one OTLP span check; root 30                                                                                                                                                                                                                    | task 53, 2026-10-26 (counts in task 53)                                                                                                                                                     |
 
 Counts are from 2026-10-21 to 2026-11-04 (README "Tests" and tasks 21, 27, 53, 65, 68 and 69); they grow when a suite
@@ -413,8 +413,8 @@ source needs the flag), then `ls -R "$STUDIOCTL_HOME/apps/<org>/<app>/runtime"` 
 `20-environment.json` with the platform APIs on `/platform-proxy/<org>/<app>/`) and an instance as user 1337
 (`instanceOwnerPartyId=501337`). **Expected** (2026-12-25): the app starts, registers and provisions. Without the
 platform proxy its first platform call (Register `partylist`) fails, and the instance answers 404 "Unknown party";
-with `--with platform-proxy --dev-platform-proxy --dev-localtest` (until the proxy is pinned and in `default`) the
-instance answers 201, and the app's log shows every platform call through its proxy route answered 200 or 201.
+with the proxy (in the default stack since task 71) the instance answers 201, and the app's log shows every platform
+call through its proxy route answered 200 or 201. In minimal mode the front door answers the route: 201 as well.
 
 ### 4.5 The platform regression (Cypress)
 

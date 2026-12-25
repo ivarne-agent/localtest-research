@@ -10,10 +10,13 @@ sign-in and instantiation fail). This component runs the real Go code, built wit
 three Kubernetes inputs without Kubernetes (task 71; the owner, 2026-12-25: "Add the platform proxy, but use the real
 .go code, not something hacked together in C#").
 
-It is the **optional group `platform-proxy`** (`studioctl env up -r localtest-v2 --with platform-proxy`, `--with
-everything`, or `.WithPlatformProxy()` in an Aspire AppHost; the owner, 2026-12-25: "make it optional at least"). It is
-stateless and small: one Go binary on `scratch`, no database, nothing provisioned. Minimal mode has no proxy: its
-emulated Register and Profile check no token.
+It is part of the **default stack** (the owner, 2026-12-25: "Make it default once the image is pinned, and remove the
+fallback code"; it began as an optional group, see "Verified", "Cost"). It is stateless and small: one Go binary on `scratch`, no
+database, nothing provisioned. Minimal mode runs no proxy container: the runners give `platform-proxy` the front door's
+address there, as for every emulated service, and the front door answers the same route itself
+(`localtest/Emulation/PlatformProxyEmulation.cs`): a registered app's `/platform-proxy/<org>/<app>/<api>/…` is answered
+as `/<api>/…` by the emulated services, which check no token, and an unregistered app gets the same `404`. So an app's
+platform base is `{origin}/platform-proxy/<org>/<app>/` in both modes.
 
 | Path                                                                          | What                                                                                                                                                                                                    |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -110,17 +113,27 @@ app signs its own token and works on either address: through the proxy its token
 **Set by the runners** (since the studioctl re-baseline onto altinn-studio `c4e645bea2`, 2026-12-25). v9 apps of the
 monorepo's main take those endpoints from a runtime directory (`runtime-config/20-environment.json`,
 altinn-studio#22365, #22373) and refuse to start without one. `studioctl run`, `studioctl app env` and the Aspire
-package write it, and against the stack the app's nine platform API endpoints are always its route here (the owner,
-2026-12-25: the proxy goes into the default group once its image is pinned) (`platformAPIBase` in studioctl's `internal/cmd/app/env.go`,
-`AppEnvironment.PlatformApiBase` in the package). The proof below predates that and wrote the runtime directory by
-hand. One runtime serves
-v8 and v9 apps; if v8 apps are kept on direct addresses, that line is marked `// v8 compatibility: …` (the owner,
-2026-12-25).
+package write it, and against the stack, in both modes, the app's nine platform API endpoints are always its route
+here (`platformAPIBase` in studioctl's `internal/cmd/app/env.go`, `AppEnvironment.PlatformApiBase` in the package): the
+proxy is in the default stack and minimal mode's front door answers the route, so neither runner asks whether the proxy
+runs. The first proof below predates that and wrote the runtime directory by hand. v8 apps stay on direct addresses,
+marked `// v8 compatibility: …` in both runners, because the proxy signs for `ttd` only (Differences 1): a v8 app of
+another org that works directly would get `403` through it.
 
 ## Differences from production
 
 1. One proxy for one service owner (`ttd`), in front of plain http, without Linkerd: the front door sets the identity
-   from the app's route.
+   from the app's route. **Known gap: apps of other orgs.** A runtime cluster belongs to one service owner, so
+   production runs one proxy per org: upstream reads `PLATFORM_PROXY_SERVICEOWNER` once
+   (`cmd/platform-proxy/config.go`) and fixes it into `accesstoken.NewIssuer` and `identity.NewApps` (`main.go`), and
+   `identity.appOf` refuses a release of another org (`not_an_app`, `403`). The fake clientset cannot widen that. The
+   stack, unlike a cluster, hosts apps of any org, so the faithful local form is one unmodified proxy per org: the
+   planned shape (the owner, 2026-12-25, TODO.md task 71) is a small supervisor of our own in this container (outside
+   `vendor/`) that starts one proxy process per org the front door has registered apps for, each with its own
+   `PLATFORM_PROXY_SERVICEOWNER` and ports, and routes to it by the org in the path or `l5d-client-id` (13-26 MB per
+   process). Rejected: a container per org started by the runners (the manifest knows no orgs), and a per-request
+   service owner upstream (not production's model). Until then v8 apps stay on direct addresses, and a v9 app of
+   another org gets `403` against the default stack (minimal mode's emulated route serves every org).
 2. The Kubernetes objects come from the fake clientset: the front door's registered apps and the stack's certificate.
 3. `/health/ready` and `/health/platform` answer `503 Not ready` for as long as the proxy runs: upstream's upstream
    check dials TLS, which plain http never answers (`../../upstreaming/platform-proxy.md`, phase 1). The stack probes
@@ -129,12 +142,35 @@ v8 and v9 apps; if v8 apps are kept on direct addresses, that line is marked `//
 
 ## Tests
 
-`./go-test.sh`: both builds, with upstream's unit tests and the fake's. `./smoke-test.sh [BASE]` needs `--with
-platform-proxy`, see its header.
+`./go-test.sh`: both builds, with upstream's unit tests and the fake's. `./smoke-test.sh [BASE]` against the default
+stack, see its header (in minimal mode it says so and exits 0: the front door's `localtest/smoke-test.sh` checks the
+emulated route).
 
 ## Verified
 
-2026-12-25, task 71, on this machine (4 cores, 8 GB, arm64, Podman), the default stack at `sha-cb7a254` with
+**In the default stack** (2026-12-25, task 71, the owner's "Make it default"; branch `proxy-default`), this machine:
+
+- **Pinned** (`sha-199462a`, the proxy's first image; studioctl of the pin commit, where the group was still optional,
+  no `--dev-` flag): with `--with platform-proxy` the smoke test 19 of 19.
+- **Default** (studioctl with the flip, `--dev-localtest`, the pinned proxy image): 14 containers, no flag; the smoke
+  test 19 of 19. With the container stopped the route answers the default stack's `503` ("Component not answering",
+  `group` null). A v9 app of main (`src/test/apps/expression-validation-test` at altinn-studio `c4e645bea2`,
+  `studioctl run --runtime-version 9`): `profile/user` 200, `POST instances` 201 for user 1337.
+- **Minimal** (`--minimal --dev-localtest`): `env status` lists `platform-proxy` as emulated; the same v9 app
+  `profile/user` 200 and `POST instances` 201, its calls to storage, register, profile, authorization and
+  accessmanagement on `/platform-proxy/ttd/expression-validation-test/`, none answered 4xx/5xx. With the pinned front
+  door instead, the flip's studioctl cannot start minimal mode (the front door refuses `services__platform-proxy__http__0`
+  as its own address: it had no emulation for it), so the flip needs the next images build.
+- **A v8 app through the proxy**: the Aspire sample (`ttd/testapp`, app-lib 8.12.15) under `studioctl run` with its
+  nine proxy-routed `PlatformSettings__Api*Endpoint`s set by hand to `/platform-proxy/ttd/testapp/<api>/api/v1/`
+  (`ApiPdf2Endpoint` stays on pdf3's host, which the proxy does not route): `profile/user` 200, allowed parties 200,
+  `POST instances` 201 for user 20001, `process/next` 200 and the process ended; the app's HTTP log shows every
+  platform call (storage, register, profile, authorization) on the proxy route, all 2xx. The proxy replaced the app's
+  own token. Not exercised by the sample: events, notifications, correspondence, accessmanagement, authentication.
+- **Not run**: the stack under Aspire (unit tests and the golden comparison only), a browser sign-in, Cypress, an app of
+  another org.
+
+**As an optional group** (the first proof), 2026-12-25, task 71, on this machine (4 cores, 8 GB, arm64, Podman), the default stack at `sha-cb7a254` with
 `--with platform-proxy --dev-platform-proxy --dev-localtest` (the front door with the route):
 
 - **Builds**: `go-test.sh` passes both builds (upstream's 7 packages with tests `ok` without and with the tag, the
@@ -158,8 +194,7 @@ platform-proxy`, see its header.
 - **Minimal mode**: `--minimal --with platform-proxy` is refused (the optional groups need the real services); without
   the proxy the emulated `partylist` and `users/1337` answer 200 without a token, and frontend-test with its endpoints
   on the platform instantiates (201).
-- **Without the group**: the route answers 503 "Component not running" naming the group, `--with platform-proxy` and
-  `.WithPlatformProxy()`. Root smoke test 29 and the known skip; `localtest/smoke-test.sh` 86 and the known
+- **Without the group** (then): the route answered the group's 503. Root smoke test 29 and the known skip; `localtest/smoke-test.sh` 86 and the known
   `FRONTEND_DIST` FAIL (verify-after-sync section 6).
 - **Cost** (for the owner's default-or-optional question): image 84.7 MB on disk, 31.6 MB gzipped (`podman save`; Redis
   39.9 / 15.9 MB, the front door 35.4 / 14.7 MB); 26 MB resident after the smoke test, 13.5 MB after 900 calls (front

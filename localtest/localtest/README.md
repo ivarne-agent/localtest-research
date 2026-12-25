@@ -84,10 +84,12 @@ In order:
    (Home), and `GET /mockporten/api/GetPlatformAccessToken` with, for now, `GET /api/GetPlatformAccessToken`
    ([Test tool](#test-tool-mockporten)).
 4. **The platform proxy's route** (task 71): `/platform-proxy/{org}/{app}/{api}/…` → `platform-proxy` as `/{api}/…`,
-   only for a registered app (a 404 problem otherwise; the 503 naming the `platform-proxy` group when it is off), with
+   only for a registered app (a 404 problem otherwise; the default stack's 503 when the container is down), with
    every `l5d-` header of the request removed and `l5d-client-id` set to the app's service account's Linkerd identity
    (`<org>-<app>-deployment.default.serviceaccount.identity.linkerd.cluster.local`), as Linkerd sets it in a runtime
    cluster; `Proxy/PlatformProxyRoute.cs`, [`../components/platform-proxy/README.md`](../components/platform-proxy/README.md).
+   In minimal mode the route is emulated: the same 404, and for a registered app the prefix removed and the request
+   answered as `/{api}/…` ([`Emulation/`](Emulation/README.md)).
 5. **App routes**: `/{org}/{app}/…` → the registered address, path unchanged.
 6. **Platform prefixes** on any other host, matched on segment boundaries, first match wins:
    `/dialogporten/graphql` → `dialogporten-graphql` with the prefix rewritten to `/graphql` (APIM does the same in

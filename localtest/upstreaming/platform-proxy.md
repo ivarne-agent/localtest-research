@@ -75,7 +75,10 @@ behaviour.
   sandbox's CA bundle for `go mod download`, the `source` steps (patches, fakes), `-tags localtest`, the comment on the
   health port.
 - The manifest's `PLATFORM_PROXY_SERVICEOWNER=ttd`: one service owner per proxy, as one per runtime cluster. Apps of
-  another org get `403` from the proxy (`not_an_app`); a proxy per org would be a container per org.
+  another org get `403` from the proxy (`not_an_app`); a proxy per org would be a container per org. The fake clientset
+  cannot widen it: upstream's `identity.appOf` refuses a release of another org and `accesstoken.NewIssuer` signs with
+  the configured owner as `iss`, so serving every org needs upstream code (a local mode whose issuer is the caller's
+  org), an open decision for the owner (TODO.md task 71). Minimal mode's emulated route serves an app of any org.
 
 Coverage: 2 patches (both phase 2 items), 3 fake files (2 in items, 1 stays local), the Dockerfile's deviations (stay
 local), 1 upstream behaviour without a site (the health check, phase 1).

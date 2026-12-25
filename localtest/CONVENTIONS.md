@@ -44,7 +44,7 @@ lists the stack in three sections:
 ```
 
 - `groups` names each group's **root** containers. `default` is always on; `dialogporten`, `receipt`, `correspondence`,
-  `arbeidsflate`, `access-management` (the GUI; the API is in `default`), `platform-proxy` (task 71) and `monitoring` are optional (`monitoring` in studioctl only: the Aspire package ignores it). A group starts its roots and everything they depend on (`dependsOn`, transitively),
+  `arbeidsflate`, `access-management` (the GUI; the API is in `default`) and `monitoring` are optional (`monitoring` in studioctl only: the Aspire package ignores it). A group starts its roots and everything they depend on (`dependsOn`, transitively),
   so one group implying another is a dependency, not a group rule: `--with correspondence` starts Dialogporten's WebApi,
   Service host and Redis because Correspondence depends on them (its dialogs, and their events, which the Service host
   publishes), but not the Dialogporten GraphQL host or adapter.
@@ -83,7 +83,7 @@ runner and held to one golden snapshot, rather than a vocabulary in a file that 
 **Code.** The format: [manifest README](studioctl/src/cli/internal/localtestv2/manifest/README.md); the Go reader
 `manifest.go` beside it; the selection on the command line `internal/cmd/env/localtestv2/groups.go`
 (`--with`/`--without`), in Aspire `WithGroup` and the typed `WithDialogporten()`, `WithReceipt()`,
-`WithCorrespondence()`, `WithArbeidsflate()`, `WithAccessManagement()`, `WithPlatformProxy()`, `WithEverything()`
+`WithCorrespondence()`, `WithArbeidsflate()`, `WithAccessManagement()`, `WithEverything()`
 ([`aspire/Altinn.App.Aspire/src/AltinnLocaltestExtensions.cs`](aspire/Altinn.App.Aspire/src/AltinnLocaltestExtensions.cs)).
 
 ## Tags
@@ -256,7 +256,8 @@ publishes it as the public port (8000 by default).
   sent removed and `l5d-client-id` set to the app's service account, `<org>-<app>-deployment`, as Linkerd sets it in a
   runtime cluster: each app's own base is what names it to the proxy
   ([`components/platform-proxy/README.md`](components/platform-proxy/README.md)). `platform-proxy` is reserved as an
-  org.
+  org. The container is in the default stack; in minimal mode the front door emulates it (`services__platform-proxy__http__0`
+  is its own address, as for every emulated service) and answers the route itself, as `/{api}/…` for a registered app.
 - **Upstreams by service name** through `Microsoft.Extensions.ServiceDiscovery` with the core and the configuration
   provider only, **no pass-through**: a destination is `http://<service>`, resolved from `services__<service>__http__0`.
   A service without that variable (its group is off) answers `503` "Component not running", naming the group and the
@@ -478,9 +479,8 @@ so against this stack's production Register and Profile its nine `PlatformSettin
 cluster points at its platform proxy) go to its route on the front door,
 `{{origin}}/platform-proxy/<org>/<app>/<api>/api/v1/`, whenever it runs against localtest-v2, in full and minimal mode
 (the owner, 2026-12-25: "Make it default once the image is pinned, and remove the fallback code"). One function decides
-it, `platformAPIBase` in studioctl's `env.go` (`AppEnvironment.PlatformApiBase` in Aspire). Until the proxy is in the
-default group and minimal mode's front door answers the route, a v9 app needs `--with platform-proxy`
-(`WithPlatformProxy()`).
+it, `platformAPIBase` in studioctl's `env.go` (`AppEnvironment.PlatformApiBase` in Aspire). The proxy is in the default group, and minimal mode's front
+door answers the route itself, so neither runner asks whether the proxy runs.
 
 **v8 compatibility.** The runtime is the same for v8 and v9 apps (goal 3). Code that exists only so that app-lib 8 apps
 work carries the comment `v8 compatibility: <what and why>` (`// v8 compatibility:` in Go and C#), so that

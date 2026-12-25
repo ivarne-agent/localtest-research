@@ -313,7 +313,9 @@ golden snapshot's `minimal` case byte for byte:
 
 **What is emulated.** The localtest container answers for every HTTP container of the `default` group that minimal mode
 does not start (`AltinnLocaltestMinimalResource.Emulated`): Register, Profile, Authentication, Authorization (it
-permits everything), Access Management, Events, the Resource Registry, Notifications and PDF (one static page)
+permits everything), Access Management, Events, the Resource Registry, Notifications, PDF (one static page) and the
+platform proxy's route (an app's `/platform-proxy/{org}/{app}/{api}/…` answered as `/{api}/…`, so an app's platform
+base is the same as against the default stack, which runs the proxy)
 ([`localtest/localtest/Emulation/`](../../localtest/Emulation/README.md)). `GET localtest/api/routes` shows them as
 `emulated`, and the Home page shows a banner.
 
@@ -407,8 +409,8 @@ dashboard's variables where the development certificate is not trusted.
   and `20-environment.json` hold the same platform values a v8 app gets in its environment, below
   (`AppRuntimeDirectory`, from the contract studioctl reads, `src/common/app-contract/runtime-versions/9.json`, embedded;
   compared with every `runtimeVersionCases` entry of studioctl's golden file). Its nine platform API endpoints are its
-  route `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/` (the platform proxy, `WithPlatformProxy()` until
-  it is in the default group). An app without a
+  route `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/` (the platform proxy, in the default stack; minimal
+  mode's front door answers the same route). An app without a
   runtime version (v8) gets the environment:
 - **studioctl run's environment** (`AppEnvironment.Build`, compared with every case of studioctl's
   `app-environment.golden.json`): `ASPNETCORE_ENVIRONMENT=Development`, `STUDIOCTL_APP_RUN=1`, the platform endpoints on

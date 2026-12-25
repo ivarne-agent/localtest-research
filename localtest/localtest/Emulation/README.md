@@ -2,7 +2,7 @@
 
 The localtest container answers for the platform services itself, in memory, so that `studioctl env up -r
 localtest-v2 --minimal` runs five containers (`postgres`, `storage`, `workflow-engine`, `localtest`, `otel-files`; four under
-Aspire) instead of the default group's thirteen. Storage and the workflow engine are the real images. The design, its reasons and what is lost
+Aspire) instead of the default group's fourteen. Storage and the workflow engine are the real images. The design, its reasons and what is lost
 are in the spec, [`planned-components/minimal-emulation/README.md`](../../../planned-components/minimal-emulation/README.md);
 this page is the code's side: what this folder holds, how it plugs into the rest of the image, and the points the spec
 left open. Task 35 built it (phase 1) and proved it on the stack (phase 2, [Verified](#verified-2026-10-23-task-35-phase-2)).
@@ -18,7 +18,7 @@ run unchanged).
   `services__<name>__http__0` equal to `Localtest__SelfAddress`, default `http://localtest:8080`, compared by scheme,
   host and port ([`EmulationMode.cs`](EmulationMode.cs)). studioctl's `--minimal` sets it for every HTTP container of
   `default` that `minimal` does not start: `register`, `profile`, `authentication`, `authorization`,
-  `access-management`, `events`, `resource-registry`, `notifications`, `pdf3`.
+  `access-management`, `events`, `resource-registry`, `notifications`, `platform-proxy`, `pdf3`.
 - **No entry** is still 503 "not running"; **a foreign address** is still forwarded. Only the services the front door
   routes to count: its own entry, `services__localtest__http__0=http://localtest:8080`, which every runtime sets in
   both modes, is not a service it could forward to itself.
@@ -54,6 +54,7 @@ name.
 | Events | [`Events/`](Events/) (233) | `POST v1/app` (answers the event id as text), `POST v1/subscriptions` (`201`, echoed with an id); `GET`/`DELETE localtest/events`, `localtest/events/{id}`, `localtest/subscriptions`, `localtest/stream` | The last 1,000 events. The inspection shape is the Events component's (`items`, `next`; per event `sequenceNo`, `id`, `type`, `source`, `org`, `app`, `instance`, `status`, `cloudEvent`). The stream only keeps the connection alive in phase 1; nothing is delivered |
 | Notifications | [`Notifications/`](Notifications/) (429) | `POST v1/orders/email`, `orders/sms` (`202`, `orderId`), `POST v1/future/orders` (`201`, `notificationOrderId`, `notification.shipmentId`, `reminders`), `PUT v1/orders/{id}/cancel`, `v1/orders/{id}`, `orders/{id}/status`, `orders/{id}/notifications/{email,sms}`, `future/shipment/{id}`; `localtest/inboxes`, `localtest/inboxes/{address}`, `GET`/`DELETE localtest/messages` | Recipients from the test data: a person's e-mail and mobile number, an organisation's notification addresses or else its main unit's; `channelSchema` as a number or a name. Everything is `Delivered` (`Completed`) at once, a cancelled order `Cancelled`. The last 1,000 messages, in the component's inspection shape |
 | Resource Registry | [`ResourceRegistry/`](ResourceRegistry/) (19) | none | Every path `501` "not emulated in minimal mode": nothing in the mode calls it |
+| Platform proxy | [`PlatformProxyEmulation.cs`](PlatformProxyEmulation.cs) (35) | the route `/platform-proxy/{org}/{app}/{api}/…` (task 71) | For an app the front door has registered, the app's base is removed and the request answered as `/{api}/…` on the main host, by the emulation or forwarded to Storage; the default stack's `404` problem for any other app. Nothing is added: the emulated services check no platform access token. Not in the banner. Unlike upstream's proxy it does not refuse a path outside the platform's APIs, and it serves an app of any org (the default stack's proxy signs for `ttd` only) |
 | pdf3 | [`Pdf/`](Pdf/) (61) | the `pdf.local.altinn.cloud` host: `POST /pdf`; `GET /`, `/pdf` (a text page naming the mode); `/health/ready`, `/health/live` | Every PDF is [`minimal.pdf`](Pdf/minimal.pdf): PDF 1.4, one A4 page, "Minimal PDF without content" in Helvetica, 602 bytes, embedded in the binary. [`make-minimal-pdf.py`](Pdf/make-minimal-pdf.py) regenerates it byte for byte (`python3 -I make-minimal-pdf.py`). Other paths `404`, as pdf3 (so `/health` on that host is `404`, not the front door's) |
 
 The rest: [`Emulation.cs`](Emulation.cs) (172, `Add`, `Map`, the header, the PDF host, the catch-all, the banner),
