@@ -1,0 +1,35 @@
+localtest: parseUpstream accepts an http origin when plainHTTPUpstreamAllowed says so. A new file built without the
+localtest tag says never (upstream's rule, unchanged in production builds); the component's
+fakes/cmd/platform-proxy/upstream_localtest.go says yes when PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM is true, since the
+stack's front door, the platform the proxy forwards to, serves plain http only. Without the variable a localtest build
+keeps upstream's https rule, so upstream's TestParseUpstream passes with the tag too.
+Against Altinn/altinn-studio dfec4d2e217249ae2a7a65aadbbc4f1abbb8b88b. The Dockerfile's source stage applies every patch (git apply).
+
+diff --git a/src/Runtime/platform-proxy/cmd/platform-proxy/config.go b/src/Runtime/platform-proxy/cmd/platform-proxy/config.go
+index 37db7fd..8074b2c 100644
+--- a/src/Runtime/platform-proxy/cmd/platform-proxy/config.go
++++ b/src/Runtime/platform-proxy/cmd/platform-proxy/config.go
+@@ -53,7 +53,7 @@ func parseUpstream(value string) (*url.URL, error) {
+ 	if err != nil {
+ 		return nil, fmt.Errorf("%w: %w", errInvalidUpstream, err)
+ 	}
+-	isOrigin := upstream.Scheme == "https" &&
++	isOrigin := (upstream.Scheme == "https" || plainHTTPUpstreamAllowed()) &&
+ 		upstream.Host != "" &&
+ 		upstream.User == nil &&
+ 		(upstream.Path == "" || upstream.Path == "/") &&
+diff --git a/src/Runtime/platform-proxy/cmd/platform-proxy/upstream.go b/src/Runtime/platform-proxy/cmd/platform-proxy/upstream.go
+new file mode 100644
+index 0000000..0f02965
+--- /dev/null
++++ b/src/Runtime/platform-proxy/cmd/platform-proxy/upstream.go
+@@ -0,0 +1,9 @@
++//go:build !localtest
++
++package main
++
++// plainHTTPUpstreamAllowed reports whether the upstream may be a plain HTTP origin. Never in a cluster: the proxy sends
++// tokens upstream. A build with the localtest tag may allow it, for a local platform that has no TLS.
++func plainHTTPUpstreamAllowed() bool {
++	return false
++}

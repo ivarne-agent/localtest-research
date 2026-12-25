@@ -1,0 +1,67 @@
+localtest: where the proxy gets its Kubernetes client is a function of its own, kubernetesClient, in a new file built
+without the localtest tag, which holds upstream's code unchanged (rest.InClusterConfig and kubernetes.NewForConfig, moved
+from run in main.go). A build with the localtest tag compiles the component's fakes/cmd/platform-proxy/kubernetes_localtest.go
+instead: a client-go fake clientset that holds the accesstoken Secret from the mounted certificate file and a service
+account and a subscription key Secret for each app the front door has registered, so identity, signingsecret and
+subscriptionkey run upstream's informers and reads against it. Build tags are Go's #if LOCALTEST.
+Against Altinn/altinn-studio dfec4d2e217249ae2a7a65aadbbc4f1abbb8b88b. The Dockerfile's source stage applies every patch (git apply).
+
+diff --git a/src/Runtime/platform-proxy/cmd/platform-proxy/kubernetes.go b/src/Runtime/platform-proxy/cmd/platform-proxy/kubernetes.go
+new file mode 100644
+index 0000000..d828aaf
+--- /dev/null
++++ b/src/Runtime/platform-proxy/cmd/platform-proxy/kubernetes.go
+@@ -0,0 +1,25 @@
++//go:build !localtest
++
++package main
++
++import (
++	"fmt"
++
++	"k8s.io/client-go/kubernetes"
++	"k8s.io/client-go/rest"
++)
++
++// kubernetesClient returns a client of the Kubernetes API of the cluster the proxy runs in, with its pod's service
++// account. The proxy reads the apps' service accounts, their subscription key Secrets and the accesstoken Secret
++// through it. A build with the localtest tag gets them from another source, for a proxy that runs without Kubernetes.
++func kubernetesClient() (kubernetes.Interface, error) {
++	kubeConfig, err := rest.InClusterConfig()
++	if err != nil {
++		return nil, fmt.Errorf("configure the Kubernetes client: %w", err)
++	}
++	clientset, err := kubernetes.NewForConfig(kubeConfig)
++	if err != nil {
++		return nil, fmt.Errorf("create the Kubernetes client: %w", err)
++	}
++	return clientset, nil
++}
+diff --git a/src/Runtime/platform-proxy/cmd/platform-proxy/main.go b/src/Runtime/platform-proxy/cmd/platform-proxy/main.go
+index 8e8f6eb..e9be307 100644
+--- a/src/Runtime/platform-proxy/cmd/platform-proxy/main.go
++++ b/src/Runtime/platform-proxy/cmd/platform-proxy/main.go
+@@ -18,7 +18,6 @@ import (
+ 	"time"
+ 
+ 	"k8s.io/client-go/kubernetes"
+-	"k8s.io/client-go/rest"
+ 
+ 	"altinn.studio/platform-proxy/internal/accesstoken"
+ 	"altinn.studio/platform-proxy/internal/health"
+@@ -76,13 +75,9 @@ func run(logger *slog.Logger) error {
+ 		}
+ 	}()
+ 
+-	kubeConfig, err := rest.InClusterConfig()
++	clientset, err := kubernetesClient()
+ 	if err != nil {
+-		return fmt.Errorf("configure the Kubernetes client: %w", err)
+-	}
+-	clientset, err := kubernetes.NewForConfig(kubeConfig)
+-	if err != nil {
+-		return fmt.Errorf("create the Kubernetes client: %w", err)
++		return err
+ 	}
+ 
+ 	backgroundCtx, stopBackground := context.WithCancel(context.Background())

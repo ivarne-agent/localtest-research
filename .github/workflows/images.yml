@@ -50,6 +50,7 @@ jobs:
           - { name: arbeidsflate, context: localtest/components/arbeidsflate, file: localtest/components/arbeidsflate/Dockerfile.frontend }
           - { name: arbeidsflate-bff, context: localtest/components/arbeidsflate, file: localtest/components/arbeidsflate/Dockerfile.bff }
           - { name: access-management-ui, context: localtest/components/access-management-ui, file: localtest/components/access-management-ui/Dockerfile }
+          - { name: platform-proxy, context: localtest/components/platform-proxy, file: localtest/components/platform-proxy/Dockerfile }
           - { name: postgres, context: localtest, file: localtest/postgres/Dockerfile }
           - { name: redis, context: localtest/redis, file: localtest/redis/Dockerfile }
         platform:
@@ -90,7 +91,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        name: [localtest, register, authentication, authorization, access-management, storage, events, resource-registry, notifications, profile, dialogporten-webapi, dialogporten-graphql, dialogporten-service, dialogporten-adapter, receipt, correspondence, arbeidsflate, arbeidsflate-bff, access-management-ui, postgres, redis]
+        name: [localtest, register, authentication, authorization, access-management, storage, events, resource-registry, notifications, profile, dialogporten-webapi, dialogporten-graphql, dialogporten-service, dialogporten-adapter, receipt, correspondence, arbeidsflate, arbeidsflate-bff, access-management-ui, platform-proxy, postgres, redis]
     steps:
       - uses: actions/download-artifact@v4
         with:
