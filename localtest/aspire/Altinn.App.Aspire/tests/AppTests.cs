@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using Altinn.App.Aspire.Manifest;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Altinn.App.Aspire.Tests;
@@ -10,7 +11,7 @@ namespace Altinn.App.Aspire.Tests;
 public sealed class AppTests
 {
     private readonly SampleModel _model;
-    private readonly ProjectResource _app;
+    private readonly DotnetProjectResource _app;
 
     public AppTests()
     {

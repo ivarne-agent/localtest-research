@@ -47,9 +47,9 @@ public sealed class ModelTests
     [Fact]
     public void TheSampleAddsTheDefaultStackAndDialogporten()
     {
-        // AddProject adds the hidden app-rebuilder beside the app.
+        // AddDotnetProject adds the hidden app-rebuilder beside the app and the hidden build resource before it.
         Assert.Equal(
-            ["altinn-localtest", .. _default, .. _dialogporten, "app", "app-rebuilder"],
+            ["altinn-localtest", .. _default, .. _dialogporten, "__dotnet-project-build", "app", "app-rebuilder"],
             _model.Resources.Select(r => r.Name)
         );
         Assert.Equal(["dialogporten"], _model.Localtest.Resource.Groups);

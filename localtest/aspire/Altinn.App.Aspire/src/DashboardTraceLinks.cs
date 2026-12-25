@@ -25,7 +25,7 @@ internal static class DashboardTraceLinks
     public const string DashboardResource = "aspire-dashboard";
 
     /// <summary>
-    /// The trace URL template, the dashboard's trace detail page (<c>/traces/detail/{traceId}</c>, Aspire 13.6) on its
+    /// The trace URL template, the dashboard's trace detail page (<c>/traces/detail/{traceId}</c>, Aspire 13.6 and 17) on its
     /// browser address, or null when the AppHost runs no dashboard
     /// (<c>DisableDashboard</c>, publish mode). The endpoint is read on the localhost network, as a browser on the host
     /// opens it, not as the container would reach the host.

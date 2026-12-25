@@ -1,6 +1,7 @@
 using System.Reflection;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -20,7 +21,7 @@ internal sealed class SampleModel
     private SampleModel(
         IDistributedApplicationBuilder builder,
         IResourceBuilder<AltinnLocaltestResourceBase> platform,
-        IResourceBuilder<ProjectResource>? app
+        IResourceBuilder<DotnetProjectResource>? app
     )
     {
         Builder = builder;
@@ -44,7 +45,7 @@ internal sealed class SampleModel
         ?? throw new InvalidOperationException("A full model has no minimal resource.");
 
     /// <summary>The app, unless the model was built without it.</summary>
-    public IResourceBuilder<ProjectResource>? App { get; }
+    public IResourceBuilder<DotnetProjectResource>? App { get; }
 
     public static SampleModel Build(bool withApp = true, Action<AltinnAppOptions>? configureApp = null) =>
         Build(["dialogporten"], withApp, configureApp: configureApp);
@@ -93,7 +94,7 @@ internal sealed class SampleModel
             o.DataDirectory = dataDirectory;
             configure?.Invoke(o);
         });
-        IResourceBuilder<ProjectResource>? app = null;
+        IResourceBuilder<DotnetProjectResource>? app = null;
         if (withApps)
         {
             app = builder.AddAltinnApp<SampleAppProject>(localtest);

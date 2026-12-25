@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -49,7 +50,7 @@ public sealed class MultipleAppsTests : IAsyncLifetime
         }
     }
 
-    private static (SampleModel Model, ProjectResource App, ProjectResource App2) TwoApps()
+    private static (SampleModel Model, DotnetProjectResource App, DotnetProjectResource App2) TwoApps()
     {
         var model = SampleModel.Build(["dialogporten"], withApp: true);
         var app2 = model.Builder.AddAltinnApp<SampleApp2Project>(model.Localtest, "app2");
@@ -188,13 +189,17 @@ public sealed class MultipleAppsTests : IAsyncLifetime
         Assert.DoesNotContain(model.Resources, r => r.Name == "again");
     }
 
-    private static void Allocate(ProjectResource app, int port)
+    private static void Allocate(DotnetProjectResource app, int port)
     {
         var endpoint = Assert.Single(app.Annotations.OfType<EndpointAnnotation>());
         endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", port);
     }
 
-    private static Task<ExecuteCommandResult> Run(ProjectResource app, string command, IServiceProvider services) =>
+    private static Task<ExecuteCommandResult> Run(
+        DotnetProjectResource app,
+        string command,
+        IServiceProvider services
+    ) =>
         Assert
             .Single(app.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == command)
             .ExecuteCommand(

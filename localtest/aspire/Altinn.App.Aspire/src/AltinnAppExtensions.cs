@@ -1,6 +1,7 @@
 using Altinn.App.Aspire.Manifest;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -25,8 +26,10 @@ public static class AltinnAppExtensions
     public const string DeprovisionCommand = "deprovision";
 
     /// <summary>
-    /// Adds an Altinn app project (<c>Projects.App</c> from the AppHost's <c>#:project</c> or project reference) that
-    /// runs against <paramref name="localtest" />: the environment <c>studioctl run</c> gives an app (the platform
+    /// Adds an Altinn app project (<c>Projects.App</c>, which an AppHost on the obsolete <c>Aspire.AppHost.Sdk</c>
+    /// generates for a project reference) that runs against <paramref name="localtest" />, added by its path as
+    /// <see cref="AddAltinnApp(IDistributedApplicationBuilder, IResourceBuilder{AltinnLocaltestResourceBase}, string, string, Action{AltinnAppOptions}?)" />
+    /// adds it (Aspire 17's <c>AddDotnetProject</c>, which has no generic form): the environment <c>studioctl run</c> gives an app (the platform
     /// endpoints, host name and base URL, the OpenID well-known endpoint, the test certificate, the secrets directory
     /// with the development app codes), one HTTP endpoint on an Aspire-assigned port on every interface, its
     /// registration with the front door once the app is ready (route and provisioning), and the <c>provision</c> and
@@ -44,7 +47,7 @@ public static class AltinnAppExtensions
     /// <exception cref="InvalidOperationException">
     /// The project has no readable application metadata with an id, or its app is added already.
     /// </exception>
-    public static IResourceBuilder<ProjectResource> AddAltinnApp<TProject>(
+    public static IResourceBuilder<DotnetProjectResource> AddAltinnApp<TProject>(
         this IDistributedApplicationBuilder builder,
         IResourceBuilder<AltinnLocaltestResourceBase> localtest,
         [ResourceName] string name = "app",
@@ -53,20 +56,15 @@ public static class AltinnAppExtensions
         where TProject : IProjectMetadata, new()
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return AddAltinnApp(
-            builder,
-            localtest,
-            name,
-            new TProject().ProjectPath,
-            configure,
-            () => builder.AddProject<TProject>(name, ProjectOptions)
-        );
+        return AddApp(builder, localtest, name, new TProject().ProjectPath, configure);
     }
 
     /// <summary>
     /// Adds an Altinn app project by the path of its <c>.csproj</c> (absolute, or relative to the AppHost's
-    /// directory), as <see cref="AddAltinnApp{TProject}" /> does: for an AppHost without the generated
-    /// <c>Projects.*</c> metadata.
+    /// directory), as <see cref="AddAltinnApp{TProject}" /> does: the form for an AppHost on <c>Microsoft.NET.Sdk</c>
+    /// with the <c>Aspire.Hosting.AppHost</c> package, which Aspire 17 recommends and which generates no
+    /// <c>Projects.*</c> metadata. Aspire builds the project when the AppHost starts
+    /// (<c>AddDotnetProject</c>).
     /// </summary>
     /// <param name="builder">The AppHost's builder.</param>
     /// <param name="localtest">
@@ -80,7 +78,7 @@ public static class AltinnAppExtensions
     /// <exception cref="InvalidOperationException">
     /// The project has no readable application metadata with an id, or its app is added already.
     /// </exception>
-    public static IResourceBuilder<ProjectResource> AddAltinnApp(
+    public static IResourceBuilder<DotnetProjectResource> AddAltinnApp(
         this IDistributedApplicationBuilder builder,
         IResourceBuilder<AltinnLocaltestResourceBase> localtest,
         string projectPath,
@@ -91,14 +89,7 @@ public static class AltinnAppExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
         var fullPath = Path.GetFullPath(projectPath, builder.AppHostDirectory);
-        return AddAltinnApp(
-            builder,
-            localtest,
-            name,
-            fullPath,
-            configure,
-            () => builder.AddProject(name, fullPath, ProjectOptions)
-        );
+        return AddApp(builder, localtest, name, fullPath, configure);
     }
 
     private static void ProjectOptions(ProjectResourceOptions options)
@@ -109,13 +100,12 @@ public static class AltinnAppExtensions
         options.ExcludeKestrelEndpoints = true;
     }
 
-    private static IResourceBuilder<ProjectResource> AddAltinnApp(
+    private static IResourceBuilder<DotnetProjectResource> AddApp(
         IDistributedApplicationBuilder builder,
         IResourceBuilder<AltinnLocaltestResourceBase> localtest,
         string name,
         string projectPath,
-        Action<AltinnAppOptions>? configure,
-        Func<IResourceBuilder<ProjectResource>> addProject
+        Action<AltinnAppOptions>? configure
     )
     {
         ArgumentNullException.ThrowIfNull(localtest);
@@ -147,7 +137,7 @@ public static class AltinnAppExtensions
         var decision = AppRuntimeVersion.Decide(appRoot, options.RuntimeVersion);
         var runtimeVersion = AppRuntimeVersion.Of(decision, name);
 
-        var app = addProject();
+        var app = builder.AddDotnetProject(name, projectPath, ProjectOptions);
         // One endpoint without a proxy: Aspire assigns the port (the same for Port and TargetPort), and the app listens
         // on every interface (ASPNETCORE_URLS uses the target host), so the front door reaches it through the host
         // gateway. The template's appsettings.json names a Kestrel endpoint, which wins over ASPNETCORE_URLS, so the
@@ -367,7 +357,7 @@ public static class AltinnAppExtensions
     private static void AddProvisioning(
         IDistributedApplicationBuilder builder,
         IResourceBuilder<AltinnLocaltestResourceBase> localtest,
-        IResourceBuilder<ProjectResource> app,
+        IResourceBuilder<DotnetProjectResource> app,
         AppId appId,
         EndpointReference endpoint,
         AltinnAppOptions options

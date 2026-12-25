@@ -1,7 +1,5 @@
-#:sdk Aspire.AppHost.Sdk@13.6.2
+#:package Aspire.Hosting.AppHost@17.0.2
 #:project ../../../Altinn.App.Aspire/src/Altinn.App.Aspire.csproj
-#:project ../App/App.csproj
-#:project ../App2/App2.csproj
 
 // The sample apps ttd/testapp and ttd/testapp2 against the localtest platform in minimal mode, as
 // `studioctl env up -r localtest-v2 --minimal` runs it: four containers (postgres, storage, workflow-engine and the
@@ -20,7 +18,7 @@ using Altinn.App.Aspire;
 var builder = DistributedApplication.CreateBuilder(args);
 
 var localtest = builder.AddAltinnLocaltestMinimal();
-builder.AddAltinnApp<Projects.App>(localtest);
-builder.AddAltinnApp<Projects.App2>(localtest, "app2");
+builder.AddAltinnApp(localtest, "../App/App.csproj");
+builder.AddAltinnApp(localtest, "../App2/App2.csproj", "app2");
 
 await builder.Build().RunAsync();

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using Altinn.App.Aspire.Manifest;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 
 namespace Altinn.App.Aspire.Tests;
 
@@ -17,7 +18,8 @@ public sealed class MinimalModeTests
     [Fact]
     public void TheMinimalSampleIsTheParentTheFourContainersAndBothApps()
     {
-        // AddProject adds the hidden <name>-rebuilder beside each app.
+        // AddDotnetProject adds the hidden <name>-rebuilder beside each app, and one hidden build resource
+        // (__dotnet-project-build) that builds every app before it starts.
         Assert.Equal(
             [
                 "altinn-localtest-minimal",
@@ -25,6 +27,7 @@ public sealed class MinimalModeTests
                 "storage",
                 "localtest",
                 "workflow-engine",
+                "__dotnet-project-build",
                 "app",
                 "app-rebuilder",
                 "app2",
@@ -108,7 +111,7 @@ public sealed class MinimalModeTests
     {
         foreach (var name in new[] { "app", "app2" })
         {
-            var app = _model.Builder.Resources.OfType<ProjectResource>().Single(r => r.Name == name);
+            var app = _model.Builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == name);
             Assert.Contains(
                 app.Annotations.OfType<WaitAnnotation>(),
                 w => w.Resource == _model.Minimal.Resource && w.WaitType == WaitType.WaitUntilHealthy

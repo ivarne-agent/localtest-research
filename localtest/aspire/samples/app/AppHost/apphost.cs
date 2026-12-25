@@ -1,7 +1,5 @@
-#:sdk Aspire.AppHost.Sdk@13.6.2
+#:package Aspire.Hosting.AppHost@17.0.2
 #:project ../../../Altinn.App.Aspire/src/Altinn.App.Aspire.csproj
-#:project ../App/App.csproj
-#:project ../App2/App2.csproj
 
 // The sample apps ttd/testapp (../App) and ttd/testapp2 (../App2, a copy of ../App that exists only to show two apps
 // in one AppHost) against the localtest platform (the default stack plus the dialogporten group), as
@@ -31,8 +29,8 @@ using Altinn.App.Aspire;
 var builder = DistributedApplication.CreateBuilder(args);
 
 var localtest = builder.AddAltinnLocaltest().WithDialogporten();
-builder.AddAltinnApp<Projects.App>(localtest);
+builder.AddAltinnApp(localtest, "../App/App.csproj");
 // A second app: one AddAltinnApp per app, each with its own resource name.
-builder.AddAltinnApp<Projects.App2>(localtest, "app2");
+builder.AddAltinnApp(localtest, "../App2/App2.csproj", "app2");
 
 await builder.Build().RunAsync();

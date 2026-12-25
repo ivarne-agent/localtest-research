@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting" />
+    <!-- AddDotnetProject, which replaces Aspire.Hosting's AddProject from Aspire 17. -->
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
   </ItemGroup>
 
   <!--

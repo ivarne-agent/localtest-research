@@ -69,11 +69,16 @@ jobs:
       - name: Test
         working-directory: ${{ env.PACKAGE_DIR }}
         run: dotnet test tests -c Release --no-build
+      # Since Aspire 17 an AppHost adds the apps by path (AddDotnetProject) and builds them when it starts, so its own
+      # build no longer builds them. A C# AppHost's build needs the Aspire CLI bundle, which it fetches through dnx
+      # (beside dotnet on setup-dotnet's PATH) when no aspire command is installed.
       - name: Build the sample AppHosts and apps
         working-directory: localtest/aspire/samples/app
         run: |
           dotnet build -c Release AppHost/apphost.cs
           dotnet build -c Release AppHost/apphost-minimal.cs
+          dotnet build -c Release App/App.csproj
+          dotnet build -c Release App2/App2.csproj
       - name: Pack
         working-directory: ${{ env.PACKAGE_DIR }}
         env:
