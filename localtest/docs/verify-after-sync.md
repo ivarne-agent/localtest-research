@@ -298,7 +298,8 @@ ls "$STUDIOCTL_HOME/data/infra/localtest-v2/telemetry" 2>&1   # No such file or 
 - `env up`: five containers (`localtest`, `postgres`, `storage`, `workflow-engine`, `otel-files`), about 6 s (task 55);
   `env status` says "running (minimal mode)" and lists the emulated services (register, profile, authentication,
   authorization, access-management, events, resource-registry, notifications, platform-proxy, pdf3; platform-proxy since
-  task 71: the front door answers its route).
+  task 71: the front door answers its route), and "OTLP/gRPC receiver (apps on this machine): http://127.0.0.1:<port>",
+  a free port, not 4317 (goal 5; `podman port localtest-v2-otel-files` shows the same `127.0.0.1:<port>`).
 - Root smoke test, about 1 s: "minimal mode: …" first, then 26 `ok`, no `FAIL`, exit 0, and four `skip` lines: the
   three checks that need real authorization decisions and the OTLP span check (no `monitoring` group). Without
   Podman the Storage log check is skipped too.
@@ -418,7 +419,8 @@ call through its proxy route answered 200 or 201. In minimal mode the front door
 
 **The app's telemetry** (task 54). While the stack has an OTLP receiver (`--with monitoring`, or minimal mode), an app
 started with `run` sends its traces, metrics and logs to it over gRPC (`"$S" app env` shows
-`OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317`). With the app running, from `$L`:
+`OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:<port>`, the free loopback port that `"$S" env status` shows as "OTLP/gRPC
+receiver"; not 4317, goal 5). With the app running, from `$L`:
 
 ```sh
 smoke/app-telemetry.sh ttd/expression-validation-test 2>&1 | tee "$EV/app-telemetry.txt"   # a v9 app, user 1337

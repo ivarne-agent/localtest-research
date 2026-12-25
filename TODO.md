@@ -293,12 +293,40 @@ in place of the `{{origin}}/otlp` default above, which left a v9 app against loc
 - The trace stays split at the app's door (app-lib's `ConfigureRootRequestPropagation`, by design upstream). Joining it
   is an app-lib change (for example honouring the caller's context, or a span link, when a local setting says so), not
   a localtest one: decide whether to ask for it.
-- `/otlp` (OTLP over HTTP through the front door) is no longer what any runner gives an app; keep it for programs that
-  send HTTP, or remove it from the front door (an image change).
+- `/otlp` (OTLP over HTTP through the front door) is no longer what any runner gives an app. The owner, 2026-12-25:
+  "If it is small and contained, it might be good to have": kept (one route, its 503 group and the tracing
+  exclusion; no host port), its comments and docs now say what it is for, a browser or a script. Under Aspire it
+  answers 503; announcing the dashboard's OTLP/HTTP endpoint there is not small (the Aspire README, "The front door's
+  `/otlp`").
 - Under Aspire a v9 app's `OTEL_` values are Aspire's (service name the resource's name, Aspire's resource attributes),
   not the contract's `altinn.service_owner`/`altinn.app` attributes that studioctl gives it.
-- The fixed host port 4317 clashes with a developer's own collector (Jaeger and the like) on the host; `env up` with a
-  receiver then fails. A free-port fallback like the front door's `--port 0` was not built.
+- ~~The fixed host port 4317 clashes with a developer's own collector~~: done below (goal 5).
+
+**Free ports (goal 5). The owner, 2026-12-25: "Add a project goal to use free ports when possible. Fixed ports are
+often problematic".** Done (branch `free-ports`):
+
+- The receiver's gRPC port is published on a free loopback port that `env up` picks when the receiver starts
+  (`freePort`, as `--port 0`), records in the state file (`otlpHostPort`) and `env status` shows; the manifest's
+  `otlpReceiver` says `"published": true` instead of `"hostPort": 4317`. Chosen by studioctl, not the container runtime:
+  the number is then in the container's spec (a restart keeps it; Docker reallocates a runtime-chosen port on every
+  start), known before the start, and `app env` reads it without asking the container runtime. A running receiver
+  keeps its port across `env up`; a stack started with the fixed port is converged by the next `env up`. No option to
+  pin the number: the package has no receiver to pin (its dashboard's port is Aspire's own setting), so it would be a
+  studioctl-only flag.
+- Aspire: no fixed port for telemetry in the package (the dashboard's ports are Aspire's, fixed only by the AppHost's
+  own variables).
+- The inventory of every host port in both runners: [`CONVENTIONS.md`](localtest/CONVENTIONS.md#host-ports), with the
+  rule for adding one. Open there: the frontend dev server's 8080 cannot be changed under studioctl; `PostgresHostPort`
+  has no free form; a fixed app port fails without naming it.
+- Proof on the stack (2026-12-26, pinned images `sha-2e147aa`, isolated studioctl home, under the lock; port 4317 held
+  by a dummy listener throughout): minimal mode, `env up` succeeded and `otel-files` published `127.0.0.1:33599`
+  (state `otlpHostPort` 33599, `env status` and `--json` showed it); a second `env up` said "already running" and kept
+  the port; the v8 sample `ttd/testapp` got `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:33599`, `app-telemetry.sh` 3 of
+  3 (trace `cbafc4ea3ab37c6bc9d8921e3421a6e7`: testapp 63, localtest 28, storage 19). The default stack: only the front
+  door publishes (`0.0.0.0:8000`), no `otlpHostPort`, no endpoint for the app. `env up --with monitoring` on it:
+  `otel-collector` published `127.0.0.1:33659`, kept across another `env up` and a `podman restart`; the sample 3 of 3
+  (trace `566a4b51cac5b880fd42a23e5cd493af`, eight services, testapp 63); `/otlp/v1/traces` 200. Not run: a v9 app
+  (the endpoint is the same code path, held by the golden and unit tests), an Aspire AppHost (unit level: 255 of 255).
 
 ## 59. Upstreaming the localtest modifications
 
