@@ -26,7 +26,7 @@
   - `agents/_skills/app-development` (as `localtest/studioctl/agents/...`): the bundled app-development skill, which
     `src/cli/cmd/dev/main.go` reads from `../../agents/_skills/app-development` and `install/dist.go` ships in the
     resources archive.
-- Copied with `git archive` of that commit, no subtree. Baseline commit in this repository: `186203cb`
+- Copied with `git archive` of that commit, no subtree. Baseline commit in this repository: `33c8427d`
   ("vendor altinn-studio at c4e645bea2 (baseline, unmodified)"). It is never amended. Earlier baselines: `be07516c`
   (altinn-studio `35c9f5dc83`, 2026-10-27, the head of #21483 rebased onto the docs restructuring
   [altinn-studio#21512](https://github.com/Altinn/altinn-studio/pull/21512); the change on it is
@@ -40,9 +40,9 @@
   localtest-v2), `24562cba` (altinn-studio `b908931519`,
   2026-10-23; the change on it is `git log 24562cba..e56ab475 -- localtest/studioctl/src`) and `3ecc3fb` (altinn-studio
   `89b1d7bc70`, 2026-10-20; `git log 3ecc3fb..a1a5df42 -- localtest/studioctl/src`).
-- Everything after the baseline is our change to upstream: #21483 rebased (`30efd2c7`), then the localtest-v2 runtime.
+- Everything after the baseline is our change to upstream: #21483 rebased (`9bf2106b`), then the localtest-v2 runtime.
   There is no `#if LOCALTEST` here: this code is meant to be upstreamed as-is, so changes are ordinary commits
-  (`git log --oneline 186203cb..HEAD -- localtest/studioctl`). localtest-v2 implements the interface in
+  (`git log --oneline 33c8427d..HEAD -- localtest/studioctl`). localtest-v2 implements the interface in
   `internal/cmd/env/localtestv2/runtime.go`. [`README.md`](README.md) "What the localtest-v2 change adds" describes the
   result file by file.
 - Upstream, the change was a stack of branches on `ivarne-agent/altinn-studio`: `refactor/studioctl-env-shared-runtime`
@@ -57,7 +57,7 @@ From the root of this repository, the whole change since the baseline, with path
 root (`src/...`); `--binary` is needed for the `.pfx` asset:
 
 ```sh
-git diff --binary --relative=localtest/studioctl 186203cb HEAD -- localtest/studioctl/src localtest/studioctl/agents \
+git diff --binary --relative=localtest/studioctl 33c8427d HEAD -- localtest/studioctl/src localtest/studioctl/agents \
   > studioctl.patch
 git -C <monorepo> checkout -b <branch> c4e645bea2
 git -C <monorepo> apply --index < studioctl.patch
@@ -68,7 +68,7 @@ the monorepo's own blobs and has them there.
 
 ## Syncing to a newer upstream commit
 
-The procedure used for `24562cba` (task 32, 2026-10-23) and `186203cb` (2026-12-25), from the root of this repository:
+The procedure used for `24562cba` (task 32, 2026-10-23) and `33c8427d` (2026-12-25), from the root of this repository:
 
 1. Save the change: `git diff --binary <old-baseline> HEAD -- localtest/studioctl/src localtest/studioctl/agents > ours.patch`.
 2. Replace the vendored tree with upstream's at the new commit and commit it unmodified, as the new baseline:
@@ -115,12 +115,12 @@ ours was left out of the upstream branch; afterwards `diff -r` against `d9163a93
 For `24562cba` the re-apply had no conflict: of the 57 changed files only `CHANGELOG.md` and
 `internal/cmd/run.go` had also changed upstream, in other places.
 
-For `186203cb` (2026-12-25) the baseline is plain `main` (`c4e645bea2`), and #21483 is its own commit after it
-(`30efd2c7`): #21483's head cherry-picked onto `main` in a throwaway worktree of the monorepo, resolved there (main's
+For `33c8427d` (2026-12-25) the baseline is plain `main` (`c4e645bea2`), and #21483 is its own commit after it
+(`9bf2106b`): #21483's head cherry-picked onto `main` in a throwaway worktree of the monorepo, resolved there (main's
 one container client per command, altinn-studio#22301, replaced #21483's own connect-and-close; `env up --port`,
 altinn-studio#21835, became localtest's own flag; `env status`'s URL line from main), built and tested, and applied
 here as the monorepo's `git diff c4e645bea2 <that commit>` with `--directory=localtest/studioctl`. Our patch was then
 `git diff --binary be07516c 199462a2`, which includes task 71's studioctl commit. Eleven files conflicted, and the
 app runner was ported by hand to main's two setups (an environment for v8 apps, a runtime directory for v9 apps,
-altinn-studio#22365/#22373); the re-apply commit (`f5e21365`) lists every hunk dropped or rewritten. Twelve paths are
+altinn-studio#22365/#22373); the re-apply commit (`7cdde6fd`) lists every hunk dropped or rewritten. Twelve paths are
 copied for the first time (above), which main's `go.mod` replaces, the csproj references and the tests need.
