@@ -398,6 +398,13 @@ minimal mode). Unit tests: studioctl `CI=true go test ./...` and lint, the Aspir
 
 ## Open follow-ups of done tasks
 
+- **The Aspire package decides the app's setup as studioctl does (2026-12-25).** It compiles studioctl-server's
+  `LocalRunRules.cs` and the app model (`Altinn.Studio.Common`'s domain sources), held to
+  `studioctl-server-tests/Studioctl/testdata/local-run.golden.json`. Left: the package reads every file of the app
+  where studioctl leaves out what git ignores (LibGit2Sharp is not a dependency for every AppHost; a file the model
+  reads in an ignored folder, such as a project under `bin/`, could tell them apart); the split of `LocalRunRules` out of
+  `LocalRunAcceptance` is a studioctl-server change to upstream with the rest (task 59); there is no v9 sample app.
+
 - **Task 15 / 47, `Altinn.ApiClients.Maskinporten`.** Configurable endpoints are released in 10.2.0
   ([altinn-apiclient-maskinporten#92](https://github.com/Altinn/altinn-apiclient-maskinporten/pull/92)); the consumer
   bumps that delete the `IMaskinportenService` fakes are tracked in `localtest/upstreaming/` (the

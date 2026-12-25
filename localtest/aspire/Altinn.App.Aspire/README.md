@@ -98,6 +98,7 @@ workflow run's artifact into a local folder source.
 | `AddAltinnApp(localtest, projectPath, name = "app", configure = null)` | The same by the `.csproj`'s path, for an AppHost without the generated `Projects.*` |
 | `AltinnAppOptions.OpenTelemetry` | Default `true`: `AppSettings__UseOpenTelemetry=true`, so the app's telemetry reaches the dashboard |
 | `AltinnAppOptions.ProvisionWhenReady` | Default `true`: register the app when it is healthy; `false` leaves it to the `provision` command |
+| `AltinnAppOptions.RuntimeVersion` | Default `null`: the app's setup from its files, as `studioctl run` decides it; `9` is `studioctl run --runtime-version 9`, for an app whose files don't show its library version: [The app's setup](#the-apps-setup) |
 | `AddAltinnLocaltestMinimal(name = "altinn-localtest-minimal", configure = null)` | [Minimal mode](#minimal-mode): four containers, the rest emulated, nothing persisted. Its builder takes `AddAltinnApp` and `WithFrontendDevServer`, no group method |
 | `AltinnLocaltestMinimalOptions.Tag`, `.PostgresHostPort`, `.PublicHost`, `.PublicPort` | As in `AltinnLocaltestOptions` |
 
@@ -401,9 +402,8 @@ dashboard's variables where the development certificate is not trusted.
   dashboard links `http://local.altinn.cloud:8000/{org}/{app}/` and, in the details, the direct URL.
 - **`WaitFor(localtest)`**, `/health` (a v9 app: the contract's `/health/ready`), and the registration's health check
   below.
-- **The app's setup, as studioctl gives it** (since the re-baseline onto altinn-studio main, 2026-12-25): a v9 app
-  (`AltinnAppOptions.RuntimeVersion = 9`, or unset with an `Altinn.App.Api` 9.x package reference; an app that builds
-  the library from source names it) gets the runtime version's startup environment (`ALTINN_RUNTIME_DIRECTORY`,
+- **The app's setup, as studioctl gives it** ([below](#the-apps-setup)): an app on runtime version 9 (v9) gets the
+  runtime version's startup environment (`ALTINN_RUNTIME_DIRECTORY`,
   `ALTINN_KEYS_DIRECTORY`, `ALTINN_ENVIRONMENT=local`, …; the `OTEL_*` values are Aspire's) and its runtime directory
   `<data>/apps/<org>/<app>/runtime`, written before each start with the allocated port: `runtime-config/10-common.json`
   and `20-environment.json` hold the same platform values a v8 app gets in its environment, below
@@ -435,6 +435,40 @@ dashboard's variables where the development certificate is not trusted.
   pushes" in `localtest/README.md`), and `AppSettings__AppFrontendAssetBaseUrl` with `WithFrontendDevServer`. Aspire
   sets `OTEL_EXPORTER_OTLP_ENDPOINT` to its dashboard; for a v8 app `AppSettings__UseOpenTelemetry=true` unless turned
   off (a v9 app always exports over OTLP).
+
+### The app's setup
+
+Which setup an app gets is decided as `studioctl run` decides it, with the same code: studioctl-server's local run
+rules (`studioctl/src/cli/studioctl-server/Studioctl/LocalRunRules.cs`) on the app model Designer decides a release with
+(altinn-studio's `src/common/dotnet/Altinn.Studio.Common`) and the app contract's runtime versions, all compiled into the
+package from studioctl's tree (`AppRuntimeVersion`). From the app's files (its project and the libraries' versions
+through `Directory.Build.props`, `Directory.Packages.props` and MSBuild properties, the index page's app frontend,
+`deployment/app.yaml`):
+
+- an exact `Altinn.App.Api`/`Altinn.App.Core` 9.x reference (from `9.0.0-preview.19`, the contract's first): runtime
+  version 9;
+- an 8.x reference, a floating version that may be 8 (`8.*`, `*-*`), or no Altinn.App package the files show, such as
+  project references to the library's source: no runtime version (v8);
+- refused, failing `AddAltinnApp` before it adds the app, with studioctl's reason: a 9.x reference that is not one exact
+  version (`9.*`, a range), a library newer than the contract knows, a v9 library with the index page of app frontend 4,
+  a `deployment/app.yaml` that does not fit the library, and a named runtime version that does not fit, below.
+
+What would refuse a release in Designer, but leaves the setup clear (such as a v8 app without a Dockerfile), is a
+warning in the app's log when it starts, as studioctl prints it. The package reads the app's files as studioctl reads an
+app outside a git repository: it does not ask git what it ignores.
+
+An app whose files don't show its library version, such as the monorepo's test apps, which build the library from
+source, names the runtime version in the AppHost, as `studioctl run --runtime-version 9` does:
+
+```csharp
+builder.AddAltinnApp(localtest, "../test/Apps/my-app/App/App.csproj", configure: o => o.RuntimeVersion = 9);
+```
+
+It is checked as the flag is: a library version the files show has to run on it, a runtime version the contract does not
+have is refused, and so is one with the index page of app frontend 4. The reason names `AltinnAppOptions.RuntimeVersion`
+where studioctl names `--runtime-version`, and the package where studioctl names itself. `LocalRunParityTests` holds
+the package's decision for every app of studioctl-server's `testdata/local-run-apps.json` to studioctl's
+(`local-run.golden.json`, which studioctl-server's `LocalRunGoldenTests` write).
 
 ## Registration
 
@@ -512,6 +546,7 @@ manifest; the package's tests compare what it builds with studioctl's golden sna
 | `internal/cmd/env/localtestv2/testdata/environment.golden.json`: `env up`, `--with everything` and `--minimal` | `GoldenComparisonTests`: the selection and start order; per container, from the built application model, the image reference (default stack), the environment with the `services__*` variables, the mounts, the published port, the extra hosts, the alias, the dependencies; the health targets and the front door's; the groups' selections and the volume ids. A named volume compares by its id, each runner's prefix stripped (studioctl's from the snapshot's `volumePrefix`); `ThePackageNamesItsVolumesByItsOwnPrefix` holds the package to `altinn-localtest-`. In the `minimal` case a tmpfs compares by its path and options (`--tmpfs path:options` in the runtime arguments), and `MinimalModeEmulatesWhatStudioctlEmulatesAndMountsNoVolume` holds the emulated set to the snapshot's. The `everything` snapshot is studioctl on a host with a CA bundle, and the package's `everything` model is built with the same bundle (`CaBundleTests.GoldenBundle`, studioctl's `testdata/ca-bundle.pem`), so pdf3's copy has the same path and compares like the rest; the other cases have none on both sides. Each runner's telemetry variables (studioctl's while its collector runs, the package's always) are left out of the environment comparison on both sides unless the manifest sets them; `EveryContainerSendsItsTelemetryAsStudioctlsCollectorGetsIt` compares what both choose (protocol, service name, metric interval) with the `everything` snapshot, container by container, in every selection |
 | `internal/cmd/app/testdata/app-environment.golden.json` | `GoldenComparisonTests`: every case (native, inherited variables, ingress port 80, container) from the same inputs |
 | `internal/appsecrets/testdata/app-codes.golden.json` | `AppTests`: byte-equal, owner-only, not rewritten when unchanged |
+| `studioctl-server-tests/Studioctl/testdata/local-run.golden.json`: studioctl-server's decision for each app of `local-run-apps.json` beside it (`LocalRunGoldenTests`, a C# test of studioctl-server) | `LocalRunParityTests`: the package's decision for each app, from the same files and named runtime version: the setup, the runtime version, the refusal and the release warning, in studioctl's words but for its name and `--runtime-version`; `AddAltinnApp` failing for a refused app before it adds it, and the library from source on runtime version 9 only with it named |
 | `internal/appsecrets/testdata/local-maskinporten.golden.json` | `LocalMaskinportenClientTests`: byte-equal for studioctl's placeholder key; the generated key signs, the file is owner-only, kept across runs, rewritten for another origin with the same key, a developer's or unreadable file left alone |
 
 Besides: `CaBundleTests` (the host's CA bundle: unset, missing, unreadable and without a certificate, a malformed certificate skipped with a warning, the copy's name, permissions and replacement, only the `caBundle` containers getting it, nothing without one), `ManifestFilesTests` (the manifest's `files`: the Go loader's validation, the read-only mounts, writing them out
@@ -529,8 +564,9 @@ builder are `AddAltinnApp` and `WithFrontendDevServer`) and `MinimalModeTests` (
 containers, session lifetime, the tmpfs mounts, the emulated set, the in-memory routes, both apps, no reset command,
 the options, the port guard).
 
-`.github/workflows/manifest-parity.yml` runs studioctl's Go tests (which fail on a stale snapshot) and these on every
-pull request and push to `main` that touches the manifest, the Go loaders or the package. Not covered: behaviour at run
+`.github/workflows/manifest-parity.yml` runs studioctl's Go tests (which fail on a stale snapshot), studioctl-server's
+local run tests and these on every pull request and push to `main` that touches the manifest, the Go loaders, the local
+run's rules, the app model or the package. Not covered: behaviour at run
 time (the smoke suites, run by hand against either runtime: [`localtest/README.md`](../../README.md#tests)), and what
 differs by design (the health mechanism, `--dev`, pull policies, container names).
 

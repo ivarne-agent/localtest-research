@@ -422,8 +422,14 @@ prefix (`volumePrefix`), and Aspire's comparison matches mounts by id.
 `Manifest/AppEnvironment.cs` and `Manifest/AppRuntimeDirectory.cs`, both held to
 `internal/cmd/app/testdata/app-environment.golden.json`; `studioctl app env` prints the environment). Which setup an
 app gets is altinn-studio main's decision (since the re-baseline of 2026-12-25 onto `c4e645bea2`): studioctl-server's
-local run acceptance (`LocalSetup`, the app's runtime version), in Aspire `AltinnAppOptions.RuntimeVersion` or the
-`Altinn.App.Api` package reference.
+local run rules (`studioctl-server/Studioctl/LocalRunRules.cs`, on the app model Designer decides a release with,
+`Altinn.Studio.Common`'s `AppDescription.DecideRuntimeVersion`), which Aspire compiles into the package and runs on the
+same files (`AppRuntimeVersion`): runtime version 9, no runtime version (v8), or refused with a reason, which fails
+`studioctl run` and `AddAltinnApp` alike. The developer's runtime version for an app whose files don't show its library
+version is `studioctl run --runtime-version N` or `AltinnAppOptions.RuntimeVersion = N`, checked alike. Both are held to
+`studioctl-server-tests/Studioctl/testdata/local-run.golden.json` (studioctl-server's `LocalRunGoldenTests`, the
+package's `LocalRunParityTests`). The one difference: studioctl reads the app as git has it (ignored files left out),
+the package every file.
 
 - **An app without a runtime version (v8)** gets an environment (golden `cases`). Each value is a default the app's
   own environment overrides.
