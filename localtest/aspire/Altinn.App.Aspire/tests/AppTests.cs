@@ -38,7 +38,8 @@ public sealed class AppTests
             "",
             "http://dashboard",
             AppCertificate.ForProcess(appRoot, "/data-directory/certs"),
-            new StackRun(Arbeidsflate: false, AccessManagement: false)
+            new StackRun(Arbeidsflate: false, AccessManagement: false),
+            new AppId("ttd", "testapp")
         );
 
         foreach (

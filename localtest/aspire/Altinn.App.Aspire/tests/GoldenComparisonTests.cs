@@ -485,7 +485,8 @@ public sealed class GoldenComparisonTests
                     signing.GetProperty("FileName").GetString()!
                 )
                 : null,
-            StackRunOf(golden)
+            StackRunOf(golden),
+            new AppId("ttd", "testapp")
         );
 
         Assert.Equal(

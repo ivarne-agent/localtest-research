@@ -155,7 +155,10 @@ public sealed class OriginTests
             (await model.Environment(model.Container("storage")))["GeneralSettings__PlatformEndpoint"]
         );
         var app = await model.Environment(model.App!.Resource);
-        Assert.Equal("http://origin.test:18000/storage/api/v1/", app["PlatformSettings__ApiStorageEndpoint"]);
+        Assert.Equal(
+            "http://origin.test:18000/platform-proxy/ttd/testapp/storage/api/v1/",
+            app["PlatformSettings__ApiStorageEndpoint"]
+        );
         // Without the arbeidsflate group the inbox link is the front door's Home.
         Assert.Equal("http://origin.test:18000/", app["PlatformFrontendSettings__ArbeidsflateInboxUrl"]);
         Assert.Equal("origin.test", app["GeneralSettings__HostName"]);
@@ -244,7 +247,7 @@ public sealed class OriginTests
             await model.EnvironmentExpression(model.Container("workflow-engine"), "AppCommandSettings__CommandEndpoint")
         );
         Assert.Equal(
-            $"http://local.altinn.cloud:{port}/storage/api/v1/",
+            $"http://local.altinn.cloud:{port}/platform-proxy/ttd/testapp/storage/api/v1/",
             await model.EnvironmentExpression(model.App!.Resource, "PlatformSettings__ApiStorageEndpoint")
         );
         // Literal values stay strings; the host names need no port.

@@ -168,7 +168,15 @@ public static class AltinnAppExtensions
             var certificate = AppCertificate.ForProcess(appRoot, stack.CertificateDirectory);
             app.WithEnvironment(context =>
             {
-                foreach (var (key, value) in EnvironmentOf(stack, secretsDirectory, certificate, options.OpenTelemetry))
+                foreach (
+                    var (key, value) in EnvironmentOf(
+                        stack,
+                        secretsDirectory,
+                        certificate,
+                        options.OpenTelemetry,
+                        appId
+                    )
+                )
                 {
                     context.EnvironmentVariables[key] = stack.EnvironmentValue(value);
                 }
@@ -260,7 +268,8 @@ public static class AltinnAppExtensions
         LocaltestStack stack,
         string secretsDirectory,
         AppCertificate certificate,
-        bool openTelemetry
+        bool openTelemetry,
+        AppId appId
     ) =>
         AppEnvironment
             .Build(
@@ -272,7 +281,8 @@ public static class AltinnAppExtensions
                 "",
                 openTelemetry ? DashboardEndpoint : "",
                 certificate,
-                StackRunOf(stack)
+                StackRunOf(stack),
+                appId
             )
             .Where(kv => kv.Key is not AppEnvironment.KestrelUrl and not AppEnvironment.OtlpEndpoint);
 

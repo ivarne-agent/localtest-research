@@ -109,7 +109,8 @@ internal static class AppEnvironment
     /// a key wins, a malformed entry is skipped), the run's own variables (always set), and the platform's defaults at
     /// <paramref name="origin" /> (set unless <paramref name="current" /> has them). A value derived from an origin
     /// whose port Aspire allocates has a hole for the port. <paramref name="stack" /> is set when the app runs against
-    /// the stack (always, for the package; studioctl's golden file also has runs against its localtest runtime).
+    /// the stack (always, for the package; studioctl's golden file also has runs against its localtest runtime); the
+    /// app's platform APIs are then its route through the platform proxy (<see cref="PlatformApiBase" />), as a v9 app's.
     /// </summary>
     public static SortedDictionary<string, OriginValue> Build(
         IEnumerable<string> current,
@@ -120,7 +121,8 @@ internal static class AppEnvironment
         string keysDirectory,
         string otlpEndpoint,
         AppCertificate? signing,
-        StackRun? stack
+        StackRun? stack,
+        AppId appId
     )
     {
         var values = Current(current);
@@ -147,9 +149,7 @@ internal static class AppEnvironment
             DefaultText("AccessTokenSettings__AccessTokenSigningKeysFolder", signing.KeysFolder);
             DefaultText("AccessTokenSettings__AccessTokenSigningCertificateFileName", signing.FileName);
         }
-        // v8 compatibility: a v8 app calls the platform directly, also while the platform proxy runs: it signs its own
-        // platform access tokens, and the proxy signs for one service owner (ttd) only.
-        AddPlatformDefaults(values, origin, appFrontendAssetBaseUrl, stack, apiBase: null);
+        AddPlatformDefaults(values, origin, appFrontendAssetBaseUrl, stack, PlatformApiBase(origin, stack, appId));
         // Main's OTLP rule (altinn-studio#21524): the telemetry settings only with an endpoint, the shell's or the
         // receiver's (studioctl: the stack's OTLP receiver; the package: Aspire's dashboard, whose endpoint Aspire sets).
         // app-lib 8 sends gRPC by default, as a v9 app does by its contract, so no protocol is set.
@@ -189,9 +189,10 @@ internal static class AppEnvironment
     }
 
     /// <summary>
-    /// Where an app on a runtime version calls the platform's APIs: through the platform proxy, at the app's own route,
-    /// whenever it runs against the stack (the proxy is part of the stack, in full and minimal mode), and null (the
-    /// platform itself) otherwise, which only studioctl's localtest runtime is.
+    /// Where an app calls the platform's APIs, v8 and v9 alike: through the platform proxy, at the app's own route,
+    /// whenever it runs against the stack (the proxy is part of the stack, in full and minimal mode, one per service
+    /// owner), and null (the platform itself) otherwise, which only studioctl's localtest runtime is. A v8 app still
+    /// signs its own token; the proxy replaces it.
     /// </summary>
     public static OriginValue? PlatformApiBase(PublicOrigin origin, StackRun? stack, AppId appId) =>
         stack is not null ? origin.Url.Then(PlatformProxyPath + appId) : null;
