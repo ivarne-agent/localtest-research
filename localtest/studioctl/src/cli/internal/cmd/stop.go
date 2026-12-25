@@ -57,7 +57,12 @@ type appStopOutput struct {
 
 // NewStopCommand creates a new top-level stop alias command.
 func NewStopCommand(cfg *config.Config, out *ui.Output, containerClient containerclient.Connect) *StopCommand {
-	return newStopCommand(cfg, out, appsvc.NewService(cfg), containerClient)
+	return newStopCommand(
+		cfg,
+		out,
+		appsvc.NewService(cfg, appsvc.WithContainerClient(containerClient)),
+		containerClient,
+	)
 }
 
 func newStopCommand(

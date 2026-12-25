@@ -3,6 +3,7 @@
   "AppSettings__AppFrontendAssetBaseUrl": "http://localhost:5173",
   "AppSettings__OpenIdWellKnownEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/openid/",
   "AppSettings__RuntimeCookieName": "AltinnStudioRuntime",
+  "AppSettings__RuntimeSecretsDirectory": "$STUDIOCTL_HOME/apps/ttd/test-app/runtime/provisioned-secrets",
   "AppSettings__UseOpenTelemetry": "true",
   "AppSettings__UseOpenTelemetryCollector": "true",
   "GeneralSettings__AltinnPartyCookieName": "AltinnPartyId",

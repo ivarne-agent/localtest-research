@@ -95,7 +95,7 @@ func (o appBuildOutput) PrintFinal(out *ui.Output) error {
 
 // NewAppCommand creates a new app command.
 func NewAppCommand(cfg *config.Config, out *ui.Output, containerClient containerclient.Connect) *AppCommand {
-	service := appsvc.NewService(cfg)
+	service := appsvc.NewService(cfg, appsvc.WithContainerClient(containerClient))
 	return &AppCommand{
 		out:     out,
 		cfg:     cfg,
@@ -330,9 +330,9 @@ func (c *AppCommand) runEnv(ctx context.Context, args []string) error {
 		return fmt.Errorf("%w: run from an app directory or use -p to specify path", ErrNoAppFound)
 	}
 
-	topology, err := envlocaltest.RecordedTopology(c.cfg)
+	topology, err := appTopology(ctx, c.cfg, c.containerClient)
 	if err != nil {
-		return fmt.Errorf("read localtest port: %w", err)
+		return err
 	}
 
 	// The app libraries run `app env --json` whenever an app starts in Development and studioctl is installed,

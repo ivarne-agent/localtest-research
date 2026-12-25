@@ -30,6 +30,7 @@ import (
 	"altinn.studio/studioctl/internal/containerclient"
 	repocontext "altinn.studio/studioctl/internal/context"
 	"altinn.studio/studioctl/internal/envtopology"
+	"altinn.studio/studioctl/internal/localtestv2/frontdoor"
 	"altinn.studio/studioctl/internal/osutil"
 	"altinn.studio/studioctl/internal/studioctlserver"
 	"altinn.studio/studioctl/internal/ui"
@@ -69,7 +70,7 @@ type RunCommand struct {
 
 // NewRunCommand creates a new top-level run alias command.
 func NewRunCommand(cfg *config.Config, out *ui.Output, containerClient containerclient.Connect) *RunCommand {
-	return newRunCommand(cfg, out, appsvc.NewService(cfg), containerClient)
+	return newRunCommand(cfg, out, appsvc.NewService(cfg, appsvc.WithContainerClient(containerClient)), containerClient)
 }
 
 func newRunCommand(
@@ -396,9 +397,9 @@ func (c *RunCommand) runTarget(
 	dotnetArgs []string,
 	flags runFlags,
 ) error {
-	topology, err := envlocaltest.RecordedTopology(c.cfg)
+	topology, err := c.runTopology(ctx)
 	if err != nil {
-		return fmt.Errorf("read localtest port: %w", err)
+		return err
 	}
 	switch flags.mode {
 	case runModeProcess:
@@ -493,6 +494,11 @@ func (c *RunCommand) runDotnet(
 	if err != nil {
 		return err
 	}
+	removeDevFrontend, err := c.registerDevFrontend(ctx, topology, flags)
+	if err != nil {
+		stopDotnetProcess(cmd.Process, waitErr)
+		return err
+	}
 	if flags.detach {
 		return runDetachedOutput{
 			AppID:       target.AppID,
@@ -507,6 +513,7 @@ func (c *RunCommand) runDotnet(
 		}.Print(c.out)
 	}
 	defer c.unregisterAppBestEffort(ctx, target.AppID)
+	defer removeDevFrontend()
 
 	select {
 	case err := <-waitErr:
@@ -901,9 +908,27 @@ func (c *RunCommand) registerPortAndWaitForApp(
 		return "", startupOperationError(ctx, "start studioctl-server", err)
 	}
 
+	since := time.Now()
 	client := studioctlserver.NewClient(c.cfg)
 	baseURL, err := registerPortAppWithStartupMonitor(ctx, client, appID, port, runInfo, monitor, startupTimeout)
 	if err != nil {
+		return "", err
+	}
+
+	want, err := hostAppURL(baseURL)
+	if err != nil {
+		return "", err
+	}
+	if err := waitForFrontDoorRegistration(
+		ctx,
+		c.cfg,
+		c.containerClient,
+		topology,
+		appID,
+		want,
+		since,
+		startupTimeout,
+	); err != nil {
 		return "", err
 	}
 
@@ -954,6 +979,7 @@ func (c *RunCommand) registerContainerAndWaitForApp(
 	ctx context.Context,
 	appID string,
 	hostPort int,
+	frontDoorURL string,
 	containerName string,
 	topology envtopology.Local,
 	runInfo studioctlserver.AppRegistration,
@@ -968,9 +994,16 @@ func (c *RunCommand) registerContainerAndWaitForApp(
 		return "", startupOperationError(ctx, "start studioctl-server", err)
 	}
 
+	since := time.Now()
 	client := studioctlserver.NewClient(c.cfg)
 	baseURL, err := registerPortAppWithStartupMonitor(ctx, client, appID, hostPort, runInfo, monitor, startupTimeout)
 	if err != nil {
+		return "", err
+	}
+
+	if err := waitForFrontDoorRegistration(
+		ctx, c.cfg, c.containerClient, topology, appID, frontDoorURL, since, startupTimeout,
+	); err != nil {
 		return "", err
 	}
 
@@ -997,6 +1030,7 @@ func (c *RunCommand) registerProcessAndWaitForApp(
 		return "", startupOperationError(ctx, "start studioctl-server", err)
 	}
 
+	since := time.Now()
 	client := studioctlserver.NewClient(c.cfg)
 	baseURL, err := registerProcessAppWithStartupMonitor(
 		ctx,
@@ -1008,6 +1042,23 @@ func (c *RunCommand) registerProcessAndWaitForApp(
 		startupTimeout,
 	)
 	if err != nil {
+		return "", err
+	}
+
+	want, err := hostAppURL(baseURL)
+	if err != nil {
+		return "", err
+	}
+	if err := waitForFrontDoorRegistration(
+		ctx,
+		c.cfg,
+		c.containerClient,
+		topology,
+		appID,
+		want,
+		since,
+		startupTimeout,
+	); err != nil {
 		return "", err
 	}
 
@@ -1291,7 +1342,8 @@ func containerRunProgressResources(spec appsvc.DockerRunSpec, flags runFlags) []
 				HandleDestroyError: nil,
 				RetainOnDestroy:    false,
 			},
-			WaitForReady: false,
+			WaitForReady:   false,
+			ReadinessProbe: nil,
 		},
 		Name:           spec.Config.Name,
 		RestartPolicy:  "",
@@ -1422,7 +1474,7 @@ func (c *RunCommand) runDocker(
 	if setupErr != nil {
 		return setupErr
 	}
-	spec, specErr := c.service.BuildDockerRunSpec(target.Detection, args, topology, appsvc.DockerRunOptions{
+	spec, specErr := c.service.BuildDockerRunSpec(ctx, target.Detection, args, topology, appsvc.DockerRunOptions{
 		OTLPEndpoint:            c.collectorEndpoint(ctx, topology),
 		ImageTag:                flags.imageTag,
 		RandomHostPort:          flags.randomHostPort,
@@ -1491,7 +1543,7 @@ func (c *RunCommand) runDocker(
 		c.printAppReady(target.AppID, displayURL, containerRunDetails(info.Name)...)
 	}
 
-	return c.runStartedContainerApp(ctx, client, target, containerID, info, baseURL, displayURL, flags)
+	return c.runStartedContainerApp(ctx, client, target, containerID, info, baseURL, displayURL, topology, flags)
 }
 
 func (c *RunCommand) runStartedContainerApp(
@@ -1502,8 +1554,13 @@ func (c *RunCommand) runStartedContainerApp(
 	info containerruntime.ContainerInfo,
 	baseURL string,
 	displayURL string,
+	topology envtopology.Local,
 	flags runFlags,
 ) error {
+	removeDevFrontend, err := c.registerDevFrontend(ctx, topology, flags)
+	if err != nil {
+		return c.withAppContainerCleanup(ctx, client, containerID, err)
+	}
 	if flags.detach {
 		return c.detachedDockerOutput(
 			target.AppID,
@@ -1514,6 +1571,7 @@ func (c *RunCommand) runStartedContainerApp(
 		).Print(c.out)
 	}
 	defer c.unregisterAppBestEffort(ctx, target.AppID)
+	defer removeDevFrontend()
 
 	runErr := c.followContainer(ctx, client, containerID)
 	removeErr := c.removeForegroundContainer(ctx, client, containerID)
@@ -1593,10 +1651,16 @@ func (c *RunCommand) waitForDockerAppReady(
 		return "", errAppContainerEndpointUnavailable
 	}
 
+	// The front door reaches a container on the localtest-v2 network at its alias, any other through its port.
+	frontDoorURL := candidate.FrontDoorURL
+	if frontDoorURL == "" {
+		frontDoorURL = frontdoor.AppURL(candidate.HostPort)
+	}
 	baseURL, err := c.registerContainerAndWaitForApp(
 		ctx,
 		appID,
 		candidate.HostPort,
+		frontDoorURL,
 		info.Name,
 		topology,
 		runInfo,

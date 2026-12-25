@@ -3,6 +3,7 @@
   "ASPNETCORE_ENVIRONMENT": "Development",
   "AppSettings__OpenIdWellKnownEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/openid/",
   "AppSettings__RuntimeCookieName": "AltinnStudioRuntime",
+  "AppSettings__RuntimeSecretsDirectory": "/mnt/app-secrets",
   "GeneralSettings__AltinnPartyCookieName": "AltinnPartyId",
   "GeneralSettings__ExternalAppBaseUrl": "http://local.altinn.cloud:8000/{org}/{app}/",
   "GeneralSettings__HostName": "local.altinn.cloud",

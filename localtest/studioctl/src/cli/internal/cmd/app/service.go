@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"altinn.studio/devenv/pkg/container"
 	"altinn.studio/studioctl/internal/auth"
 	"altinn.studio/studioctl/internal/config"
 	repocontext "altinn.studio/studioctl/internal/context"
+	"altinn.studio/studioctl/internal/localtestv2"
 	"altinn.studio/studioctl/internal/studio"
 )
 
@@ -19,11 +21,35 @@ var ErrNotLoggedIn = errors.New("not logged in")
 // Service contains app command logic.
 type Service struct {
 	cfg *config.Config
+	// containers returns the command's container runtime client, to find out whether localtest-v2 runs.
+	containers localtestv2.ContainerClientFunc
+}
+
+// ServiceOption configures a Service.
+type ServiceOption func(*Service)
+
+// WithContainerClient sets the command's container runtime client, which its provider closes. Without it, a run
+// against a recorded localtest-v2 environment fails: the service cannot ask whether that environment runs.
+func WithContainerClient(containers localtestv2.ContainerClientFunc) ServiceOption {
+	return func(s *Service) {
+		s.containers = containers
+	}
+}
+
+var errNoContainerClient = errors.New("no container runtime client configured")
+
+// noContainerClient is the container runtime client of a service built without one.
+func noContainerClient(context.Context) (container.ContainerClient, error) {
+	return nil, errNoContainerClient
 }
 
 // NewService creates a new app command service.
-func NewService(cfg *config.Config) *Service {
-	return &Service{cfg: cfg}
+func NewService(cfg *config.Config, opts ...ServiceOption) *Service {
+	s := &Service{cfg: cfg, containers: noContainerClient}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // UpdateResult contains detected app location for update flow.

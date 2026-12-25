@@ -81,6 +81,7 @@ func TestRunEnvironment(t *testing.T) {
 			var env []string
 			if tc.container {
 				spec, err := service.BuildDockerRunSpec(
+					t.Context(),
 					repocontext.Detection{AppRoot: appPath, InAppRepo: true},
 					nil,
 					topology,
@@ -155,6 +156,7 @@ func TestRuntimeVersionRunEnvironment(t *testing.T) {
 			var env []string
 			if tc.container {
 				spec, err := service.BuildDockerRunSpec(
+					t.Context(),
 					repocontext.Detection{AppRoot: appPath, InAppRepo: true},
 					nil,
 					topology,

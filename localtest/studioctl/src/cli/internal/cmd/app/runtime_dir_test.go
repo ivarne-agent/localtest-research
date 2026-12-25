@@ -89,6 +89,7 @@ func writtenRuntimeDirectory(t *testing.T, container bool) map[string]map[string
 	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
 	if container {
 		if _, err := service.BuildDockerRunSpec(
+			t.Context(),
 			repocontext.Detection{AppRoot: appPath, InAppRepo: true},
 			nil,
 			defaultTopology(),

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -192,6 +193,51 @@ func TestPublishedPortsFromPortMap_UnsetHostIPIsEmpty(t *testing.T) {
 	want := []types.PublishedPort{{HostIP: "", HostPort: "5005", ContainerPort: "5005", Protocol: "tcp"}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("publishedPortsFromPortMap() = %#v, want %#v", got, want)
+	}
+}
+
+func TestBuildCreateRequest_TmpfsGoesToHostConfigTmpfsNotMounts(t *testing.T) {
+	t.Parallel()
+
+	request, err := buildCreateRequest(types.ContainerConfig{
+		Image: "postgres",
+		Volumes: []types.VolumeMount{
+			{
+				HostPath:      "/certs",
+				ContainerPath: "/certs",
+				Type:          types.VolumeMountTypeBind,
+				ReadOnly:      true,
+			},
+			{ContainerPath: "/var/lib/postgresql", Type: types.VolumeMountTypeTmpfs},
+			{ContainerPath: "/data/blobs", Type: types.VolumeMountTypeTmpfs, Options: "size=1g"},
+		},
+	}, types.PlatformDocker)
+	if err != nil {
+		t.Fatalf("buildCreateRequest() error = %v", err)
+	}
+
+	hostCfg := request.HostConfig
+	wantTmpfs := map[string]string{"/var/lib/postgresql": "", "/data/blobs": "size=1g"}
+	if !maps.Equal(hostCfg.Tmpfs, wantTmpfs) {
+		t.Fatalf("hostCfg.Tmpfs = %#v, want %#v", hostCfg.Tmpfs, wantTmpfs)
+	}
+	wantMounts := []mount{{Type: "bind", Source: "/certs", Target: "/certs", ReadOnly: true}}
+	if !slices.Equal(hostCfg.Mounts, wantMounts) {
+		t.Fatalf("hostCfg.Mounts = %#v, want %#v", hostCfg.Mounts, wantMounts)
+	}
+	if len(hostCfg.Binds) != 0 {
+		t.Fatalf("hostCfg.Binds = %#v, want none", hostCfg.Binds)
+	}
+}
+
+func TestBuildTmpfs_NilWithoutTmpfsMounts(t *testing.T) {
+	t.Parallel()
+
+	got := buildTmpfs(
+		[]types.VolumeMount{{HostPath: "data", ContainerPath: "/data", Type: types.VolumeMountTypeVolume}},
+	)
+	if got != nil {
+		t.Fatalf("buildTmpfs() = %#v, want nil", got)
 	}
 }
 
@@ -724,5 +770,19 @@ func TestUpdateTrackedProgress_ReplacesProgressWhenPhaseChanges(t *testing.T) {
 	got := tracked["layer-a"]
 	if got.phase != "Extracting" || got.current != 10 || got.total != 100 {
 		t.Fatalf("tracked progress = %+v, want phase=Extracting current=10 total=100", got)
+	}
+}
+
+func TestRemoveQuery_RemovesAnonymousVolumes(t *testing.T) {
+	t.Parallel()
+
+	for _, force := range []bool{true, false} {
+		query := removeQuery(force)
+		if query.Get("v") != "1" {
+			t.Fatalf("removeQuery(%v) v = %q, want 1", force, query.Get("v"))
+		}
+		if got := query.Get("force") == "1"; got != force {
+			t.Fatalf("removeQuery(%v) force = %q", force, query.Get("force"))
+		}
 	}
 }
