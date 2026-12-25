@@ -2,7 +2,8 @@
 
 - Upstream: [Altinn/altinn-profile](https://github.com/Altinn/altinn-profile)
 - Pin: `d0cd92d` (main, 2026-10-22), [`../components/profile/vendor/UPSTREAM.md`](../components/profile/vendor/UPSTREAM.md);
-  upstream `main` has not moved since (checked 2026-10-27)
+  upstream `main` is at `f722cae` (2026-12-21, checked 2026-12-25), past altinn-profile#1073 and #1076: the next sync
+  takes both in
 - Group: none
 - Reminders: none.
 - Localtest modifications: 4 directive sites in `src/Altinn.Profile/Program.cs`, the composition
@@ -14,10 +15,10 @@
 Site lines are those of the site table in `UPSTREAM.md`; paths in "Removes" are relative to
 `../components/profile/` (sites relative to its `vendor/`).
 
-Upstream is building its own local setup: the open pull request
-[altinn-profile#1073](https://github.com/Altinn/altinn-profile/pull/1073) adds an Aspire app host (issue
-[altinn-profile#214](https://github.com/Altinn/altinn-profile/issues/214)), runs the EF migrations as a separate step
-and adds OTLP. It mirrors the one Notifications merged; see [`notifications.md`](notifications.md).
+Upstream is building its own local setup:
+[altinn-profile#1073](https://github.com/Altinn/altinn-profile/pull/1073) (merged 2026-10-30, after our pin) adds an
+Aspire app host (issue [altinn-profile#214](https://github.com/Altinn/altinn-profile/issues/214), closed 2026-11-10),
+runs the EF migrations as a separate step and adds OTLP. It mirrors the one Notifications merged; see [`notifications.md`](notifications.md).
 
 ## Phase 1: easy fixes
 
@@ -31,9 +32,11 @@ and adds OTLP. It mirrors the one Notifications merged; see [`notifications.md`]
     `PackageReference` in `localtest.build.targets` and the `CS8321` `NoWarn` in `localtest.build.props`; the site becomes an `#if LOCALTEST` addition of
     `AddEnvironmentVariableDetector()` after `AddService`, so the stack's spans keep the name `profile` that
     `smoke-test.sh` checks (see "Not needed").
-  - Upstream: open pull request [altinn-profile#1073](https://github.com/Altinn/altinn-profile/pull/1073) adds the
-    package at 1.20.0 and `UseOtlpExporter()` inside `AddAzureMonitorTelemetryExporters` when the variable is set. It
-    does not add the environment detector, which localtest keeps as its own line (see "Not needed").
+  - Upstream: merged in [altinn-profile#1073](https://github.com/Altinn/altinn-profile/pull/1073) (2026-10-30, after
+    our pin): the package (1.21.0 on `main` now) and `UseOtlpExporter()` inside `AddAzureMonitorTelemetryExporters`
+    when the variable is set. It does not add the environment detector, which localtest keeps as its own line (see "Not
+    needed"). Not ticked: the vendored copy is still at `d0cd92d`, so the site shrinks to the detector at the next
+    Profile sync.
   - Detail: [`../reviews/otel/profile.md`](../reviews/otel/profile.md). Carry the sampler note from
     [`../reviews/otel/README.md`](../reviews/otel/README.md) into the PR.
 
@@ -46,8 +49,11 @@ and adds OTLP. It mirrors the one Notifications merged; see [`notifications.md`]
   - Size: small.
   - Removes: the `Migrate()` step in `fakes/Startup/LocaltestDatabaseStartup.cs` (the manifest sets
     `PostgreSqlSettings__MigrateOnStartup=true` instead); the start-up seed in the same file stays (see "Stays local").
-  - Upstream: open pull request [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) (2026-10-29,
-    from the fork branch `feature/migrate-on-startup-in-development`).
+  - Upstream: merged in [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) (opened 2026-10-29
+    from the fork branch `feature/migrate-on-startup-in-development`, merged 2026-12-11); upstream's `Program.cs` runs
+    `Migrate()` when `PostgreSqlSettings:MigrateOnStartup` is true. Not ticked: Profile has not been synced since, so
+    the `Migrate()` step in `fakes/Startup/LocaltestDatabaseStartup.cs` goes at the next Profile sync, with
+    `PostgreSqlSettings__MigrateOnStartup=true` in the manifest.
   - Detail: the PR's description.
 
 - [ ] **Bump `Altinn.ApiClients.Maskinporten` to 10.2.0.** `src/Altinn.Profile.Core/Altinn.Profile.Core.csproj`
@@ -61,7 +67,8 @@ and adds OTLP. It mirrors the one Notifications merged; see [`notifications.md`]
     whole. It is the prerequisite for the KRR item in phase 2.
   - Upstream: the package change is merged,
     [Altinn/altinn-apiclient-maskinporten#92](https://github.com/Altinn/altinn-apiclient-maskinporten/pull/92), released
-    as v10.2.0 (2026-10-26); the consumer bump in Profile: none found. Localtest's token endpoint reads only the
+    as v10.2.0 (2026-10-26); upstream `main` references 10.2.2 in `Altinn.Profile.Core.csproj` (checked 2026-12-25), so
+    the bump comes with the next Profile sync. Localtest's token endpoint reads only the
     assertion's payload, not its header or signature (`localtest/localtest/Maskinporten/MaskinportenApi.cs`), so the
     package's signed assertion should pass; I could not confirm it, nothing has run it.
   - Detail: [`../components/shared/README.md`](../components/shared/README.md), "`IMaskinportenService` fake".
@@ -107,9 +114,10 @@ and adds OTLP. It mirrors the one Notifications merged; see [`notifications.md`]
       Maskinporten bump in phase 1: `ContactAndReservationSettings:ChangesLogEndpoint` and
       `OrganizationNotificationAddressSettings:ChangesLogEndpoint` and `UpdateEndpoint` are settings already, and
       `IsValidUrl` accepts http. Agree with the team that a stand-in serving KRR's `hentEndringer` and brreg's
-      `kof-sync` and `kof-reception` APIs is the supported local way (upstream's Aspire work in Notifications uses
+      `kof-sync` and `kof-reception` APIs is the supported local way (upstream's Aspire work in Notifications proposed
       WireMock stand-ins for platform services the same way,
-      [altinn-notifications#1965](https://github.com/Altinn/altinn-notifications/pull/1965)), and ask how the brreg
+      [altinn-notifications#1965](https://github.com/Altinn/altinn-notifications/pull/1965), closed unmerged
+      2026-11-16), and ask how the brreg
       client authenticates: its `MaskinportenSettings` is bound, but at the pin nothing registers a Maskinporten handler
       or an `HttpClient` for `OrganizationNotificationAddressHttpClient` (I could not confirm how production supplies
       them). On our side the two stand-ins move to the Register component, which owns the test data and already serves
@@ -156,8 +164,9 @@ and adds OTLP. It mirrors the one Notifications merged; see [`notifications.md`]
   done and the seed has moved out (next line).
 - `fakes/Register/`, `fakes/Seed/`, `fakes/Startup/` and `fakes/Inspection/`: localtest's test-data seed (settings once
   per test user, the Register's localtest API), the migrations at start and `profile/api/localtest/`: test-only. To run
-  a published image they move out of the host: the migrations through upstream's own start-up migration once
-  [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) is in (the phase 1 item above; a service
+  a published image they move out of the host: the migrations through upstream's own start-up migration from
+  [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) (merged 2026-12-11; the phase 1 item above,
+  at the next sync; a service
   migrates at start, so no one-shot `--run-db-migrations` container), the settings seed through Profile's API, the
   inspection reading Postgres.
 - `Dockerfile`: the `/app/vendor` layout with `fakes/`, the overrides and `DirectoryBuildPropsPath` /
