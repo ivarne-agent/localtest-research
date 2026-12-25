@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -208,5 +209,32 @@ func TestAStateFileWithoutContainersSkipsTheFrontDoor(t *testing.T) {
 	remove()
 	if requests.Load() != 0 {
 		t.Errorf("the front door got %d requests, want none", requests.Load())
+	}
+}
+
+// `stop` removes the route a detached `run --dev-frontend` left behind, while localtest-v2 runs (task 32), and asks
+// nothing of a front door that is not running.
+func TestStoppingTheLastAppRemovesTheFrontendDevServerRoute(t *testing.T) {
+	t.Parallel()
+	for _, running := range []bool{true, false} {
+		var deletes atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "frontend-dev-server") {
+				deletes.Add(1)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		t.Cleanup(server.Close)
+		cmd := localtestV2At(t, server.Listener.Addr().String(), running)
+
+		removeFrontendDevServerRouteBestEffort(t.Context(), cmd.cfg, cmd.containerClient, cmd.out)
+
+		want := int32(0)
+		if running {
+			want = 1
+		}
+		if got := deletes.Load(); got != want {
+			t.Errorf("running %v: %d route deletions, want %d", running, got, want)
+		}
 	}
 }

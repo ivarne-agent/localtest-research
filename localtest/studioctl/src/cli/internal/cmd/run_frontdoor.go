@@ -16,6 +16,7 @@ import (
 	"altinn.studio/studioctl/internal/localtestv2"
 	"altinn.studio/studioctl/internal/localtestv2/frontdoor"
 	"altinn.studio/studioctl/internal/osutil"
+	"altinn.studio/studioctl/internal/ui"
 )
 
 // Against localtest-v2, the front door (the localtest container) routes /{org}/{app}/ to an app once studioctl-server
@@ -175,4 +176,26 @@ func (c *RunCommand) registerDevFrontend(
 			c.out.Verbosef("failed to remove the frontend dev server route: %v", err)
 		}
 	}, nil
+}
+
+// removeFrontendDevServerRouteBestEffort removes the front door's route for the frontend dev server while localtest-v2
+// runs, as a foreground `run --dev-frontend` does when it stops. Nothing to remove is not a failure.
+func removeFrontendDevServerRouteBestEffort(
+	ctx context.Context,
+	cfg *config.Config,
+	containers localtestv2.ContainerClientFunc,
+	out *ui.Output,
+) {
+	if cfg == nil {
+		return
+	}
+	v2, err := findLocaltestV2(ctx, cfg, containers)
+	if err != nil || !v2.Running {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), studioctlServerCleanupTimeout)
+	defer cancel()
+	if err := frontdoor.NewClient(v2.Topology().LocaltestURL()).DeleteFrontendDevServer(cleanupCtx); err != nil {
+		out.Verbosef("failed to remove the frontend dev server route: %v", err)
+	}
 }

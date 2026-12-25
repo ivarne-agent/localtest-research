@@ -189,6 +189,11 @@ func (c *StopCommand) stopApps(ctx context.Context, appID string, flags appStopF
 		c.unregisterBestEffort(ctx, app)
 		stopped = append(stopped, output)
 	}
+	// A detached `run --dev-frontend` left its front door route for the frontend dev server behind; it goes with the
+	// last app, since another app's run may still use it.
+	if len(stopped) > 0 && len(stopped) == len(filterApps(status.Apps, "", true)) {
+		removeFrontendDevServerRouteBestEffort(ctx, c.server.cfg, c.containerClient, c.out)
+	}
 
 	if err := (appStopOutput{Running: true, Stopped: stopped, JSONOutput: flags.jsonOutput}).Print(c.out); err != nil {
 		return err
