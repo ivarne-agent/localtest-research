@@ -39,6 +39,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 59 | [Upstreaming the localtest modifications](#59-upstreaming-the-localtest-modifications) | in progress (the owner opens the PRs, tracked in `localtest/upstreaming/`; on 2026-12-25 merged: [altinn-storage#1174](https://github.com/Altinn/altinn-storage/pull/1174) (2026-11-20), [#1175](https://github.com/Altinn/altinn-storage/pull/1175) (2026-11-25, taken in by the Storage sync to `d8a1b59`) and [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) (2026-12-11, not synced yet); still open: [altinn-storage#1173](https://github.com/Altinn/altinn-storage/pull/1173) and [#1178](https://github.com/Altinn/altinn-storage/pull/1178); [altinn-accesstoken#280](https://github.com/Altinn/altinn-accesstoken/pull/280), another contributor's, relates to the signing-key items, open) | small each | no |
 | 66 | [A test-tool token generator mock in the front door](#66-a-test-tool-token-generator-mock-in-the-front-door) | in progress: the mock is done (2026-10-29, pinned `sha-8023057`); the upstream follow-up waits on [altinn-auth#4764](https://github.com/Altinn/altinn-auth/pull/4764) (open); see section 66 | small | yes |
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"); 67a done (2026-10-30, pinned `sha-d3bbf4a`); 67b opened as [altinn-studio#21647](https://github.com/Altinn/altinn-studio/pull/21647) and closed 2026-11-11 unmerged; 67c pushed to the app-lib-dotnet fork for the owner to open; see section 67 | medium | yes |
+| 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | in progress (2026-12-25; the owner: "Add the platform proxy, but use the real .go code, not something hacked together in C#"): the component, the front door route, the group and the manual proof are done on branch `task71-platform-proxy` (not pushed, for review); the runners wait for the studioctl re-baseline; see section 71 | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -316,6 +317,55 @@ local Maskinporten client", "Which Maskinporten tokens the stack trusts") and Au
   `feat/use-maskinporten-client-on-localtest` (`34ecf70e`), not opened. Until a resolver change lands, the monorepo
   resolver and app-lib 8 take the `/Home/GetTestOrgToken` short-cut at the default origin.
 
+## 71. The platform proxy for v9 apps
+
+**Goal (the owner, 2026-12-25).** "Add the platform proxy, but use the real .go code, not something hacked together in
+C#", and "(make it optional at least)"; then "Evaluate the value of --with or --without. If the container is cheap, it
+might not matter (apart from minimal which can just not validate the tokens)"; and "v8 will obviously see less usage at
+some point, so it should be somewhat isolated". altinn-studio#22656 (2026-12-18, 9.0.0-preview.19) removed the platform
+access token and subscription key from the v9 app libraries; in production altinn-studio's `src/Runtime/platform-proxy`
+(Go) adds both. Without it, a v9 app from the monorepo's main gets 403 from this stack's production Register and Profile.
+
+**Done (2026-12-25, branch `task71-platform-proxy`).** `localtest/components/platform-proxy/`: upstream's Go code
+vendored at `dfec4d2`, unmodified, built with a `localtest` tag; two build-time patches move upstream code unchanged into
+`!localtest` files (the Kubernetes client, the https-only upstream rule), and the localtest build's counterparts give it
+a client-go fake clientset (the front door's registered apps as service accounts and key Secrets, the stack's certificate
+as the `accesstoken` Secret) and allow the front door's plain http. The front door's route
+`/platform-proxy/{org}/{app}/{api}/…` (registered apps only) removes every `l5d-` header and sets `l5d-client-id` to the
+app's service account, as Linkerd does. The optional group `platform-proxy` (`--with platform-proxy`,
+`.WithPlatformProxy()`), a manifest `healthPort` (the proxy's probes are on 5041), `localtestv2.State.Runs`, the
+image in `images.yml`, `upstreaming/platform-proxy.md`. Verified: both builds and upstream's tests, the component's smoke
+test 19 of 19 (the minted token: `iss` ttd, `urn:altinn:app` the app, `kid` the hex thumbprint as mockporten writes it),
+frontend-test from main with its runtime directory written by hand: 403 from Profile with the platform endpoints, sign-in
+through the picker in a browser and instantiation (201) with them on its proxy route; the Aspire sample (app-lib 8.12.15)
+under `studioctl run` with the group up instantiates calling the platform directly; minimal mode: a v9 app instantiates
+without the proxy. Root 29 (1 skip), front door 86 (the known `FRONTEND_DIST` FAIL). The component's README has the
+design and the numbers.
+
+**Open.**
+
+- **The runners (blocked on the studioctl re-baseline).** v9 apps of main read their platform endpoints from a runtime
+  directory (altinn-studio#22365, #22373) and do not start without one; the vendored studioctl writes none, so neither
+  runner can start a v9 app of main today, with or without the proxy. After the re-baseline the runner gives an app's
+  nine `PlatformSettings` API endpoints its proxy base while `State.Runs("platform-proxy")`, in studioctl and the Aspire
+  package alike. One runtime serves v8 and v9 apps (the owner, 2026-12-25: "Actually, the full runtime is the same for
+  v8 and v9. The only thing I want is clear marking of compatibility code that is only used for v8 to work"): if v8
+  apps keep their direct addresses, the line that keeps them there is marked `// v8 compatibility: <what and why>`. The
+  simpler option, for the owner: every app through the proxy while it runs (the proxy replaces a v8 app's own token and
+  key with equivalent ones, `access_token: replaced`), which needs no v8 code at all.
+- **Default or optional (the owner's question).** Measured: image 85 MB on disk, 32 MB compressed (Redis 40 / 16 MB);
+  13-26 MB resident; ready about 80 ms after start; `env up` 13-15 s with or without it; through the proxy a Profile
+  call took 2.4 ms median against 1.9-2.1 ms direct (300 calls each). Kept optional as instructed; the flip is the group
+  list in the manifest (and the counts in the tests), and must land with or after the pin bump that first builds the
+  image.
+- **The first pin.** The image exists on ghcr only after this branch is merged and built: then the pinned check with
+  `--with platform-proxy` and `tools/bump-tag.sh` (the manifest entry carries the current pin, so `--with platform-proxy`
+  fails to pull until then; the default stack is unaffected).
+- **One service owner.** The proxy signs for `ttd` (`PLATFORM_PROXY_SERVICEOWNER`), one per runtime cluster as in
+  production; a v9 app of another org gets 403 from the proxy.
+- **Warn or auto-enable.** Whether a runner should warn, or turn the group on, when it starts a v9 app without it: the
+  owner's decision.
+
 ## Open follow-ups of done tasks
 
 - **Task 15 / 47, `Altinn.ApiClients.Maskinporten`.** Configurable endpoints are released in 10.2.0
@@ -361,13 +411,14 @@ local Maskinporten client", "Which Maskinporten tokens the stack trusts") and Au
   a relative path with a leading `/`, which resolves to `/st1235-home/...`. Instantiation failed with 403 from
   Register's `parties/partylist` (no platform access token accepted); a `/st1235-home` symlink and an app restart did
   not fix it, so the cause is not confirmed. Not seen with the normal home.
-- **app-lib on monorepo main sends no platform access token on localtest** ([altinn-studio#22165](https://github.com/Altinn/altinn-studio/pull/22165),
-  2026-11-27): `PlatformAccessTokenGenerator` returns `null` when `GeneralSettings:HostName` is a localtest host
-  (`local.altinn.cloud`), because the old localtest does not check the token. This stack runs production Register and
-  Profile, which do: every app built from the monorepo's main gets 403 on `register/.../parties/partylist` and
-  `profile/.../users/{id}`, so sign-in and instantiation fail. Seen 2026-12-02 with `frontend-test` and
-  `multiple-datamodels-test`; a local patch that always signs made all of `frontend-test` run. Needs a way for an app to
-  know the platform checks the token (a setting studioctl and the Aspire package set, or the localtest-v2 host names).
+  Probably the same root cause as the next bullet (seen 2026-12-02, after altinn-studio#22165: a v9 app sent no token
+  on a localtest host, whatever its certificate path); unconfirmed.
+- **v9 apps of monorepo main send no platform access token on localtest.** Since altinn-studio#22656 (2026-12-18) the
+  v9 app libraries have no platform access token or subscription key code at all (it superseded the localtest-host
+  switch of altinn-studio#22165); in production the platform proxy adds both. Task 71 adds that proxy as the optional
+  group `platform-proxy`: a v9 app whose platform endpoints go to its proxy route signs in and instantiates (proved
+  2026-12-25 with `frontend-test`). What remains: the runners do not give a v9 app those endpoints until the studioctl
+  re-baseline (section 71).
 - **Cypress `self-identified-user.ts` expects the old localtest's name.** `test/e2e/config/localtest.json` has
   `selfIdentifiedFullName: "Selvregistrert Bruker"`; production Profile names the ID-porten e-mail user
   `epost:selvregistrert.bruker@example.com`, which the app header shows. Both tests of the spec fail on that assertion
