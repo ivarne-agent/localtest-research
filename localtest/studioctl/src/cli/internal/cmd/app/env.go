@@ -27,6 +27,9 @@ type appEnv struct {
 type stackRun struct {
 	// signing is for app-lib 8 only (newAppRunEnv), see accessTokenSigning.
 	signing accessTokenSigning
+	// otlpEndpoint is the stack's OTLP/gRPC receiver as the app reaches it (localtestv2.State.AppOTLPEndpoint), and ""
+	// while the stack runs none. It replaces the localtest runtime's collector for a run against localtest-v2.
+	otlpEndpoint string
 	// arbeidsflate is set while localtest-v2 runs the arbeidsflate group, the local Arbeidsflate the inbox links go to.
 	arbeidsflate bool
 	// accessManagement is set while localtest-v2 runs the access-management group, the Access Management GUI (am.ui)
@@ -247,7 +250,11 @@ func (e appEnv) addOTLPDefaults(otlpEndpoint string) {
 		e.values[envOTLPEndpoint] = otlpEndpoint
 	}
 	if e.values[envOTLPEndpoint] != "" {
+		// app-lib 8 sends OTLP over gRPC unless OTEL_EXPORTER_OTLP_PROTOCOL says otherwise (the SDK's default), as a v9
+		// app does by its contract, so both reach the same receiver and no protocol is set here.
 		e.setDefault(envMetricExportInterval, metricExportInterval)
+		// v8 compatibility: app-lib 8 uses Application Insights unless UseOpenTelemetry is set, and prefers an
+		// Application Insights connection string over OTLP unless UseOpenTelemetryCollector is; a v9 app reads neither.
 		e.setDefault(envUseOpenTelemetry, "true")
 		e.setDefault(envUseOpenTelemetryCollector, "true")
 	}

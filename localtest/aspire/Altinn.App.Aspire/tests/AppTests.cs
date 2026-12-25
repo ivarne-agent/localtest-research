@@ -35,6 +35,7 @@ public sealed class AppTests
             null,
             "/data-directory/apps/ttd/testapp/runtime/provisioned-secrets",
             "",
+            "http://dashboard",
             AppCertificate.ForProcess(appRoot, "/data-directory/certs"),
             new StackRun(Arbeidsflate: false, AccessManagement: false)
         );
@@ -59,6 +60,47 @@ public sealed class AppTests
             "/data-directory/apps/ttd/testapp/runtime/provisioned-secrets",
             environment["RUNTIME_APP_SECRETS_DIR"]
         );
+    }
+
+    /// <summary>
+    /// Under Aspire the dashboard is the stack's telemetry receiver, as the monitoring group's collector or minimal
+    /// mode's otel-files are under studioctl: a v9 app (whose contract fixes OTLP over gRPC) and a v8 app (app-lib 8's
+    /// default is gRPC) both get Aspire's OTLP endpoint with the gRPC protocol, never the contract's or studioctl's
+    /// endpoint. A v8 app also gets the settings that turn its OTLP export on (studioctl's, beside a receiver).
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    public async Task TheAppSendsOtlpOverGrpcToTheDashboard(int runtimeVersion)
+    {
+        var model = SampleModel.Build(configureApp: options => options.RuntimeVersion = runtimeVersion);
+
+        var environment = await model.RawEnvironment(model.App!.Resource);
+
+        Assert.True(environment.ContainsKey("OTEL_EXPORTER_OTLP_ENDPOINT"));
+        Assert.Equal("grpc", environment["OTEL_EXPORTER_OTLP_PROTOCOL"]);
+        if (runtimeVersion == 0)
+        {
+            Assert.Equal("true", environment["AppSettings__UseOpenTelemetry"]);
+            Assert.Equal("true", environment["AppSettings__UseOpenTelemetryCollector"]);
+            Assert.Equal("15000", environment["OTEL_METRIC_EXPORT_INTERVAL"]);
+        }
+        else
+        {
+            Assert.DoesNotContain("AppSettings__UseOpenTelemetry", environment.Keys);
+        }
+    }
+
+    /// <summary>A v8 app with <see cref="AltinnAppOptions.OpenTelemetry" /> off keeps Application Insights.</summary>
+    [Fact]
+    public async Task AV8AppWithoutOpenTelemetryGetsNoneOfItsSettings()
+    {
+        var model = SampleModel.Build(configureApp: options => options.OpenTelemetry = false);
+
+        var environment = await model.RawEnvironment(model.App!.Resource);
+
+        Assert.DoesNotContain("AppSettings__UseOpenTelemetry", environment.Keys);
+        Assert.DoesNotContain("AppSettings__UseOpenTelemetryCollector", environment.Keys);
     }
 
     [Fact]

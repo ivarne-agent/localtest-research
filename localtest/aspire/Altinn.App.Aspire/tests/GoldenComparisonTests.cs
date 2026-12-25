@@ -450,6 +450,13 @@ public sealed class GoldenComparisonTests
     private static bool Flag(JsonElement golden, string name) =>
         golden.TryGetProperty(name, out var value) && value.GetBoolean();
 
+    /// <summary>
+    /// The case's OTLP receiver as the app reaches it (studioctl: the stack's receiver), or empty for none. The package
+    /// passes Aspire's dashboard there.
+    /// </summary>
+    private static string OtlpEndpointOf(JsonElement golden) =>
+        golden.TryGetProperty("otlpEndpoint", out var endpoint) ? endpoint.GetString()! : "";
+
     /// <summary>The case's run against the stack: set exactly when the case has a certificate, as in studioctl.</summary>
     private static StackRun? StackRunOf(JsonElement golden) =>
         golden.GetProperty("signing").GetProperty("FullPath").GetString() is { Length: > 0 }
@@ -470,6 +477,7 @@ public sealed class GoldenComparisonTests
             FrontendOf(golden),
             golden.GetProperty("secretsDir").GetString()!,
             golden.GetProperty("keysDir").GetString()!,
+            OtlpEndpointOf(golden),
             signing.GetProperty("FullPath").GetString() is { Length: > 0 } fullPath
                 ? new AppCertificate(
                     fullPath,
@@ -504,7 +512,7 @@ public sealed class GoldenComparisonTests
             appId,
             golden.GetProperty("runtimeDir").GetString()!,
             golden.GetProperty("keysDir").GetString()!,
-            "",
+            OtlpEndpointOf(golden),
             golden.GetProperty("kestrelUrl").GetString()!
         );
         Assert.Equal(

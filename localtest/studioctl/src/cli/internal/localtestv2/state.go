@@ -58,6 +58,30 @@ type State struct {
 	Minimal bool `json:"minimal,omitempty"`
 }
 
+// OTLPLoopbackIP is where the runtime publishes the running OTLP receiver's gRPC port (its manifest hostPort) on the
+// host: loopback only, for the apps that run on the host. It is no public origin; nothing in a browser reaches it.
+const OTLPLoopbackIP = "127.0.0.1"
+
+// AppOTLPEndpoint is the OTLP/gRPC endpoint an app is given while the stack runs an OTLP receiver (the monitoring
+// group's collector, minimal mode's otel-files), and "" while it runs none, so an app exports exactly when there is
+// somewhere to export to (altinn-studio#21524's rule). gRPC, because a v9 app's protocol is fixed to it by its runtime
+// contract, and app-lib 8 sends gRPC by default too, so both get the same endpoint. An app on the host gets the
+// receiver's published loopback port, which does not depend on the public origin (--host, --port); an app container
+// on the stack's network (inNetwork) gets the receiver's own address, as the components do.
+func (s State) AppOTLPEndpoint(inNetwork bool) string {
+	m := manifest.MustDefault()
+	for _, name := range m.Receivers(s.containers()) {
+		r := m.Containers[name].OTLPReceiver
+		switch {
+		case inNetwork:
+			return "http://" + name + ":" + strconv.Itoa(r.GRPCPort)
+		case r.HostPort != 0:
+			return "http://" + OTLPLoopbackIP + ":" + strconv.Itoa(r.HostPort)
+		}
+	}
+	return ""
+}
+
 // CertificatePath is the host path of the shared test certificate.
 func (s State) CertificatePath() string {
 	return filepath.Join(s.CertificateDir, CertificateFileName)
@@ -73,6 +97,16 @@ func (s State) Origin() manifest.Origin {
 func (s State) Topology() envtopology.Local {
 	origin := s.Origin()
 	return envtopology.NewLocalAt(origin.Host, strconv.Itoa(origin.Port))
+}
+
+// containers are the containers the environment's stack starts: its mode's group (default or minimal) and the
+// optional groups it was started with, with what they depend on.
+func (s State) containers() []string {
+	groups := []string{manifest.MinimalGroup}
+	if !s.Minimal {
+		groups = append([]string{manifest.DefaultGroup}, s.Groups...)
+	}
+	return manifest.MustDefault().Select(groups)
 }
 
 // ContainerClientFunc returns the command's client for the container runtime, as containerclient.Shared's Client

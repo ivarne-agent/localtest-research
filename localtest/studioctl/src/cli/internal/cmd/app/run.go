@@ -217,6 +217,11 @@ func (s *Service) runEnv(
 	paths runPaths,
 	onStack *stackRun,
 ) ([]string, error) {
+	if onStack != nil {
+		// localtest-v2 decides the app's receiver while it runs: its own, or none. The localtest runtime's collector,
+		// which paths.otlpEndpoint names otherwise, cannot run beside it.
+		paths.otlpEndpoint = onStack.otlpEndpoint
+	}
 	if setup.IsV8() {
 		return newAppRunEnv(
 			current,
@@ -291,7 +296,7 @@ func (s *Service) nativeStackRun(ctx context.Context, appPath string) (*stackRun
 		FullPath:   filepath.Join(certificateDir, localtestv2.CertificateFileName),
 		KeysFolder: "/" + filepath.ToSlash(rel) + "/",
 		FileName:   localtestv2.CertificateFileName,
-	}), nil
+	}, state.AppOTLPEndpoint(false)), nil
 }
 
 // physicalPath is the absolute path with every symbolic link resolved, as the operating system gives a process its
@@ -311,11 +316,13 @@ func physicalPath(path string) (string, error) {
 	return resolved, nil
 }
 
-// newStackRun is what the running environment adds to an app's configuration: its optional groups, and for app-lib 8
-// the certificate to sign platform access tokens with.
-func newStackRun(state localtestv2.State, signing accessTokenSigning) *stackRun {
+// newStackRun is what the running environment adds to an app's configuration: its optional groups, its OTLP
+// receiver's endpoint as the app reaches it (otlpEndpoint, "" without a receiver), and for app-lib 8 the certificate to
+// sign platform access tokens with.
+func newStackRun(state localtestv2.State, signing accessTokenSigning, otlpEndpoint string) *stackRun {
 	return &stackRun{
 		signing:          signing,
+		otlpEndpoint:     otlpEndpoint,
 		arbeidsflate:     arbeidsflateUp(state),
 		accessManagement: accessManagementUp(state),
 	}
@@ -579,7 +586,7 @@ func onStackNetwork(cfg *types.ContainerConfig, state localtestv2.State, appID s
 		FullPath:   containerCertificateDir + "/" + localtestv2.CertificateFileName,
 		KeysFolder: containerCertificateDir + "/",
 		FileName:   localtestv2.CertificateFileName,
-	})
+	}, state.AppOTLPEndpoint(true))
 }
 
 // PrepareDockerRun readies a spec for the runtime it is about to run on. The keys directory it mounts is

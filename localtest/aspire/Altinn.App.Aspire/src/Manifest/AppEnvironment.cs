@@ -118,6 +118,7 @@ internal static class AppEnvironment
         OriginValue? appFrontendAssetBaseUrl,
         string secretsDirectory,
         string keysDirectory,
+        string otlpEndpoint,
         AppCertificate? signing,
         StackRun? stack
     )
@@ -149,14 +150,22 @@ internal static class AppEnvironment
         // v8 compatibility: a v8 app calls the platform directly, also while the platform proxy runs: it signs its own
         // platform access tokens, and the proxy signs for one service owner (ttd) only.
         AddPlatformDefaults(values, origin, appFrontendAssetBaseUrl, stack, apiBase: null);
-        // Main's OTLP rule (altinn-studio#21524): the telemetry settings only with an endpoint, here the shell's, since
-        // the package's apps export to Aspire's dashboard, which Aspire configures.
-        if (values.TryGetValue(OtlpEndpoint, out var endpoint) && endpoint.IsLiteral && endpoint.Text.Length > 0)
+        // Main's OTLP rule (altinn-studio#21524): the telemetry settings only with an endpoint, the shell's or the
+        // receiver's (studioctl: the stack's OTLP receiver; the package: Aspire's dashboard, whose endpoint Aspire sets).
+        // app-lib 8 sends gRPC by default, as a v9 app does by its contract, so no protocol is set.
+        if (!(values.TryGetValue(OtlpEndpoint, out var endpoint) && endpoint.IsLiteral && endpoint.Text.Length > 0))
         {
-            DefaultText("OTEL_METRIC_EXPORT_INTERVAL", "15000");
-            DefaultText("AppSettings__UseOpenTelemetry", "true");
-            DefaultText("AppSettings__UseOpenTelemetryCollector", "true");
+            if (otlpEndpoint.Length == 0)
+            {
+                return values;
+            }
+            values[OtlpEndpoint] = OriginValue.Literal(otlpEndpoint);
         }
+        DefaultText("OTEL_METRIC_EXPORT_INTERVAL", "15000");
+        // v8 compatibility: app-lib 8 uses Application Insights unless UseOpenTelemetry is set, and prefers an
+        // Application Insights connection string over OTLP unless UseOpenTelemetryCollector is; a v9 app reads neither.
+        DefaultText("AppSettings__UseOpenTelemetry", "true");
+        DefaultText("AppSettings__UseOpenTelemetryCollector", "true");
         return values;
     }
 

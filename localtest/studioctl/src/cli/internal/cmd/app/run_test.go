@@ -783,3 +783,81 @@ func TestBuildDotnetRunSpec_WritesNoLocalMaskinportenClientWithoutLocaltestV2(t 
 		t.Fatalf("Stat(maskinporten-settings.json) error = %v, want none written", err)
 	}
 }
+
+// While localtest-v2 runs an OTLP receiver, a v8 and a v9 app get its gRPC endpoint: an app on the host the receiver's
+// loopback port, which does not move with the public origin, an app container the receiver's address on the stack's
+// network. Without a receiver they get none, also when the localtest runtime's collector would be named (it cannot run
+// beside localtest-v2). A v9 app gets the contract's grpc; a v8 app no protocol, and app-lib 8 sends gRPC by default.
+func TestBuildRunSpecs_GiveTheStacksOTLPReceiver(t *testing.T) {
+	t.Parallel()
+
+	const legacyCollector = "http://otel.local.altinn.cloud:4317"
+	for _, tc := range []struct {
+		name      string
+		want      string
+		state     localtestv2.State
+		container bool
+	}{
+		{name: "default stack", state: localtestv2.State{}, want: ""},
+		{name: "monitoring", state: localtestv2.State{Groups: []string{"monitoring"}}, want: "http://127.0.0.1:4317"},
+		{
+			name:  "monitoring at another origin",
+			state: localtestv2.State{Groups: []string{"monitoring"}, PublicHost: "origin.test", PublicPort: 18000},
+			want:  "http://127.0.0.1:4317",
+		},
+		{name: "minimal", state: localtestv2.State{Minimal: true}, want: "http://127.0.0.1:4317"},
+		{name: "container, default stack", state: localtestv2.State{}, container: true, want: ""},
+		{
+			name:  "container, monitoring",
+			state: localtestv2.State{Groups: []string{"monitoring"}}, container: true,
+			want: "http://otel-collector:4317",
+		},
+		{
+			name: "container, minimal", state: localtestv2.State{Minimal: true}, container: true,
+			want: "http://otel-files:4317",
+		},
+	} {
+		for _, setup := range []appsvc.LocalSetup{appsvc.V8Setup(), appsvc.RuntimeVersionSetup(9)} {
+			t.Run(tc.name+", "+setup.String(), func(t *testing.T) {
+				t.Parallel()
+
+				service, appPath, _ := localtestV2Service(t, tc.state, true)
+				var env []string
+				if tc.container {
+					spec, err := service.BuildDockerRunSpec(t.Context(), repocontext.Detection{
+						AppRoot:   appPath,
+						InAppRepo: true,
+					}, nil, defaultTopology(), appsvc.DockerRunOptions{OTLPEndpoint: legacyCollector, Setup: setup})
+					if err != nil {
+						t.Fatalf("BuildDockerRunSpec() error = %v", err)
+					}
+					env = spec.Config.Env
+				} else {
+					writeAppProject(t, appPath)
+					spec, err := service.BuildDotnetRunSpec(t.Context(), appPath, nil, nil, defaultTopology(),
+						appsvc.DotnetRunOptions{OTLPEndpoint: legacyCollector, Setup: setup})
+					if err != nil {
+						t.Fatalf("BuildDotnetRunSpec() error = %v", err)
+					}
+					env = spec.Env
+				}
+				values := map[string]string{}
+				for _, entry := range env {
+					if key, value, _ := strings.Cut(entry, "="); strings.HasPrefix(key, "OTEL_EXPORTER_OTLP_") {
+						values[key] = value
+					}
+				}
+				want := map[string]string{}
+				if tc.want != "" {
+					want["OTEL_EXPORTER_OTLP_ENDPOINT"] = tc.want
+				}
+				if !setup.IsV8() {
+					want["OTEL_EXPORTER_OTLP_PROTOCOL"] = "grpc"
+				}
+				if fmt.Sprint(values) != fmt.Sprint(want) {
+					t.Fatalf("OTLP variables %v, want %v", values, want)
+				}
+			})
+		}
+	}
+}

@@ -210,7 +210,7 @@ public static class AltinnAppExtensions
             var certificate = AppCertificate.ForProcess(appRoot, stack.CertificateDirectory);
             app.WithEnvironment(context =>
             {
-                foreach (var (key, value) in EnvironmentOf(stack, secretsDirectory, certificate))
+                foreach (var (key, value) in EnvironmentOf(stack, secretsDirectory, certificate, options.OpenTelemetry))
                 {
                     context.EnvironmentVariables[key] = stack.EnvironmentValue(value);
                 }
@@ -234,11 +234,6 @@ public static class AltinnAppExtensions
                 return Task.CompletedTask;
             }
         );
-        // v8 compatibility: app-lib 8 uses Application Insights unless told otherwise; a v9 app always exports over OTLP.
-        if (options.OpenTelemetry && runtimeVersion == 0)
-        {
-            app.WithEnvironment("AppSettings__UseOpenTelemetry", "true");
-        }
         builder.Eventing.Subscribe<BeforeStartEvent>(
             (_, _) =>
             {
@@ -299,16 +294,35 @@ public static class AltinnAppExtensions
 
     /// <summary>
     /// The environment of an app without a runtime version (v8): studioctl run's, less the variables Aspire or the
-    /// endpoint set.
+    /// endpoint set. With <paramref name="openTelemetry" /> the receiver is Aspire's dashboard, whose OTLP/gRPC
+    /// endpoint Aspire sets on every project, so the app gets the settings studioctl gives a v8 app beside a receiver,
+    /// without the endpoint itself.
     /// </summary>
     internal static IEnumerable<KeyValuePair<string, OriginValue>> EnvironmentOf(
         LocaltestStack stack,
         string secretsDirectory,
-        AppCertificate certificate
+        AppCertificate certificate,
+        bool openTelemetry
     ) =>
         AppEnvironment
-            .Build([], "", stack.Origin, FrontendOf(stack), secretsDirectory, "", certificate, StackRunOf(stack))
+            .Build(
+                [],
+                "",
+                stack.Origin,
+                FrontendOf(stack),
+                secretsDirectory,
+                "",
+                openTelemetry ? DashboardEndpoint : "",
+                certificate,
+                StackRunOf(stack)
+            )
             .Where(kv => kv.Key is not AppEnvironment.KestrelUrl and not AppEnvironment.OtlpEndpoint);
+
+    /// <summary>
+    /// Stands for the dashboard's OTLP endpoint in <see cref="EnvironmentOf" />, which leaves the endpoint out for
+    /// Aspire to set.
+    /// </summary>
+    private const string DashboardEndpoint = "dashboard";
 
     /// <summary>
     /// The environment of an app on runtime version 9: studioctl run's, less the variables Aspire or the endpoint set

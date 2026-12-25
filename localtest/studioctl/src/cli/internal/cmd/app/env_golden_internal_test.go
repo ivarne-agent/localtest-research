@@ -40,6 +40,9 @@ type goldenAppEnvCase struct {
 	AppFrontendAssetBaseURL string                    `json:"appFrontendAssetBaseUrl"`
 	SecretsDir              string                    `json:"secretsDir"`
 	KeysDir                 string                    `json:"keysDir"`
+	// OTLPEndpoint is the stack's OTLP receiver as the app reaches it (localtestv2.State.AppOTLPEndpoint), set when
+	// localtest-v2 runs one: the monitoring group's collector or minimal mode's otel-files.
+	OTLPEndpoint string `json:"otlpEndpoint,omitempty"`
 	// RuntimeDir is a runtime version case's runtime directory as the app sees it.
 	RuntimeDir string        `json:"runtimeDir,omitempty"`
 	Signing    goldenSigning `json:"signing"`
@@ -71,8 +74,26 @@ func (c goldenAppEnvCase) stackRun() *stackRun {
 		},
 		arbeidsflate:     c.Arbeidsflate,
 		accessManagement: c.AccessManagement,
+		otlpEndpoint:     c.OTLPEndpoint,
 	}
 }
+
+// otlpEndpoint is the endpoint the runner gives the app's setup (runEnv): the stack's receiver while localtest-v2
+// runs, and otherwise the localtest runtime's collector, which no case runs.
+func (c goldenAppEnvCase) otlpEndpoint() string {
+	if run := c.stackRun(); run != nil {
+		return run.otlpEndpoint
+	}
+	return ""
+}
+
+// The stack's OTLP receiver as an app reaches it: on the host its loopback port, in a container on the stack's
+// network the receiver's own address (the monitoring group's collector, or minimal mode's otel-files).
+const (
+	goldenReceiverOnHost     = "http://127.0.0.1:4317"
+	goldenCollectorInNetwork = "http://otel-collector:4317"
+	goldenFilesInNetwork     = "http://otel-files:4317"
+)
 
 func (c goldenAppEnvCase) topology() envtopology.Local {
 	return envtopology.NewLocalAt(c.PublicHost, c.IngressPort)
@@ -138,6 +159,11 @@ func goldenRuntimeVersionCases() []goldenAppEnvCase {
 			Current: inherited,
 		}),
 		container(goldenAppEnvCase{Name: "container-localtest-v2"}),
+		onStack(goldenAppEnvCase{Name: "native-localtest-v2-receiver", OTLPEndpoint: goldenReceiverOnHost}),
+		onStack(goldenAppEnvCase{
+			Name: "native-localtest-v2-receiver-inherited", OTLPEndpoint: goldenReceiverOnHost, Current: inherited,
+		}),
+		container(goldenAppEnvCase{Name: "container-localtest-v2-receiver", OTLPEndpoint: goldenCollectorInNetwork}),
 	}
 }
 
@@ -228,6 +254,24 @@ func goldenAppEnvCases() []goldenAppEnvCase {
 			Name: "container-frontend-option", KestrelURL: "http://*:5005", IngressPort: "8000",
 			AppFrontendAssetBaseURL: "http://localhost:8080/", SecretsDir: "/mnt/app-secrets",
 		},
+		{
+			Name: "native-localtest-v2-receiver", KestrelURL: "http://127.0.0.1:5005", IngressPort: "8000",
+			SecretsDir: goldenSecretsDir, Signing: native, OTLPEndpoint: goldenReceiverOnHost,
+		},
+		{
+			Name: "native-localtest-v2-custom-origin-receiver", KestrelURL: "http://127.0.0.1:5005",
+			IngressPort: "18000", PublicHost: "origin.test", SecretsDir: goldenSecretsDir, Signing: native,
+			OTLPEndpoint: goldenReceiverOnHost,
+		},
+		{
+			Name: "native-localtest-v2-receiver-inherited", KestrelURL: "http://127.0.0.1:5005", IngressPort: "8000",
+			SecretsDir: goldenSecretsDir, Signing: native, Current: inherited, OTLPEndpoint: goldenReceiverOnHost,
+		},
+		{
+			Name: "container-receiver", KestrelURL: "http://0.0.0.0:5005", IngressPort: "8000",
+			SecretsDir: "/mnt/app-secrets", KeysDir: ContainerKeysDir, Signing: container,
+			OTLPEndpoint: goldenFilesInNetwork,
+		},
 	}
 }
 
@@ -255,7 +299,7 @@ func TestTheAppEnvironmentMatchesTheGoldenFile(t *testing.T) {
 			c.AppFrontendAssetBaseURL,
 			c.SecretsDir,
 			c.KeysDir,
-			"",
+			c.otlpEndpoint(),
 			c.stackRun(),
 		)
 		if c.Signing.FullPath != "" && c.Signing.FileName != localtestv2.CertificateFileName {
@@ -273,7 +317,7 @@ func TestTheAppEnvironmentMatchesTheGoldenFile(t *testing.T) {
 		entries, envErr := newRuntimeVersionRunEnv(c.Current, versionSetup, goldenAppID, localChoices{
 			runtimeDir:   c.RuntimeDir,
 			keysDir:      c.KeysDir,
-			otlpEndpoint: "",
+			otlpEndpoint: c.otlpEndpoint(),
 			kestrelURL:   c.KestrelURL,
 		})
 		if envErr != nil {
