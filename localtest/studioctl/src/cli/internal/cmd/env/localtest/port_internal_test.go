@@ -13,7 +13,6 @@ import (
 
 	"altinn.studio/devenv/pkg/container/mock"
 	containertypes "altinn.studio/devenv/pkg/container/types"
-	envtypes "altinn.studio/studioctl/internal/cmd/env"
 	"altinn.studio/studioctl/internal/cmd/env/localtest/components"
 	"altinn.studio/studioctl/internal/config"
 	"altinn.studio/studioctl/internal/envtopology"
@@ -283,7 +282,7 @@ func TestUpChecksTheRecordedPort(t *testing.T) {
 	}
 	env := NewEnv(cfg, ui.NewOutput(io.Discard, io.Discard, false), mock.New())
 
-	if err := env.Up(t.Context(), envtypes.UpOptions{Detach: true}); !errors.Is(err, errPortPublished) {
-		t.Fatalf("Up() error = %v, want the clash of the recorded 5300 with pdf3", err)
+	if err := env.Start(t.Context(), UpOptions{Detach: true}); !errors.Is(err, errPortPublished) {
+		t.Fatalf("Start() error = %v, want the clash of the recorded 5300 with pdf3", err)
 	}
 }

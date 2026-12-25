@@ -13,6 +13,7 @@ import (
 
 	appsvc "altinn.studio/studioctl/internal/cmd/app"
 	envlocaltest "altinn.studio/studioctl/internal/cmd/env/localtest"
+	"altinn.studio/studioctl/internal/cmd/env/stack"
 	"altinn.studio/studioctl/internal/config"
 	"altinn.studio/studioctl/internal/envtopology"
 	"altinn.studio/studioctl/internal/studioctlserver"
@@ -182,12 +183,12 @@ func TestRunEnvFailsWhileLegacyLocaltestIsRunning(t *testing.T) {
 		cfg:     cfg,
 		service: appsvc.NewService(cfg),
 		probeLocaltest: func(context.Context, envtopology.Local) (string, error) {
-			return "", envlocaltest.ErrLegacyLocaltestRunning
+			return "", stack.ErrLegacyLocaltestRunning
 		},
 	}
 
 	err := command.runEnv(t.Context(), []string{"-p", appRoot, "--json"})
-	if !errors.Is(err, envlocaltest.ErrLegacyLocaltestRunning) {
+	if !errors.Is(err, stack.ErrLegacyLocaltestRunning) {
 		t.Fatalf("runEnv() error = %v, want ErrLegacyLocaltestRunning", err)
 	}
 	if out.Len() != 0 {

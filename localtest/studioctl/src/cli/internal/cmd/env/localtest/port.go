@@ -22,6 +22,7 @@ var (
 	errPortPublished  = errors.New("the environment already publishes this port")
 	errPortInUse      = errors.New("the port is in use on this machine")
 	errPortOutOfRange = errors.New("must be between 1024 and 65535")
+	errPortNotANumber = errors.New("not a port number")
 )
 
 // ValidatePublicPort refuses a port localtest can't serve the environment on.

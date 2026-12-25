@@ -11,7 +11,6 @@ import (
 	containermock "altinn.studio/devenv/pkg/container/mock"
 	containertypes "altinn.studio/devenv/pkg/container/types"
 	containerbackend "altinn.studio/devenv/pkg/resource/executor/container"
-	envtypes "altinn.studio/studioctl/internal/cmd/env"
 	"altinn.studio/studioctl/internal/config"
 	"altinn.studio/studioctl/internal/ui"
 )
@@ -38,10 +37,10 @@ func TestPreflightAppliesScheduledWorkflowEngineResetOnce(t *testing.T) {
 		client,
 	)
 
-	if err := localtest.Preflight(t.Context(), envtypes.UpOptions{}); err != nil {
+	if err := localtest.Preflight(t.Context(), UpOptions{}); err != nil {
 		t.Fatalf("Preflight() error = %v", err)
 	}
-	if err := localtest.Preflight(t.Context(), envtypes.UpOptions{}); err != nil {
+	if err := localtest.Preflight(t.Context(), UpOptions{}); err != nil {
 		t.Fatalf("second Preflight() error = %v", err)
 	}
 	if resetCount != 1 {
@@ -67,7 +66,7 @@ func TestPreflightKeepsScheduledWorkflowEngineResetAfterFailure(t *testing.T) {
 		client,
 	)
 
-	err := localtest.Preflight(t.Context(), envtypes.UpOptions{})
+	err := localtest.Preflight(t.Context(), UpOptions{})
 	if !errors.Is(err, errWorkflowEngineResetFailed) {
 		t.Fatalf("Preflight() error = %v, want wrapped reset failure", err)
 	}
@@ -82,7 +81,7 @@ func TestPreflightForgetsThePortOfAGoneEnvironment(t *testing.T) {
 	}
 	localtest := NewEnv(cfg, ui.NewOutput(io.Discard, io.Discard, false), containermock.New())
 
-	if err := localtest.Preflight(t.Context(), envtypes.UpOptions{}); err != nil {
+	if err := localtest.Preflight(t.Context(), UpOptions{}); err != nil {
 		t.Fatalf("Preflight() error = %v", err)
 	}
 	if state, found, err := ReadState(cfg); err != nil || found {
@@ -103,7 +102,7 @@ func TestPreflightKeepsThePortThroughAScheduledWorkflowEngineReset(t *testing.T)
 	}
 	localtest := NewEnv(cfg, ui.NewOutput(io.Discard, io.Discard, false), environmentUntilRemoved())
 
-	if err := localtest.Preflight(t.Context(), envtypes.UpOptions{}); err != nil {
+	if err := localtest.Preflight(t.Context(), UpOptions{}); err != nil {
 		t.Fatalf("Preflight() error = %v", err)
 	}
 	if state, _, err := ReadState(cfg); err != nil || state.PublicPort != 8100 {

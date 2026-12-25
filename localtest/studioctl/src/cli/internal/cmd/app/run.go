@@ -16,6 +16,7 @@ import (
 	"altinn.studio/studioctl/internal/appnaming"
 	"altinn.studio/studioctl/internal/appsecrets"
 	"altinn.studio/studioctl/internal/cmd/env/localtest/components"
+	"altinn.studio/studioctl/internal/cmd/env/stack"
 	repocontext "altinn.studio/studioctl/internal/context"
 	"altinn.studio/studioctl/internal/envtopology"
 	"altinn.studio/studioctl/internal/osutil"
@@ -385,14 +386,14 @@ func (s *Service) BuildDockerRunSpec(
 func (s *Service) PrepareDockerRun(
 	ctx context.Context,
 	spec *DockerRunSpec,
-	client components.RuntimeClient,
+	client stack.RuntimeClient,
 ) error {
 	if spec.KeysDir != "" {
 		if err := os.MkdirAll(spec.KeysDir, osutil.DirPermOwnerOnly); err != nil {
 			return fmt.Errorf("create app directory %s: %w", filepath.Base(spec.KeysDir), err)
 		}
 	}
-	user, usernsMode, relabel := components.RuntimeUser(ctx, client)
+	user, usernsMode, relabel := stack.RuntimeUser(ctx, client)
 	spec.Config.User = user
 	spec.Config.UsernsMode = usernsMode
 	spec.Config.Volumes = components.RelabelBindMounts(spec.Config.Volumes, relabel)

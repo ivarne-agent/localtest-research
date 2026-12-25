@@ -16,6 +16,7 @@ import (
 	"altinn.studio/studioctl/internal/auth"
 	appsvc "altinn.studio/studioctl/internal/cmd/app"
 	envlocaltest "altinn.studio/studioctl/internal/cmd/env/localtest"
+	"altinn.studio/studioctl/internal/cmd/env/stack"
 	"altinn.studio/studioctl/internal/config"
 	"altinn.studio/studioctl/internal/containerclient"
 	repocontext "altinn.studio/studioctl/internal/context"
@@ -394,8 +395,8 @@ func probeLocaltestRuntime(
 		return "", nil
 	}
 
-	err = envlocaltest.CheckForLegacyLocaltest(ctx, client)
-	if errors.Is(err, envlocaltest.ErrLegacyLocaltestRunning) {
+	err = stack.CheckForLegacyLocaltest(ctx, client)
+	if errors.Is(err, stack.ErrLegacyLocaltestRunning) {
 		return "", fmt.Errorf("app env: %w", err)
 	}
 	endpoint, err := envlocaltest.CollectorEndpoint(ctx, client, topology)
