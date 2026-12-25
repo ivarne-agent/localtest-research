@@ -120,6 +120,9 @@ type OTLPReceiver struct {
 	Output string `json:"output"`
 	// GRPCPort is the OTLP/gRPC receiver's port, which the containers send to.
 	GRPCPort int `json:"grpcPort"`
+	// HostPort is the loopback port on the host where the runner publishes GRPCPort, for the apps that run on the host
+	// (a v9 app's protocol is gRPC). Zero publishes nothing.
+	HostPort int `json:"hostPort"`
 }
 
 // Image is the container's image reference.
@@ -483,7 +486,7 @@ func checkContainer(name string, c Container) error {
 	return checkEnvsAndVolumes(c)
 }
 
-// checkReceiver checks an OTLP receiver's gRPC port and its output path: absolute, clean, and not one of the
+// checkReceiver checks an OTLP receiver's gRPC and host ports and its output path: absolute, clean, and not one of the
 // container's volume or file paths.
 func checkReceiver(c Container) error {
 	r := c.OTLPReceiver
@@ -492,6 +495,9 @@ func checkReceiver(c Container) error {
 	}
 	if r.GRPCPort <= 0 || r.GRPCPort > maxPort || r.GRPCPort == c.HTTPPort() {
 		return fmt.Errorf("%w: otlpReceiver: grpcPort %d", errValue, r.GRPCPort)
+	}
+	if r.HostPort < 0 || r.HostPort > maxPort {
+		return fmt.Errorf("%w: otlpReceiver: hostPort %d", errValue, r.HostPort)
 	}
 	if r.Output == "" {
 		return nil

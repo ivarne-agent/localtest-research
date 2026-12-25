@@ -138,6 +138,12 @@ func TestParseRefusesAnInvalidManifest(t *testing.T) {
 			},
 			errValue,
 		},
+		"otlpReceiver host port out of range": {
+			func(m map[string]any) {
+				containerNamed(m, "otel-files")["otlpReceiver"] = map[string]any{"grpcPort": 4317, "hostPort": 65536}
+			},
+			errValue,
+		},
 		"unknown otlpReceiver key": {
 			func(m map[string]any) {
 				containerNamed(m, "otel-files")["otlpReceiver"] = map[string]any{"grpcPort": 4317, "http": 4318}
@@ -341,8 +347,8 @@ func TestEachModeHasOneOTLPReceiver(t *testing.T) {
 		t.Fatalf("monitoring: receivers %v, want [otel-collector]", got)
 	}
 	files, collector := m.Containers["otel-files"].OTLPReceiver, m.Containers["otel-collector"].OTLPReceiver
-	if *files != (OTLPReceiver{Output: "/telemetry", GRPCPort: 4317}) ||
-		*collector != (OTLPReceiver{Output: "", GRPCPort: 4317}) {
+	if *files != (OTLPReceiver{Output: "/telemetry", GRPCPort: 4317, HostPort: 4317}) ||
+		*collector != (OTLPReceiver{Output: "", GRPCPort: 4317, HostPort: 4317}) {
 		t.Fatalf("receivers %+v and %+v", *files, *collector)
 	}
 }

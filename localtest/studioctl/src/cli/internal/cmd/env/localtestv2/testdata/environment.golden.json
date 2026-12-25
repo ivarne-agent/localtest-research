@@ -2742,6 +2742,14 @@
           "container:localtest-v2-victoria-traces",
           "container:localtest-v2-victoria-logs"
         ],
+        "ports": [
+          {
+            "HostIP": "127.0.0.1",
+            "HostPort": "4317",
+            "ContainerPort": "4317",
+            "Protocol": ""
+          }
+        ],
         "volumes": [
           {
             "HostPath": "/home/dev/.altinn-studio/certs",
@@ -4104,6 +4112,14 @@
         "usernsMode": "keep-id",
         "networks": [
           "network:localtest-v2_network"
+        ],
+        "ports": [
+          {
+            "HostIP": "127.0.0.1",
+            "HostPort": "4317",
+            "ContainerPort": "4317",
+            "Protocol": ""
+          }
         ],
         "volumes": [
           {

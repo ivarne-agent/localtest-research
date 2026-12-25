@@ -247,6 +247,16 @@ func containerResource(
 			Protocol:      "",
 		}}
 	}
+	if r := c.OTLPReceiver; r != nil && r.HostPort != 0 {
+		// Loopback only: the apps on the host send their OTLP/gRPC here; the containers, an app's
+		// included, use the receiver's own address on the network (localtestv2.State.AppOTLPEndpoint).
+		ports = append(ports, types.PortMapping{
+			HostPort:      strconv.Itoa(r.HostPort),
+			ContainerPort: strconv.Itoa(r.GRPCPort),
+			HostIP:        localtestv2.OTLPLoopbackIP,
+			Protocol:      "",
+		})
+	}
 	return &resource.Container{
 		HealthCheck: nil,
 		Name:        containerOf(name),

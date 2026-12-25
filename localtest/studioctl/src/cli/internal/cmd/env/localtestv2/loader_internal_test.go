@@ -40,20 +40,33 @@ func envOf(c *resource.Container) map[string]string {
 	return env
 }
 
-func TestOnlyTheFrontDoorPublishesAPort(t *testing.T) {
+// The front door publishes the public port on every interface; an OTLP receiver publishes its gRPC port on loopback,
+// for the apps on the host (a v9 app sends gRPC only); nothing else publishes a port.
+func TestOnlyTheFrontDoorAndTheReceiversPublishAPort(t *testing.T) {
 	t.Parallel()
-	opts := defaultOptions(testCertDir, testFilesDir)
-	opts.Groups = OptionalGroups()
-	for name, c := range containersOf(t, opts) {
-		if name != frontDoor {
-			if len(c.Ports) != 0 {
-				t.Errorf("%s publishes %v", name, c.Ports)
-			}
-			continue
+	for _, minimal := range []bool{false, true} {
+		opts := defaultOptions(testCertDir, testFilesDir)
+		if minimal {
+			opts.Minimal = true
+		} else {
+			opts.Groups = OptionalGroups()
 		}
-		want := []types.PortMapping{{HostPort: "8000", ContainerPort: "8080", HostIP: "", Protocol: ""}}
-		if !slices.Equal(c.Ports, want) {
-			t.Errorf("the front door publishes %v, want %v", c.Ports, want)
+		receivers := 0
+		for name, c := range containersOf(t, opts) {
+			var want []types.PortMapping
+			switch {
+			case name == frontDoor:
+				want = []types.PortMapping{{HostPort: "8000", ContainerPort: "8080", HostIP: "", Protocol: ""}}
+			case stack().Containers[name].OTLPReceiver != nil:
+				receivers++
+				want = []types.PortMapping{{HostPort: "4317", ContainerPort: "4317", HostIP: "127.0.0.1", Protocol: ""}}
+			}
+			if !slices.Equal(c.Ports, want) {
+				t.Errorf("minimal %v: %s publishes %v, want %v", minimal, name, c.Ports, want)
+			}
+		}
+		if receivers != 1 {
+			t.Errorf("minimal %v: %d receivers, want 1", minimal, receivers)
 		}
 	}
 }

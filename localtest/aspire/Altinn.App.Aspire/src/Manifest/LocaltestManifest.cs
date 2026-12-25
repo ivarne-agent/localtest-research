@@ -511,13 +511,19 @@ internal sealed record ManifestGroup
 }
 
 /// <summary>
-/// An OTLP receiver's settings: its gRPC port (its manifest port is the HTTP one) and a path in the container where
-/// studioctl mounts a folder on the host for the files it writes, or empty.
+/// An OTLP receiver's settings: its gRPC port (its manifest port is the HTTP one), the loopback port studioctl publishes
+/// that on, and a path in the container where studioctl mounts a folder on the host for the files it writes, or empty.
 /// </summary>
 internal sealed record ManifestOtlpReceiver
 {
     /// <summary>The OTLP/gRPC port.</summary>
     public int GrpcPort { get; set; }
+
+    /// <summary>
+    /// The loopback port studioctl publishes the gRPC port on, for the apps on the host; 0 for none. The package starts
+    /// no receiver (its dashboard receives the telemetry), so it reads the value only to hold the manifest's shape.
+    /// </summary>
+    public int HostPort { get; set; }
 
     /// <summary>Where studioctl mounts the receiver's output folder; empty for none.</summary>
     public string Output { get; set; } = "";
