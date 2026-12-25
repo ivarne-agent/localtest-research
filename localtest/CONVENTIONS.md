@@ -8,6 +8,20 @@ below name the matching section there and add what only this repository needs (t
 sources, the history). Where the two disagree, the manifest README is right; where this page and the code disagree, the
 code is right.
 
+## The goals
+
+The owner's goals for the stack (2026-12-25). The rules below serve them; where a rule and a goal disagree, the goal
+is right and the rule is to be changed.
+
+1. Build a good environment for local testing that uses the real services, in a way that eventually can lead to
+   running the exact same containers as production with different config.
+2. studioctl and Aspire are equivalent options for apps to run their infrastructure locally.
+3. v9 apps are the primary target and follow the monorepo's current app contract. v8 apps stay supported through an
+   isolated path that can be removed without touching the v9 path.
+
+Where the stack falls short of them today is in
+[`reviews/2026-12-25-goal-alignment.md`](reviews/2026-12-25-goal-alignment.md).
+
 ## The manifest
 
 Stated for studioctl in the [manifest README](studioctl/src/cli/internal/localtestv2/manifest/README.md#the-localtest-v2-manifest-v2).
