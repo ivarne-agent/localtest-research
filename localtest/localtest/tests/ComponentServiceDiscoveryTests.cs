@@ -89,8 +89,8 @@ public sealed class ComponentServiceDiscoveryTests
     {
         var origin = new Uri("http://local.altinn.cloud:8000/");
         var table = PlatformRoutes.Table(LocaltestSettings.FromConfiguration(new ConfigurationBuilder().Build()))
-            // Grafana is for the browser and OTLP for the apps on the host (rewritten anyway): no component calls them
-            // on the public origin.
+            // Grafana is for the browser and OTLP over HTTP for a browser or a script (rewritten anyway): no component
+            // calls them on the public origin.
             .Where(r => r.Host is null && r.Rewrite is null && PlatformRoutes.GroupOf(r.Service) != PlatformRoutes.MonitoringGroup)
             .ToList();
         Assert.NotEmpty(table);

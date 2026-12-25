@@ -63,10 +63,10 @@ public static class PlatformRoutes
         new("/correspondence", "correspondence"),
         // Grafana serves from its sub-path (GF_SERVER_SERVE_FROM_SUB_PATH), so the path is passed on unchanged.
         new("/grafana", "grafana"),
-        // OTLP over HTTP for the apps on the host, to the stack's OTLP receiver at its root: /otlp/v1/traces reaches it
-        // as /v1/traces. otlp is a role, not a container: the runner announces whichever receiver runs (the monitoring
-        // group's otel-collector, minimal mode's otel-files) as services__otlp__http__0. The containers send over gRPC
-        // to the receiver directly.
+        // OTLP over HTTP on the public origin, for a program that cannot send gRPC (a browser, a script), to the stack's
+        // OTLP receiver at its root: /otlp/v1/traces reaches it as /v1/traces. otlp is a role, not a container: the
+        // runner announces whichever receiver runs (the monitoring group's otel-collector, minimal mode's otel-files) as
+        // services__otlp__http__0. The apps and the containers send over gRPC to the receiver directly.
         new("/otlp", OtlpService, Rewrite: ""),
     ];
 
