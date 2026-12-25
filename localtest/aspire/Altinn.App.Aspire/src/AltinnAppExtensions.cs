@@ -12,8 +12,11 @@ public static class AltinnAppExtensions
     /// <summary>The name of the app's HTTP endpoint.</summary>
     public const string HttpEndpoint = "http";
 
-    /// <summary>The app's health path (app-lib's <c>/health</c>).</summary>
+    /// <summary>The health path of an app without a runtime version (app-lib 8's <c>/health</c>).</summary>
     public const string HealthPath = "/health";
+
+    /// <summary>The readiness path of an app on runtime version 9 (the contract's <c>health.readiness</c>).</summary>
+    public const string ReadinessPath = "/health/ready";
 
     /// <summary>The app command that provisions the app again.</summary>
     public const string ProvisionCommand = "provision";
@@ -151,18 +154,55 @@ public static class AltinnAppExtensions
             )
         );
 
-        // studioctl run's environment (AppEnvironment, held to its golden file), with the package's certificate and
-        // secrets directory; Aspire sets the OpenTelemetry endpoint to its dashboard, and the Kestrel URL is above.
+        // studioctl run's configuration (AppEnvironment and AppRuntimeDirectory, held to its golden file), with the
+        // package's certificate, runtime and secrets directories; Aspire sets the OpenTelemetry settings to its dashboard,
+        // and the Kestrel URL is above.
         var appRoot = Path.GetDirectoryName(projectDirectory) ?? projectDirectory;
+        var runtimeVersion = options.RuntimeVersion ?? RuntimeVersionOf(projectPath);
+        var runtimeDirectory = AppSecrets.RuntimeDirectory(stack.DataDirectory, appId.Org, appId.App);
         var secretsDirectory = AppSecrets.Directory(stack.DataDirectory, appId.Org, appId.App);
-        var certificate = AppCertificate.ForProcess(appRoot, stack.CertificateDirectory);
-        app.WithEnvironment(context =>
+        if (runtimeVersion == AppRuntimeDirectory.RuntimeVersion)
         {
-            foreach (var (key, value) in EnvironmentOf(stack, secretsDirectory, certificate))
+            var keysDirectory = AppSecrets.KeysDirectory(stack.DataDirectory, appId.Org, appId.App);
+            app.WithEnvironment(context =>
             {
-                context.EnvironmentVariables[key] = stack.EnvironmentValue(value);
-            }
-        });
+                foreach (var (key, value) in RuntimeVersionEnvironmentOf(appId, runtimeDirectory, keysDirectory))
+                {
+                    context.EnvironmentVariables[key] = stack.EnvironmentValue(value);
+                }
+            });
+            builder.Eventing.Subscribe<BeforeResourceStartedEvent>(
+                app.Resource,
+                (_, _) =>
+                {
+                    AppSecrets.CreateOwnerOnlyDirectory(keysDirectory);
+                    AppRuntimeDirectory.Version9.Write(
+                        runtimeDirectory,
+                        RuntimeConfigurationOf(stack, appId),
+                        stack.PlatformUri.Port
+                    );
+                    return Task.CompletedTask;
+                }
+            );
+        }
+        else if (runtimeVersion == 0)
+        {
+            var certificate = AppCertificate.ForProcess(appRoot, stack.CertificateDirectory);
+            app.WithEnvironment(context =>
+            {
+                foreach (var (key, value) in EnvironmentOf(stack, secretsDirectory, certificate))
+                {
+                    context.EnvironmentVariables[key] = stack.EnvironmentValue(value);
+                }
+            });
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                $"AddAltinnApp(\"{name}\"): runtime version {runtimeVersion} is not one the package knows (0 or "
+                    + $"{AppRuntimeDirectory.RuntimeVersion})."
+            );
+        }
         // The local Maskinporten client, once the origin is known (an allocated public port is, by the time the app
         // starts); a client of the developer's in the directory stays and is used (the stack's exchange trusts test and
         // production Maskinporten too).
@@ -174,7 +214,8 @@ public static class AltinnAppExtensions
                 return Task.CompletedTask;
             }
         );
-        if (options.OpenTelemetry)
+        // v8 compatibility: app-lib 8 uses Application Insights unless told otherwise; a v9 app always exports over OTLP.
+        if (options.OpenTelemetry && runtimeVersion == 0)
         {
             app.WithEnvironment("AppSettings__UseOpenTelemetry", "true");
         }
@@ -186,7 +227,12 @@ public static class AltinnAppExtensions
             }
         );
 
-        app.WithHttpHealthCheck(HealthPath, endpointName: HttpEndpoint).WaitFor(localtest);
+        // A v9 app answers on the contract's readiness path; app-lib 8 on /health.
+        app.WithHttpHealthCheck(
+                runtimeVersion == AppRuntimeDirectory.RuntimeVersion ? ReadinessPath : HealthPath,
+                endpointName: HttpEndpoint
+            )
+            .WaitFor(localtest);
         app.WithUrlForEndpoint(
             HttpEndpoint,
             url =>
@@ -218,27 +264,90 @@ public static class AltinnAppExtensions
     /// </summary>
     internal const string AccessManagementGroup = "access-management";
 
-    /// <summary>The app's environment: studioctl run's, less the variables Aspire or the endpoint set.</summary>
+    /// <summary>
+    /// The Kestrel URL the contract's environment is built with; the package sets the variable from the allocated port
+    /// and leaves this one out.
+    /// </summary>
+    private const string KestrelUrlPlaceholder = "allocated";
+
+    /// <summary>The optional group that runs the platform proxy, which a v9 app's platform APIs go through.</summary>
+    internal const string PlatformProxyGroup = "platform-proxy";
+
+    /// <summary>What the stack adds to an app's configuration: its optional groups.</summary>
+    internal static StackRun StackRunOf(LocaltestStack stack) =>
+        new(
+            stack.EnabledGroups.Contains(ArbeidsflateGroup),
+            stack.EnabledGroups.Contains(AccessManagementGroup),
+            stack.EnabledGroups.Contains(PlatformProxyGroup)
+        );
+
+    private static OriginValue? FrontendOf(LocaltestStack stack) =>
+        stack.FrontendDevServerPort is null ? null : stack.Origin.SubdomainUrl(Topology.FrontendDevServerSubdomain);
+
+    /// <summary>
+    /// The environment of an app without a runtime version (v8): studioctl run's, less the variables Aspire or the
+    /// endpoint set.
+    /// </summary>
     internal static IEnumerable<KeyValuePair<string, OriginValue>> EnvironmentOf(
         LocaltestStack stack,
         string secretsDirectory,
         AppCertificate certificate
     ) =>
         AppEnvironment
-            .Build(
-                [],
-                "",
-                stack.Origin,
-                stack.FrontendDevServerPort is null
-                    ? null
-                    : stack.Origin.SubdomainUrl(Topology.FrontendDevServerSubdomain),
-                secretsDirectory,
-                "",
-                certificate,
-                stack.EnabledGroups.Contains(ArbeidsflateGroup),
-                stack.EnabledGroups.Contains(AccessManagementGroup)
-            )
+            .Build([], "", stack.Origin, FrontendOf(stack), secretsDirectory, "", certificate, StackRunOf(stack))
             .Where(kv => kv.Key is not AppEnvironment.KestrelUrl and not AppEnvironment.OtlpEndpoint);
+
+    /// <summary>
+    /// The environment of an app on runtime version 9: studioctl run's, less the variables Aspire or the endpoint set
+    /// (the Kestrel URL, and every <c>OTEL_</c> setting: Aspire points the app at its dashboard and names it there).
+    /// </summary>
+    internal static IEnumerable<KeyValuePair<string, OriginValue>> RuntimeVersionEnvironmentOf(
+        AppId appId,
+        string runtimeDirectory,
+        string keysDirectory
+    ) =>
+        AppRuntimeDirectory
+            .Version9.Environment([], appId, runtimeDirectory, keysDirectory, "", KestrelUrlPlaceholder)
+            .Where(kv =>
+                kv.Key is not AppEnvironment.KestrelUrl && !kv.Key.StartsWith("OTEL_", StringComparison.Ordinal)
+            );
+
+    /// <summary>A v9 app's runtime configuration files against the stack.</summary>
+    internal static SortedDictionary<string, SortedDictionary<string, object>> RuntimeConfigurationOf(
+        LocaltestStack stack,
+        AppId appId
+    ) =>
+        AppRuntimeDirectory.Version9.Configuration(
+            AppEnvironment.PlatformValues([], stack.Origin, FrontendOf(stack), StackRunOf(stack), appId)
+        );
+
+    /// <summary>
+    /// The runtime version of the project's app library: 9 when it references the <c>Altinn.App.Api</c> package at
+    /// version 9, 0 (no runtime version, v8) otherwise.
+    /// </summary>
+    internal static int RuntimeVersionOf(string projectPath)
+    {
+        try
+        {
+            var project = System.Xml.Linq.XDocument.Load(projectPath);
+            var version = project
+                .Descendants()
+                .Where(e => e.Name.LocalName == "PackageReference")
+                .Where(e => (string?)e.Attribute("Include") == "Altinn.App.Api")
+                .Select(e =>
+                    (string?)e.Attribute("Version")
+                    ?? (string?)e.Elements().FirstOrDefault(v => v.Name.LocalName == "Version")
+                )
+                .FirstOrDefault();
+            return version is not null && version.TrimStart('[', '(').StartsWith("9.", StringComparison.Ordinal)
+                ? AppRuntimeDirectory.RuntimeVersion
+                : 0;
+        }
+        catch (Exception e) when (e is IOException or System.Xml.XmlException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
 
     private static AppId ReadAppId(string projectDirectory, string name)
     {

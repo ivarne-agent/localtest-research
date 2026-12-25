@@ -108,11 +108,11 @@ public sealed class MultipleAppsTests : IAsyncLifetime
         var (model, app, app2) = TwoApps();
 
         Assert.Equal(
-            "/data-directory/apps/ttd/testapp/secrets",
+            "/data-directory/apps/ttd/testapp/runtime/provisioned-secrets",
             (await model.Environment(app))["RUNTIME_APP_SECRETS_DIR"]
         );
         Assert.Equal(
-            "/data-directory/apps/ttd/testapp2/secrets",
+            "/data-directory/apps/ttd/testapp2/runtime/provisioned-secrets",
             (await model.Environment(app2))["RUNTIME_APP_SECRETS_DIR"]
         );
     }

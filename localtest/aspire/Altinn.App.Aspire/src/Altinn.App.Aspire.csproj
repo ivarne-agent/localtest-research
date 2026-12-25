@@ -41,6 +41,12 @@
       LogicalName="Altinn.App.Aspire.manifest-files/%(RecursiveDir)%(Filename)%(Extension)"
       Link="Manifest/files/%(RecursiveDir)%(Filename)%(Extension)"
     />
+    <!-- The runtime version's contract studioctl's app runner reads too (altinn-studio's src/common/app-contract). -->
+    <EmbeddedResource
+      Include="../../../studioctl/src/common/app-contract/runtime-versions/9.json"
+      LogicalName="Altinn.App.Aspire.runtime-versions.9.json"
+      Link="Manifest/runtime-versions/9.json"
+    />
     <EmbeddedResource
       Include="../../../studioctl/src/cli/internal/cmd/env/localtestv2/assets/localtest-accesstoken.pfx"
       LogicalName="Altinn.App.Aspire.localtest-accesstoken.pfx"

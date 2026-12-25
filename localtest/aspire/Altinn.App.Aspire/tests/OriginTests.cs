@@ -185,7 +185,7 @@ public sealed class OriginTests
                 ("PlatformFrontendSettings__LogoutUrl", "http://origin.test:18000/authentication/api/v1/logout"),
             ],
             without
-                .Where(kv => kv.Key.StartsWith("PlatformFrontendSettings__", StringComparison.Ordinal))
+                .Where(kv => IsStackLink(kv.Key))
                 .Select(kv => (kv.Key, kv.Value))
                 .OrderBy(kv => kv.Key, StringComparer.Ordinal)
         );
@@ -200,7 +200,7 @@ public sealed class OriginTests
                 ("PlatformFrontendSettings__ArbeidsflateProfileUrl", "http://af.origin.test:18000/profile"),
                 ("PlatformFrontendSettings__LogoutUrl", "http://origin.test:18000/authentication/api/v1/logout"),
             ],
-            with.Where(kv => kv.Key.StartsWith("PlatformFrontendSettings__", StringComparison.Ordinal))
+            with.Where(kv => IsStackLink(kv.Key))
                 .Select(kv => (kv.Key, kv.Value))
                 .OrderBy(kv => kv.Key, StringComparer.Ordinal)
         );
@@ -286,4 +286,10 @@ public sealed class OriginTests
         stream.CopyTo(copy);
         return copy.ToArray();
     }
+
+    /// <summary>The app frontend's links that follow the stack's groups (the others are the same on every stack).</summary>
+    private static bool IsStackLink(string key) =>
+        key.StartsWith("PlatformFrontendSettings__Arbeidsflate", StringComparison.Ordinal)
+        || key.StartsWith("PlatformFrontendSettings__AccessManagement", StringComparison.Ordinal)
+        || key == "PlatformFrontendSettings__LogoutUrl";
 }

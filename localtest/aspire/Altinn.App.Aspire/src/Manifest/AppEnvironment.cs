@@ -1,9 +1,10 @@
 namespace Altinn.App.Aspire.Manifest;
 
 /// <summary>
-/// The certificate an app signs its platform access tokens with, as the runner finds it. Two generations of the access
-/// token client read it differently: 3.x (app-lib v8) opens <see cref="FullPath" />, 1.x (the v9 backend) appends
-/// <see cref="KeysFolder" /> and <see cref="FileName" /> to the parent of the app's working directory.
+/// v8 compatibility: the certificate an app-lib 8 app signs its platform access tokens with, as the runner finds it;
+/// the v9 libraries sign none (altinn-studio#22656), the platform proxy adds them. app-lib 8 is on
+/// Altinn.Common.AccessTokenClient 1.1.5, which appends <see cref="KeysFolder" /> and <see cref="FileName" /> to the
+/// parent of the app's working directory; <see cref="FullPath" /> is for the clients that open it directly.
 /// </summary>
 /// <param name="FullPath">The certificate's path.</param>
 /// <param name="KeysFolder">The certificate's directory as a path from the app root, with both slashes.</param>
@@ -11,24 +12,62 @@ namespace Altinn.App.Aspire.Manifest;
 internal sealed record AppCertificate(string FullPath, string KeysFolder, string FileName)
 {
     /// <summary>
-    /// The certificate of a process run, as studioctl computes it: the host path, and a traversal from the app root (the
-    /// parent of the project folder, the app's working directory) to the certificate directory.
+    /// The certificate of a process run, as studioctl computes it: a traversal from the app root (the parent of the
+    /// project folder, the app's working directory) to the certificate directory, both with every symbolic link
+    /// resolved, as the operating system gives the app its working directory.
     /// </summary>
     public static AppCertificate ForProcess(string appRoot, string certificateDirectory)
     {
-        var directory = Path.GetFullPath(certificateDirectory);
-        var relative = Path.GetRelativePath(Path.GetFullPath(appRoot), directory);
+        var directory = PhysicalPath(certificateDirectory);
+        var relative = Path.GetRelativePath(PhysicalPath(appRoot), directory);
         return new AppCertificate(
             Path.Combine(directory, Topology.CertificateFileName),
             "/" + relative.Replace('\\', '/') + "/",
             Topology.CertificateFileName
         );
     }
+
+    /// <summary>
+    /// The full path with every symbolic link resolved, as Go's <c>filepath.EvalSymlinks</c> gives it; a path that does
+    /// not exist stays as it is.
+    /// </summary>
+    internal static string PhysicalPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (!Directory.Exists(full) && !File.Exists(full))
+        {
+            return full;
+        }
+        var root = Path.GetPathRoot(full) ?? "";
+        var current = root;
+        foreach (
+            var segment in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
+        )
+        {
+            var next = Path.Combine(current, segment);
+            FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
+            current = info.LinkTarget is null
+                ? next
+                : info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? next;
+        }
+        return current == full ? full : PhysicalPath(current);
+    }
 }
 
 /// <summary>
-/// The environment an app runs with against the stack: a port of studioctl's <c>internal/cmd/app/env.go</c>
-/// (<c>newAppRunEnv</c>), held to the same golden file (<c>internal/cmd/app/testdata/app-environment.golden.json</c>).
+/// What the stack an app runs against adds to its configuration: the optional groups the app frontend's links and
+/// the platform proxy depend on. studioctl's <c>stackRun</c>.
+/// </summary>
+/// <param name="Arbeidsflate">Whether the stack runs the <c>arbeidsflate</c> group.</param>
+/// <param name="AccessManagement">Whether the stack runs the <c>access-management</c> group.</param>
+/// <param name="PlatformProxy">Whether the stack runs the <c>platform-proxy</c> group.</param>
+internal sealed record StackRun(bool Arbeidsflate, bool AccessManagement, bool PlatformProxy);
+
+/// <summary>
+/// The configuration an app runs with against the stack: a port of studioctl's <c>internal/cmd/app/env.go</c>, held to
+/// the same golden file (<c>internal/cmd/app/testdata/app-environment.golden.json</c>). <see cref="Build" /> is the
+/// environment of an app without a runtime version (the setup v8 apps have); a v9 app's values go into its runtime
+/// directory (<see cref="PlatformValues" />, <see cref="AppRuntimeDirectory" />).
 /// </summary>
 internal static class AppEnvironment
 {
@@ -56,12 +95,22 @@ internal static class AppEnvironment
     /// <summary>The app-frontend asset base URL variable (the frontend dev server).</summary>
     public const string AppFrontendAssetBaseUrl = "AppSettings__AppFrontendAssetBaseUrl";
 
+    /// <summary>The variable that says studioctl (or the package) started the app.</summary>
+    public const string AppRun = "STUDIOCTL_APP_RUN";
+
+    /// <summary>The front door's route to the platform proxy: <c>/platform-proxy/{org}/{app}/{api}/…</c>.</summary>
+    public const string PlatformProxyPath = "/platform-proxy/";
+
+    /// <summary>Where apps read the shared code lists and texts from, in every environment.</summary>
+    private const string Altinn3LibraryEndpoint =
+        "https://studioprodsc.blob.core.windows.net/studioprodsharedcontentcontainer/";
+
     /// <summary>
-    /// The environment, sorted: <paramref name="current" /> (the first value of a key wins, a malformed entry is
-    /// skipped), the run's own variables (always set), and the platform's defaults at <paramref name="origin" /> (set
-    /// unless <paramref name="current" /> has them). A value derived from an origin whose port Aspire allocates has a
-    /// hole for the port. <paramref name="arbeidsflate" /> is set while the stack runs the <c>arbeidsflate</c> group,
-    /// <paramref name="accessManagement" /> while it runs the <c>access-management</c> group (the Access Management GUI).
+    /// The environment of an app without a runtime version (v8), sorted: <paramref name="current" /> (the first value of
+    /// a key wins, a malformed entry is skipped), the run's own variables (always set), and the platform's defaults at
+    /// <paramref name="origin" /> (set unless <paramref name="current" /> has them). A value derived from an origin
+    /// whose port Aspire allocates has a hole for the port. <paramref name="stack" /> is set when the app runs against
+    /// the stack (always, for the package; studioctl's golden file also has runs against its localtest runtime).
     /// </summary>
     public static SortedDictionary<string, OriginValue> Build(
         IEnumerable<string> current,
@@ -71,9 +120,74 @@ internal static class AppEnvironment
         string secretsDirectory,
         string keysDirectory,
         AppCertificate? signing,
-        bool arbeidsflate,
-        bool accessManagement
+        StackRun? stack
     )
+    {
+        var values = Current(current);
+        void DefaultText(string key, string value) => values.TryAdd(key, OriginValue.Literal(value));
+
+        values[AppRun] = OriginValue.Literal("1");
+        values[SecretsDirectory] = OriginValue.Literal(secretsDirectory);
+        values[MaskinportenFileNameVariable] = OriginValue.Literal(MaskinportenFileName);
+        values[AppCodesFileNameVariable] = OriginValue.Literal(AppCodesFileName);
+        if (keysDirectory.Length > 0)
+        {
+            values["ALTINN_KEYS_DIRECTORY"] = OriginValue.Literal(keysDirectory);
+        }
+        DefaultText("ASPNETCORE_ENVIRONMENT", "Development");
+        DefaultText(KestrelUrl, kestrelUrl);
+
+        // v8 compatibility: app-lib 8 reads its Maskinporten client from AppSettings:RuntimeSecretsDirectory, not from
+        // the three secrets variables above.
+        DefaultText("AppSettings__RuntimeSecretsDirectory", secretsDirectory);
+        if (signing is not null)
+        {
+            // v8 compatibility: the certificate app-lib 8 signs its platform access tokens with.
+            DefaultText("AccessTokenSettings__AccessTokenSigningCertificateFullPath", signing.FullPath);
+            DefaultText("AccessTokenSettings__AccessTokenSigningKeysFolder", signing.KeysFolder);
+            DefaultText("AccessTokenSettings__AccessTokenSigningCertificateFileName", signing.FileName);
+        }
+        // v8 compatibility: a v8 app calls the platform directly, also while the platform proxy runs: it signs its own
+        // platform access tokens, and the proxy signs for one service owner (ttd) only.
+        AddPlatformDefaults(values, origin, appFrontendAssetBaseUrl, stack, apiBase: null);
+        // Main's OTLP rule (altinn-studio#21524): the telemetry settings only with an endpoint, here the shell's, since
+        // the package's apps export to Aspire's dashboard, which Aspire configures.
+        if (values.TryGetValue(OtlpEndpoint, out var endpoint) && endpoint.IsLiteral && endpoint.Text.Length > 0)
+        {
+            DefaultText("OTEL_METRIC_EXPORT_INTERVAL", "15000");
+            DefaultText("AppSettings__UseOpenTelemetry", "true");
+            DefaultText("AppSettings__UseOpenTelemetryCollector", "true");
+        }
+        return values;
+    }
+
+    /// <summary>
+    /// The value of each key of runtime configuration a local run gives an app on a runtime version, by the name of the
+    /// environment variable that sets it in the setup v8 apps have (studioctl's <c>localPlatformValues</c>): the
+    /// platform's defaults, with the shell's values winning. While the stack runs the platform proxy, the app's platform
+    /// APIs are its own route on the front door (<see cref="PlatformApiBase" />).
+    /// </summary>
+    public static SortedDictionary<string, OriginValue> PlatformValues(
+        IEnumerable<string> current,
+        PublicOrigin origin,
+        OriginValue? appFrontendAssetBaseUrl,
+        StackRun? stack,
+        AppId appId
+    )
+    {
+        var values = Current(current);
+        AddPlatformDefaults(values, origin, appFrontendAssetBaseUrl, stack, PlatformApiBase(origin, stack, appId));
+        return values;
+    }
+
+    /// <summary>
+    /// Where an app on a runtime version calls the platform's APIs: through the platform proxy, at the app's own route,
+    /// while the stack runs it, and null (the platform itself) otherwise.
+    /// </summary>
+    public static OriginValue? PlatformApiBase(PublicOrigin origin, StackRun? stack, AppId appId) =>
+        stack is { PlatformProxy: true } ? origin.Url.Then(PlatformProxyPath + appId) : null;
+
+    private static SortedDictionary<string, OriginValue> Current(IEnumerable<string> current)
     {
         var values = new SortedDictionary<string, OriginValue>(StringComparer.Ordinal);
         foreach (var entry in current)
@@ -84,22 +198,26 @@ internal static class AppEnvironment
                 values.TryAdd(entry[..at], OriginValue.Literal(entry[(at + 1)..]));
             }
         }
+        return values;
+    }
+
+    /// <summary>
+    /// The platform values every setup gets. <paramref name="apiBase" /> is where the app calls the platform's APIs,
+    /// null for the platform itself; the browser's pages (sign-in, logout) are always the platform's own.
+    /// </summary>
+    private static void AddPlatformDefaults(
+        SortedDictionary<string, OriginValue> values,
+        PublicOrigin origin,
+        OriginValue? appFrontendAssetBaseUrl,
+        StackRun? stack,
+        OriginValue? apiBase
+    )
+    {
         void Default(string key, OriginValue value) => values.TryAdd(key, value);
         void DefaultText(string key, string value) => values.TryAdd(key, OriginValue.Literal(value));
 
         var platform = origin.Url;
-        values["STUDIOCTL_APP_RUN"] = OriginValue.Literal("1");
-        values[SecretsDirectory] = OriginValue.Literal(secretsDirectory);
-        values[MaskinportenFileNameVariable] = OriginValue.Literal(MaskinportenFileName);
-        values[AppCodesFileNameVariable] = OriginValue.Literal(AppCodesFileName);
-        // app-lib v8 reads its Maskinporten client from AppSettings:RuntimeSecretsDirectory, not from the three above.
-        DefaultText("AppSettings__RuntimeSecretsDirectory", secretsDirectory);
-        if (keysDirectory.Length > 0)
-        {
-            values["ALTINN_KEYS_DIRECTORY"] = OriginValue.Literal(keysDirectory);
-        }
-        DefaultText("ASPNETCORE_ENVIRONMENT", "Development");
-        DefaultText(KestrelUrl, kestrelUrl);
+        var api = apiBase ?? platform;
         if (appFrontendAssetBaseUrl is not null)
         {
             values[AppFrontendAssetBaseUrl] = appFrontendAssetBaseUrl;
@@ -107,8 +225,6 @@ internal static class AppEnvironment
         Default("AppSettings__OpenIdWellKnownEndpoint", platform.Then("/authentication/api/v1/openid/"));
         Default("GeneralSettings__ExternalAppBaseUrl", platform.Then("/{org}/{app}/"));
         DefaultText("GeneralSettings__HostName", origin.Host);
-        // studioctl's OpenTelemetry collector, which Aspire replaces with its dashboard.
-        DefaultText(OtlpEndpoint, Topology.Url("otel." + origin.Host, 4317));
         foreach (
             var (key, component) in new[]
             {
@@ -124,28 +240,20 @@ internal static class AppEnvironment
             }
         )
         {
-            Default("PlatformSettings__" + key, platform.Then($"/{component}/api/v1/"));
+            Default("PlatformSettings__" + key, api.Then($"/{component}/api/v1/"));
         }
         Default("PlatformSettings__ApiPdf2Endpoint", origin.SubdomainUrl(Topology.PdfSubdomain).Then("/pdf"));
         Default(
             "PlatformSettings__ApiWorkflowEngineEndpoint",
             origin.SubdomainUrl(Topology.WorkflowEngineSubdomain).Then("/api/v1/")
         );
-        if (signing is not null)
+        if (stack is not null)
         {
-            DefaultText("AccessTokenSettings__AccessTokenSigningCertificateFullPath", signing.FullPath);
-            DefaultText("AccessTokenSettings__AccessTokenSigningKeysFolder", signing.KeysFolder);
-            DefaultText("AccessTokenSettings__AccessTokenSigningCertificateFileName", signing.FileName);
-
             // The app frontend's Arbeidsflate links; it shows a platform link only when one is configured. With the
             // arbeidsflate group the inbox, dialog, profile and parties links go into the local Arbeidsflate; without
             // it (minimal mode included) only the inbox link is set, to the front door's Home, so "back to inbox" keeps
-            // a target. The certificate is set exactly when the app runs against the stack, as in studioctl. The
-            // change-and-redirect link comes with the access-management group, below.
-            // The app frontend's "Logg ut", shown only when configured: the platform's own logout, which signs the user
-            // out and lands on the front door's Home (production Authentication, or minimal mode's emulation of it).
-            Default("PlatformFrontendSettings__LogoutUrl", platform.Then("/authentication/api/v1/logout"));
-            if (!arbeidsflate)
+            // a target.
+            if (!stack.Arbeidsflate)
             {
                 Default("PlatformFrontendSettings__ArbeidsflateInboxUrl", platform.Then("/"));
             }
@@ -160,7 +268,7 @@ internal static class AppEnvironment
             // With the access-management group the party switch on the way to the inbox (the GUI's
             // reportee/changeandredirect) and the link to the GUI; without it both stay unset, so the inbox links go
             // without a party switch and the access management link shows as not configured.
-            if (accessManagement)
+            if (stack.AccessManagement)
             {
                 var accessManagementUrl = origin
                     .SubdomainUrl(Topology.AccessManagementUiSubdomain)
@@ -171,12 +279,30 @@ internal static class AppEnvironment
                 );
                 Default("PlatformFrontendSettings__AccessManagementUrl", accessManagementUrl.Then("/ui"));
             }
+            // The app frontend's "Logg ut", shown only when configured: the platform's own logout, which signs the user
+            // out and lands on the front door's Home (production Authentication, or minimal mode's emulation of it).
+            Default("PlatformFrontendSettings__LogoutUrl", platform.Then("/authentication/api/v1/logout"));
         }
         // studioctl's defaults for whatever the above left unset (altinn-studio#21481): the inbox and logout links go
         // to the start page, since the frontend shows an unconfigured link as broken. They take effect only without
-        // the certificate, which is studioctl's localtest runtime, never the package's stack; the golden file has both.
+        // the stack, which is studioctl's localtest runtime, never the package's; the golden file has both.
         Default("PlatformFrontendSettings__ArbeidsflateInboxUrl", platform.Then("/"));
         Default("PlatformFrontendSettings__LogoutUrl", platform.Then("/"));
-        return values;
+        // The values that are the same in every environment, as runtime version 9's common runtime configuration has
+        // them. A v8 app has the same in its appsettings.json.
+        DefaultText("PlatformSettings__Altinn3LibraryApiEndpoint", Altinn3LibraryEndpoint);
+        DefaultText("AppSettings__RuntimeCookieName", "AltinnStudioRuntime");
+        DefaultText("GeneralSettings__AltinnPartyCookieName", "AltinnPartyId");
+        DefaultText("PlatformFrontendSettings__PostalCodesUrl", "https://altinncdn.no/postcodes/registry.json");
+        DefaultText("PlatformFrontendSettings__AltinnLogoUrl", "https://altinncdn.no/img/Altinn-logo-blue.svg");
+        DefaultText(
+            "PlatformFrontendSettings__HelpCircleIllustrationUrl",
+            "https://altinncdn.no/img/illustration-help-circle.svg"
+        );
+        // The page the app sends a user to when they must log in, with {goTo} for where to return.
+        Default(
+            "PlatformFrontendSettings__LoginUrl",
+            platform.Then("/authentication/api/v1/authentication?goto={goTo}")
+        );
     }
 }

@@ -14,4 +14,12 @@ public sealed class AltinnAppOptions
     /// Default true; the <c>provision</c> command runs it on demand either way.
     /// </summary>
     public bool ProvisionWhenReady { get; set; } = true;
+
+    /// <summary>
+    /// The app's runtime version: 9 for a v9 app, which reads its platform values from a runtime directory the package
+    /// writes (as <c>studioctl run</c> does), or 0 for an app without one (v8), which gets an environment. Null (the
+    /// default) reads it from the project's <c>Altinn.App.Api</c> package reference: 9 for version 9, 0 otherwise. An
+    /// app that builds the library from source, as the monorepo's test apps do, names it.
+    /// </summary>
+    public int? RuntimeVersion { get; set; }
 }

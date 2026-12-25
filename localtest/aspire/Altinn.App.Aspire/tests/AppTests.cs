@@ -33,11 +33,10 @@ public sealed class AppTests
             "unused",
             LocaltestManifest.Default.Origin(),
             null,
-            "/data-directory/apps/ttd/testapp/secrets",
+            "/data-directory/apps/ttd/testapp/runtime/provisioned-secrets",
             "",
             AppCertificate.ForProcess(appRoot, "/data-directory/certs"),
-            arbeidsflate: false,
-            accessManagement: false
+            new StackRun(Arbeidsflate: false, AccessManagement: false, PlatformProxy: false)
         );
 
         foreach (
@@ -56,7 +55,10 @@ public sealed class AppTests
         );
         var keysFolder = environment["AccessTokenSettings__AccessTokenSigningKeysFolder"];
         Assert.Equal("/data-directory/certs", Path.GetFullPath(Path.Combine(appRoot, keysFolder.Trim('/'))));
-        Assert.Equal("/data-directory/apps/ttd/testapp/secrets", environment["RUNTIME_APP_SECRETS_DIR"]);
+        Assert.Equal(
+            "/data-directory/apps/ttd/testapp/runtime/provisioned-secrets",
+            environment["RUNTIME_APP_SECRETS_DIR"]
+        );
     }
 
     [Fact]
@@ -256,5 +258,80 @@ public sealed class AppTests
         );
         Assert.Equal(5, ids.Count);
         Assert.Empty(LocaltestReset.Commands([], ids, new HashSet<string>()));
+    }
+
+    /// <summary>
+    /// A v9 app (runtime version 9) gets the contract's environment, which points it at its runtime directory, and none
+    /// of the platform values or v8 settings a v8 app gets in its environment; those go into the runtime directory.
+    /// While the stack runs the platform proxy, its platform APIs are its route on the front door.
+    /// </summary>
+    [Fact]
+    public async Task AV9AppGetsTheRuntimeDirectoryInsteadOfThePlatformEnvironment()
+    {
+        var model = SampleModel.Build(withApp: true, configureApp: o => o.RuntimeVersion = 9);
+        var environment = await model.Environment(model.App!.Resource);
+
+        Assert.Equal("/data-directory/apps/ttd/testapp/runtime", environment["ALTINN_RUNTIME_DIRECTORY"]);
+        Assert.Equal("/data-directory/apps/ttd/testapp/keys", environment["ALTINN_KEYS_DIRECTORY"]);
+        Assert.Equal("Development", environment["ASPNETCORE_ENVIRONMENT"]);
+        Assert.DoesNotContain(environment.Keys, k => k.StartsWith("PlatformSettings__", StringComparison.Ordinal));
+        Assert.DoesNotContain(environment.Keys, k => k.StartsWith("AccessTokenSettings__", StringComparison.Ordinal));
+        Assert.DoesNotContain("AppSettings__RuntimeSecretsDirectory", environment.Keys);
+        Assert.DoesNotContain("AppSettings__UseOpenTelemetry", environment.Keys);
+
+        var files = AltinnAppExtensions.RuntimeConfigurationOf(
+            model.Localtest.Resource.Stack,
+            new AppId("ttd", "testapp")
+        );
+        var platform = (SortedDictionary<string, object>)files["20-environment.json"]["PlatformSettings"];
+        Assert.Equal(
+            "http://local.altinn.cloud:8000/storage/api/v1/",
+            ((OriginValue)platform["ApiStorageEndpoint"]).Text
+        );
+
+        model.Localtest.WithPlatformProxy();
+        files = AltinnAppExtensions.RuntimeConfigurationOf(model.Localtest.Resource.Stack, new AppId("ttd", "testapp"));
+        platform = (SortedDictionary<string, object>)files["20-environment.json"]["PlatformSettings"];
+        Assert.Equal(
+            "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/storage/api/v1/",
+            ((OriginValue)platform["ApiStorageEndpoint"]).Text
+        );
+    }
+
+    [Fact]
+    public void TheRuntimeVersionComesFromTheAppLibrarysPackageReference()
+    {
+        var folder = Directory.CreateTempSubdirectory("altinn-app-aspire-");
+        try
+        {
+            string Project(string reference)
+            {
+                var path = Path.Combine(folder.FullName, Guid.NewGuid().ToString("N") + ".csproj");
+                File.WriteAllText(path, $"<Project><ItemGroup>{reference}</ItemGroup></Project>");
+                return path;
+            }
+            Assert.Equal(
+                9,
+                AltinnAppExtensions.RuntimeVersionOf(
+                    Project("""<PackageReference Include="Altinn.App.Api" Version="9.0.0-preview.19" />""")
+                )
+            );
+            Assert.Equal(
+                0,
+                AltinnAppExtensions.RuntimeVersionOf(
+                    Project("""<PackageReference Include="Altinn.App.Api" Version="8.12.15" />""")
+                )
+            );
+            Assert.Equal(
+                0,
+                AltinnAppExtensions.RuntimeVersionOf(
+                    Project("""<ProjectReference Include="../Altinn.App.Api/Altinn.App.Api.csproj" />""")
+                )
+            );
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 }

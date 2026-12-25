@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Altinn.App.Aspire.Manifest;
 using Aspire.Hosting.ApplicationModel;
 
@@ -416,27 +417,61 @@ public sealed class GoldenComparisonTests
                 .Select(c => c.GetProperty("name").GetString()!),
         ];
 
-    /// <summary>Every case of studioctl's app environment snapshot, from the same inputs, byte for byte.</summary>
+    public static TheoryData<string> RuntimeVersionCases =>
+        [
+            .. Load("app-environment.golden.json")
+                .GetProperty("runtimeVersionCases")
+                .EnumerateArray()
+                .Select(c => c.GetProperty("name").GetString()!),
+        ];
+
+    private static JsonElement GoldenCase(string section, string name) =>
+        Load("app-environment.golden.json")
+            .GetProperty(section)
+            .EnumerateArray()
+            .Single(c => c.GetProperty("name").GetString() == name);
+
+    private static string[] CurrentOf(JsonElement golden) =>
+        golden.GetProperty("current") is { ValueKind: JsonValueKind.Array } current
+            ? [.. current.EnumerateArray().Select(e => e.GetString()!)]
+            : [];
+
+    private static PublicOrigin OriginOf(JsonElement golden) =>
+        LocaltestManifest.Default.Origin(
+            golden.TryGetProperty("publicHost", out var host) ? host.GetString() : null,
+            int.Parse(golden.GetProperty("ingressPort").GetString()!, CultureInfo.InvariantCulture)
+        );
+
+    private static OriginValue? FrontendOf(JsonElement golden) =>
+        golden.GetProperty("appFrontendAssetBaseUrl").GetString() is { Length: > 0 } frontend
+            ? OriginValue.Literal(frontend)
+            : null;
+
+    private static bool Flag(JsonElement golden, string name) =>
+        golden.TryGetProperty(name, out var value) && value.GetBoolean();
+
+    /// <summary>The case's run against the stack: set exactly when the case has a certificate, as in studioctl.</summary>
+    private static StackRun? StackRunOf(JsonElement golden) =>
+        golden.GetProperty("signing").GetProperty("FullPath").GetString() is { Length: > 0 }
+            ? new StackRun(
+                Flag(golden, "arbeidsflate"),
+                Flag(golden, "accessManagement"),
+                Flag(golden, "platformProxy")
+            )
+            : null;
+
+    /// <summary>Every v8 case of studioctl's app environment snapshot, from the same inputs, byte for byte.</summary>
     [Theory]
     [MemberData(nameof(AppCases))]
     public void TheAppEnvironmentMatches(string name)
     {
-        var golden = Load("app-environment.golden.json")
-            .GetProperty("cases")
-            .EnumerateArray()
-            .Single(c => c.GetProperty("name").GetString() == name);
+        var golden = GoldenCase("cases", name);
         var signing = golden.GetProperty("signing");
-        var current = golden.GetProperty("current");
-
-        var frontend = golden.GetProperty("appFrontendAssetBaseUrl").GetString()!;
         var environment = AppEnvironment.Build(
-            current.ValueKind == JsonValueKind.Null ? [] : [.. current.EnumerateArray().Select(e => e.GetString()!)],
+            CurrentOf(golden),
             golden.GetProperty("kestrelUrl").GetString()!,
-            LocaltestManifest.Default.Origin(
-                golden.TryGetProperty("publicHost", out var host) ? host.GetString() : null,
-                int.Parse(golden.GetProperty("ingressPort").GetString()!, CultureInfo.InvariantCulture)
-            ),
-            frontend.Length == 0 ? null : OriginValue.Literal(frontend),
+            OriginOf(golden),
+            FrontendOf(golden),
             golden.GetProperty("secretsDir").GetString()!,
             golden.GetProperty("keysDir").GetString()!,
             signing.GetProperty("FullPath").GetString() is { Length: > 0 } fullPath
@@ -446,13 +481,52 @@ public sealed class GoldenComparisonTests
                     signing.GetProperty("FileName").GetString()!
                 )
                 : null,
-            golden.TryGetProperty("arbeidsflate", out var arbeidsflate) && arbeidsflate.GetBoolean(),
-            golden.TryGetProperty("accessManagement", out var accessManagement) && accessManagement.GetBoolean()
+            StackRunOf(golden)
         );
 
         Assert.Equal(
             golden.GetProperty("environment").EnumerateObject().Select(p => (p.Name, p.Value.GetString())),
             environment.Select(kv => (kv.Key, (string?)kv.Value.Text))
         );
+    }
+
+    /// <summary>
+    /// Every v9 case (runtime version 9) of studioctl's snapshot: the environment, and each runtime configuration file
+    /// as studioctl writes it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RuntimeVersionCases))]
+    public void TheRuntimeVersionRunMatches(string name)
+    {
+        var golden = GoldenCase("runtimeVersionCases", name);
+        var appId = new AppId("ttd", "testapp");
+        var origin = OriginOf(golden);
+        var setup = AppRuntimeDirectory.Version9;
+
+        var environment = setup.Environment(
+            CurrentOf(golden),
+            appId,
+            golden.GetProperty("runtimeDir").GetString()!,
+            golden.GetProperty("keysDir").GetString()!,
+            "",
+            golden.GetProperty("kestrelUrl").GetString()!
+        );
+        Assert.Equal(
+            golden.GetProperty("environment").EnumerateObject().Select(p => (p.Name, p.Value.GetString())),
+            environment.Select(kv => (kv.Key, (string?)kv.Value.Text))
+        );
+
+        var configuration = setup.Configuration(
+            AppEnvironment.PlatformValues(CurrentOf(golden), origin, FrontendOf(golden), StackRunOf(golden), appId)
+        );
+        var files = golden.GetProperty("runtimeConfiguration");
+        Assert.Equal(files.EnumerateObject().Select(f => f.Name), configuration.Keys);
+        foreach (var file in files.EnumerateObject())
+        {
+            Assert.Equal(
+                JsonNode.Parse(file.Value.GetRawText())!.ToJsonString(),
+                JsonNode.Parse(AppRuntimeDirectory.Json(configuration[file.Name], origin.Port ?? 0))!.ToJsonString()
+            );
+        }
     }
 }

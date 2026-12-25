@@ -31,9 +31,27 @@ internal static class AppSecrets
 
         """;
 
-    /// <summary>The app's secrets directory under the package's data directory, as studioctl places it.</summary>
+    /// <summary>
+    /// The app's runtime directory under the package's data directory, as studioctl places it
+    /// (<c>apps/{org}/{app}/runtime</c>): a v9 app reads its runtime configuration from it, and every app its
+    /// provisioned secrets (<see cref="Directory" />).
+    /// </summary>
+    public static string RuntimeDirectory(string dataDirectory, string org, string app) =>
+        Path.Combine(dataDirectory, "apps", org, app, "runtime");
+
+    /// <summary>
+    /// The app's secrets directory: the runtime directory's provisioned secrets (<c>provisioned-secrets</c>), as studioctl
+    /// places it since altinn-studio#22365.
+    /// </summary>
     public static string Directory(string dataDirectory, string org, string app) =>
-        Path.Combine(dataDirectory, "apps", org, app, "secrets");
+        Path.Combine(
+            RuntimeDirectory(dataDirectory, org, app),
+            Manifest.AppRuntimeDirectory.Version9.ProvisionedSecretsDirectory
+        );
+
+    /// <summary>Where the package keeps an app's data-protection keys, as studioctl keeps them beside its runtime.</summary>
+    public static string KeysDirectory(string dataDirectory, string org, string app) =>
+        Path.Combine(dataDirectory, "apps", org, app, "keys");
 
     /// <summary>
     /// Creates the directory owner-only and writes the app codes into it, owner-only and atomically, unless the file
@@ -56,6 +74,10 @@ internal static class AppSecrets
     /// Writes a file into the secrets directory, creating the directory owner-only: owner-only and atomic (a temporary
     /// file in the same directory renamed into place), so an app polling the file never reads a half-written one.
     /// </summary>
+    public static void WriteOwnerOnly(string directory, string fileName, string payload) =>
+        WriteOwnerOnly(directory, fileName, Encoding.UTF8.GetBytes(payload));
+
+    /// <inheritdoc cref="WriteOwnerOnly(string, string, string)" />
     public static void WriteOwnerOnly(string directory, string fileName, byte[] payload)
     {
         EnsureDirectory(directory);
@@ -79,6 +101,9 @@ internal static class AppSecrets
             File.Delete(temporary);
         }
     }
+
+    /// <summary>Creates the directory, owner-only.</summary>
+    public static void CreateOwnerOnlyDirectory(string directory) => EnsureDirectory(directory);
 
     private static void EnsureDirectory(string directory)
     {
