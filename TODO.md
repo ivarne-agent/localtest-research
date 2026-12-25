@@ -437,6 +437,22 @@ minimal mode). Unit tests: studioctl `CI=true go test ./...` and lint, the Aspir
 `-p:NuGetAudit=false`: restoring the test project fails on NU1903 for `Microsoft.Bcl.Cryptography` 10.0.2, from
 `System.IdentityModel.Tokens.Jwt` 8.23.0, on main as well), `go-test.sh` both builds.
 
+**Interim pin `sha-2e147aa` (2026-12-25, branch `pin-2e147aa`, for review).** Main had the proxy in the default group
+but pinned `sha-199462a`, whose front door refuses minimal mode. The images workflow on `2e147aa5` (run 51854923319)
+succeeded, all 22 research images for linux/amd64 and linux/arm64; `tools/bump-tag.sh sha-2e147aa` (the golden diff
+only the tags). It contains the front door's minimal-mode proxy route and the single `ttd` proxy (its source unchanged
+since `199462a`; the manifest keeps `PLATFORM_PROXY_SERVICEOWNER=ttd`, which that image needs). It does not contain
+the supervisor (one proxy per org): its source is on main since `49e114d0` but not pinned, pending the owner's decision
+on one proxy per org (a supervisor, a single service owner per stack, or a set of owners upstream). Pinned check (5.2,
+no `--dev-` flag): minimal mode root 26 and four skips, front door 100 (the five proxy-route checks pass; the known
+`FRONTEND_DIST` FAIL), Register 7 and eight skips; the default stack (14 containers) root 29 and one skip, front door 86
+(the known FAIL), authentication 43, authorization 39, Register 15, events 37, the proxy's suite 16 ok and 4 FAILs, all
+expected of this image with main's suite (`49e114d0`'s second-org checks): "via the proxy for digdir: profile" and
+"register" (403: one `ttd` proxy), "through a capture instance: the request is forwarded" (000) and "nothing reached
+the capture server" (the suite no longer passes `PLATFORM_PROXY_SERVICEOWNER` to its capture instance, and this image
+exits without it), so the capture's token checks did not run. A v9 app of main (`expression-validation-test`,
+`--runtime-version 9`) instance 201 on the default stack and 201 in minimal mode, no flag.
+
 **Open.**
 
 - **Apps of other orgs: one proxy per org (the owner, 2026-12-25: it should work for every org, as in production).** A
