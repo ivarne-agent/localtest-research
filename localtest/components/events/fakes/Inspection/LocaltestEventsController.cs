@@ -5,12 +5,15 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Altinn.Platform.Events.Configuration;
 using Altinn.Platform.Events.Localtest.Changes;
+using Altinn.Platform.Events.Localtest.Reset;
 using Altinn.Platform.Events.Localtest.Startup;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -31,7 +34,9 @@ public sealed class LocaltestEventsController(
     LocaltestAdminDatabase adminDatabase,
     LocaltestEventsStream stream,
     LocaltestChanges changes,
-    IMemoryCache memoryCache) : ControllerBase
+    IMemoryCache memoryCache,
+    LocaltestResetGate resetGate,
+    IOptions<EventsOutboundSettings> outboundSettings) : ControllerBase
 {
     private static readonly JsonSerializerOptions StreamJson = new(JsonSerializerDefaults.Web);
 
@@ -253,16 +258,27 @@ public sealed class LocaltestEventsController(
         }
     }
 
-    /// <summary>Forgets every event, trace log row and delivery (and subscriptions with <c>subscriptions=true</c>), and empties the caches.</summary>
+    /// <summary>
+    /// Forgets every event, trace log row and delivery (and subscriptions with <c>subscriptions=true</c>), empties the
+    /// caches, and drops every message still queued in Wolverine's local queues for them (<see cref="LocaltestResetGate"/>).
+    /// </summary>
     [HttpDelete("events")]
     public async Task<IActionResult> Reset([FromQuery] bool subscriptions = false, CancellationToken cancellationToken = default)
     {
-        // As the table owner: TRUNCATE takes a lock that waits for the claim loop's open transaction, if any.
-        await adminDatabase.Execute(
-            subscriptions
-                ? "TRUNCATE events.events, events.trace_log, events.subscription, localtest.delivery"
-                : "TRUNCATE events.events, events.trace_log, localtest.delivery",
-            cancellationToken);
+        // Holds the message handlers back and waits for the running ones (a webhook POST takes at most the production
+        // RequestTimeout), so that none writes a row after the TRUNCATE.
+        using (var hold = await resetGate.Close(subscriptions, TimeSpan.FromSeconds(outboundSettings.Value.RequestTimeout + 5), cancellationToken))
+        {
+            // As the table owner: TRUNCATE takes a lock that waits for the claim loop's open transaction, if any. That
+            // transaction sends its outbound commands before it commits, so they are all sent before Commit.
+            await adminDatabase.Execute(
+                subscriptions
+                    ? "TRUNCATE events.events, events.trace_log, events.subscription, localtest.delivery"
+                    : "TRUNCATE events.events, events.trace_log, localtest.delivery",
+                cancellationToken);
+            hold.Commit();
+        }
+
         if (memoryCache is MemoryCache cache)
         {
             // Subscription lookups, main units and PDP decisions.

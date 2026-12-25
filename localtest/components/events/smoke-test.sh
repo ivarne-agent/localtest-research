@@ -4,7 +4,7 @@
 # access token, an idempotency key), subscribes the way an integrator does, and reads the outcome back from the
 # localtest inspection API. Resets the component's data first. Requires the stack (`studioctl env up -r localtest-v2`, see ../../README.md).
 #   ./smoke-test.sh [BASE]   (default http://local.altinn.cloud:8000)
-# 30 checks, 31 with the monitoring group (the OTLP span check). Run it before the Dialogporten and adapter smoke tests (or a few seconds after): their late dialog events
+# 37 checks, 38 with the monitoring group (the OTLP span check). Run it before the Dialogporten and adapter smoke tests (or a few seconds after): their late dialog events
 # would land after the reset and break "stored once".
 set -uo pipefail
 shopt -s lastpipe   # `inspect … | check` runs check in this shell, so a failure counts
@@ -102,6 +102,46 @@ ID=$(inspect events | python3 -c 'import json,sys; i=json.load(sys.stdin)["items
 inspect deliveries | check "Slack deliveries recorded with their event: the validation as a validation, the event under its id" \
   'sorted((x["kind"], x["eventType"], x["eventId"] is not None) for x in d) == [("event", "app.instance.created", True), ("validation", "platform.events.validatesubscription", True)] and any(x["eventId"] == "'"$ID"'" and x["requestBody"].startswith("{\"text\": ") for x in d)'
 inspect events | check "the event's delivery counts include the Slack delivery" 'd["items"][0]["deliveries"] == {"total": 1, "delivered": 0, "captured": 1, "failed": 0}'
+
+echo "== reset drops what is still queued (task 12)"
+# A receiver on this machine (host.docker.internal, delivered under LocalOnly) accepts the validation and answers 503
+# to events, so the event's delivery is retried from Wolverine's in-memory queues (1 s, then 2 s, 5 s, ...).
+curl -s -o /dev/null -X DELETE "$BASE/events/api/localtest/events?subscriptions=true"
+RECV_DIR=$(mktemp -d)
+python3 -I -c '
+import http.server, json, sys, time
+log = open(sys.argv[1], "a", buffering=1)
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)) or 0)
+        try: kind = json.loads(body).get("type")
+        except Exception: kind = None
+        log.write("%f %s\n" % (time.time(), kind))
+        self.send_response(200 if kind == "platform.events.validatesubscription" else 503); self.send_header("Content-Length", "0"); self.end_headers()
+    def log_message(self, *a): pass
+s = http.server.ThreadingHTTPServer(("0.0.0.0", 0), H)
+open(sys.argv[2], "w").write(str(s.server_port))
+s.serve_forever()' "$RECV_DIR/posts" "$RECV_DIR/port" &
+RECV_PID=$!
+for _ in $(seq 1 50); do [[ -s "$RECV_DIR/port" ]] && break; sleep 0.1; done
+RECEIVER="http://host.docker.internal:$(cat "$RECV_DIR/port")/hook"
+expect "subscribe a receiver on this machine that fails event deliveries" 201 "$(subscribe "$RECEIVER")"
+waitfor subscriptions 'len(d) == 1 and d[0]["validated"]' || { echo "FAIL receiver subscription validated"; FAIL=1; }
+publish "$(event app.instance.created 512345 /person/01039012345)" >/dev/null
+waitfor deliveries 'any(x["kind"] == "event" and x["responseStatus"] == 503 for x in d)' \
+  && echo "ok   the delivery failed with 503 and is queued for retry" || { echo "FAIL the delivery failed with 503"; FAIL=1; }
+expect "DELETE events while the retry is queued" 204 "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$BASE/events/api/localtest/events")"
+RESET_AT=$(date +%s.%N)
+sleep 10   # the cooldown retry (1 s) and the first two scheduled ones (2 s, 5 s) would have run by now
+EVENT_POSTS_AFTER=$(python3 -I -c 'import sys; print(sum(1 for l in open(sys.argv[1]) if float(l.split()[0]) > float(sys.argv[2]) and l.split()[1] != "platform.events.validatesubscription"))' "$RECV_DIR/posts" "$RESET_AT")
+inspect deliveries | check "no delivery recorded after the reset (the queued retries were dropped)" 'd == []'
+inspect tracelog | check "no trace log row after the reset" 'd == []'
+expect "the receiver got no event POST after the reset" 0 "$EVENT_POSTS_AFTER"
+publish "$(event app.instance.created 512345 /person/01039012345)" >/dev/null
+waitfor deliveries 'any(x["kind"] == "event" for x in d)' \
+  && echo "ok   an event published after the reset is still delivered" || { echo "FAIL an event published after the reset is still delivered"; FAIL=1; }
+curl -s -o /dev/null -X DELETE "$BASE/events/api/localtest/events?subscriptions=true"
+kill "$RECV_PID" 2>/dev/null; wait "$RECV_PID" 2>/dev/null; rm -rf "$RECV_DIR"
 
 echo "== Dialogporten sources are not one app (sites 4 and 5, task 12)"
 # Two dialogs on the platform host, one for ttd/testapp (its policy lets org ttd read) and one for an app whose policy does not.

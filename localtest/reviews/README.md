@@ -13,7 +13,7 @@ dated note at the top of each review says what was removed and what later tasks 
 | Localtest app | [`localtest-app.md`](localtest-app.md) | Reviewed 2026-10-20; handled except `HEAD` on most endpoints and a WebSocket test |
 | Authorization (PDP) | [`authorization.md`](authorization.md) | Reviewed 2026-10-20; all findings handled |
 | Access Management | [`access-management.md`](access-management.md) | Reviewed 2026-10-20; all findings handled (two documented as known gaps) |
-| Events | [`events.md`](events.md) | Reviewed 2026-10-20; all findings handled (three documented as known gaps) |
+| Events | [`events.md`](events.md) | Reviewed 2026-10-20; all findings handled (one, a future partition conflict, kept to re-check on each sync; 6 and 8 fixed 2026-12-25) |
 | Test apps (monorepo `src/test/apps`) | [`test-apps.md`](test-apps.md) | Checked 2026-10-21: 8 of 13 policies fail the Resource Registry's `policy/rules` and `policy/rights` (one template `delete` rule); test data valid. Not fixed here, for upstream |
 | Cookies with `Secure` across the stack (task 21b) | [`cookies.md`](cookies.md) | Inventory 2026-10-21: one cookie policy in Authentication's `fakes/`, a third Arbeidsflate patch; app routes keep the front door's stripping (app-lib's `keepAlive`) |
 | Application Insights to OpenTelemetry (task 53) | [`otel/README.md`](otel/README.md) | Per service, 2026-10-26: the upstream change for "OTLP when the endpoint is set" and the localtest change |

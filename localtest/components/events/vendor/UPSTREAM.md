@@ -93,3 +93,16 @@ changes into it when that is clean, and otherwise prints the hunk to carry over 
 different build.
 
 What the localtest code follows: `../fakes/`, the overrides and `../postgres-init/`.
+
+Upstream details the fakes rely on, to re-check on each sync (task 12, 2026-12-25):
+
+- `Services/WebhookService.cs` `GetPayload` and `Models/SlackEnvelope.cs` `Serialize`: a `hooks.slack.com` endpoint
+  gets `{"text": "` + the serialized event with `"` replaced by `\"` + `"}`. `fakes/Delivery/LocaltestWebhookDeliveryHandler.cs`
+  `ReadEvent` undoes exactly that to find the event's id; if the wrapping changes, Slack deliveries lose their event
+  again (the smoke test's "Slack deliveries recorded with their event" fails).
+- WolverineFx (6.46.0): `Envelope.SentAt` is set when a message is sent and kept across retries, and an instance
+  middleware class gets `BeforeAsync` returning `HandlerContinuation` and `Finally` on one instance per execution
+  (`fakes/Reset/LocaltestResetGate.cs`; the smoke test's "reset drops what is still queued" section).
+- The four command types in `Wolverine/Commands/` and that the claim loop (`RegisteredEventsProcessingService`) sends its
+  outbound commands before it commits: a new command type needs adding to `ResetGatedMessages` in
+  `fakes/LocaltestEventsExtensions.cs`.

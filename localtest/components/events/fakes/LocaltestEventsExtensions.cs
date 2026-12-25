@@ -8,9 +8,11 @@ using Altinn.Platform.Events.Configuration;
 using Altinn.Platform.Events.Localtest.Auth;
 using Altinn.Platform.Events.Localtest.Delivery;
 using Altinn.Platform.Events.Localtest.Changes;
+using Altinn.Platform.Events.Localtest.Reset;
 using Altinn.Platform.Events.Localtest.Startup;
 using Altinn.Platform.Events.Repository;
 using Altinn.Platform.Events.Services;
+using Altinn.Platform.Events.Wolverine.Commands;
 using Altinn.Platform.Events.Wolverine.Policies;
 using Altinn.Platform.Events.Wolverine.Publishers;
 using Microsoft.AspNetCore.Builder;
@@ -36,6 +38,9 @@ namespace Altinn.Platform.Events.Localtest;
 public static class LocaltestEventsExtensions
 {
     private const string DefaultPlatformEndpoint = "http://local.altinn.cloud:8000/";
+
+    private static readonly Type[] ResetGatedMessages =
+        [typeof(RegisterEventCommand), typeof(InboundEventCommand), typeof(OutboundEventCommand), typeof(ValidateSubscriptionCommand)];
 
     public static void AddLocaltestConfiguration(ConfigurationManager config)
     {
@@ -137,7 +142,11 @@ public static class LocaltestEventsExtensions
             opts.Policies.Add(new InboundEventHandlerPolicy(wolverineSettings));
             opts.Policies.Add(new OutboundEventHandlerPolicy(wolverineSettings));
             opts.Policies.Add(new ValidationEventHandlerPolicy(wolverineSettings));
+
+            // The localtest reset cannot empty the in-memory local queues; this drops what was sent before it.
+            opts.Policies.AddMiddleware(typeof(LocaltestResetMiddleware), chain => ResetGatedMessages.Contains(chain.MessageType));
         });
+        services.AddSingleton<LocaltestResetGate>();
 
         // Key Vault: the shared localtest certificate validates the apps' platform access tokens through the
         // production handler, and signs the outgoing platform/events tokens (to Register) through the production generator.

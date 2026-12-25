@@ -10,10 +10,10 @@ of the component. `events/api/localtest/` shows everything for the GUI and for t
 | --- | --- |
 | `vendor/` | Unmodified upstream copy except the `LOCALTEST` sites below (`git diff` against the vendoring commit shows them) |
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: define `LOCALTEST`, compile `fakes/**/*.cs` into the host and embed `fakes/**/*.sql`. Upstream has no `Directory.Build.props`, so the import of one is guarded |
-| `fakes/` | Compiled into the host assembly (the interfaces live there): publishers, signing keys, the startup scripts, change notifications, the webhook capture handler and the inspection API |
+| `fakes/` | Compiled into the host assembly (the interfaces live there): publishers, signing keys, the startup scripts, change notifications, the webhook capture handler, the reset gate and the inspection API |
 | `postgres-init/30-events.sh` | Postgres init script: the `eventsdb` database and the roles upstream's README asks for (`platform_events_admin` superuser, `platform_events`), passwords from the Postgres container's environment (`PLATFORM_EVENTS_ADMIN_PASSWORD`, `PLATFORM_EVENTS_PASSWORD`, set from the manifest, which gives Events the same values as `PostgreSQLSettings__EventsDbAdminPwd` / `__EventsDbPwd`). Copied into the stack's Postgres image (`../../postgres/Dockerfile`). Idempotent; for an existing volume, where Postgres skips init scripts, run it by hand: `podman exec -i localtest-v2-postgres sh < components/events/postgres-init/30-events.sh` |
 | `Dockerfile` | Mirrors the upstream `vendor/Dockerfile` (pinned Alpine images, the DbTools build that regenerates the latest migration's functions-and-procedures script, `Migration/` copied from the build stage, non-root `dotnet`); each difference is marked `localtest:` |
-| `smoke-test.sh` | Against the running stack: publish, idempotency, token checks, subscriptions with validation, delivery and capture, `registeredTime` in UTC, the production read API with its 30-second delay, reset, Slack deliveries with their event, Dialogporten sources of two apps authorized apart |
+| `smoke-test.sh` | Against the running stack: publish, idempotency, token checks, subscriptions with validation, delivery and capture, `registeredTime` in UTC, the production read API with its 30-second delay, reset, Slack deliveries with their event, a reset dropping a queued retry (a receiver on the developer's machine through `host.docker.internal`), Dialogporten sources of two apps authorized apart |
 
 ## Directive sites in `vendor/`
 
@@ -99,6 +99,7 @@ clock and that the read API holds back an event published after one older than 3
 | `IEventsQueueClient` (Azure Storage Queues) | production `EventsQueueClient`, failing at once through site 8. Only the Azure Functions callback endpoints (`inbound`, `outbound`) still use it |
 | `IPublicSigningKeyProvider` (Key Vault) | The shared test certificate, as in Storage, so the production `AccessTokenHandler` validates the apps' platform access tokens |
 | nothing (production sends every webhook) | `Delivery/LocaltestWebhookDeliveryHandler` on the production named client `WebhookService`: records each POST (request, response or error, duration, and the event's id and type) in `localtest.delivery` and, by `Localtest:Events:Delivery`, sends it or answers `200` with `X-Localtest-Captured: true`. A `hooks.slack.com` endpoint gets production's `SlackEnvelope`, `{"text": "<event>"}` with the event's quotes escaped; the handler undoes that escaping to read the event, so these deliveries count for their event too (task 12) |
+| nothing (Service Bus queues are durable and emptied by ops) | `Reset/LocaltestResetGate`: a Wolverine middleware on the four command handlers that completes, without running it, any message sent before the last `DELETE events` (a subscription validation only when that reset removed the subscriptions), and makes the reset wait for the handlers already running. See the inspection API |
 | nothing | `Changes/`: decorators around the production repositories that raise an in-process notification after each write (an event created, a claimed event's status committed, a trace row, a subscription change), for the inspection stream. They pass every call through unchanged |
 
 Outgoing platform access tokens (Events calls Register as `platform`/`events`) need no fake. Events never binds the
@@ -116,7 +117,20 @@ image links that path to `/certs` ([`../../CONVENTIONS.md`](../../CONVENTIONS.md
 | `GET subscriptions?consumer=` | Every subscription, validated or not |
 | `GET tracelog?after=&eventId=` | The production trace log: Registered, DuplicateIdempotencyKeySkipped, OutboundQueue (authorized), Unauthorized, WebhookPostResponse, EndpointValidationSuccess/Failed |
 | `GET stream` | Server-sent events, one `change` message per change: `{ component: "events", entity: event\|subscription\|trace\|delivery\|all, kind: created\|updated\|deleted\|reset, id, at }`, and a comment every 15 seconds to keep the connection open |
-| `DELETE events[?subscriptions=true]` | Truncates events, trace log and deliveries (and subscriptions), and empties the memory cache (subscriptions, main units, PDP decisions) |
+| `DELETE events[?subscriptions=true]` | Truncates events, trace log and deliveries (and subscriptions), empties the memory cache (subscriptions, main units, PDP decisions), and leaves nothing pending in Wolverine's queues (below) |
+
+**What the reset does with queued messages (task 12).** Wolverine's local queues are in memory: a buffer, in-process
+cooldown retries and an in-memory scheduler for the scheduled retries (outbound: up to about seven minutes). Wolverine
+6.46 has no public call that empties them (the scheduler is a private field of the queue, `DrainAsync` is for shutdown
+and latches the queue for good), so the reset does not empty them; it makes them harmless. It holds new handler runs
+back, waits for the running ones (at most the production `RequestTimeout`, 45 s, plus 5; after that it resets anyway
+and logs a warning), truncates, and records the time. From then on `Reset/LocaltestResetGate` completes, without
+running it, every registration, inbound or outbound message whose Wolverine `Envelope.SentAt` (set when it was sent,
+kept across retries) is before that time, and logs "Localtest reset: dropped …". The claim loop sends its outbound
+commands inside the transaction the `TRUNCATE` waits for, so every command for an event that is gone is older than
+the reset. A subscription validation is dropped only by a reset with `subscriptions=true`: a reset that keeps the
+subscriptions lets a pending validation finish. An event published while the reset runs (normally milliseconds) is
+dropped as well: the reset is meant to be called between test cases, not under load.
 
 The list and detail calls read the production tables with plain SQL. The production read endpoints
 (`GET events/api/v1/app/{org}/{app}`, `GET events/api/v1/events`) work as well, with their tokens and PDP filtering.
@@ -157,6 +171,11 @@ The stack's rule (task 53): traces, metrics and logs go over OTLP exactly when `
 
 ## Verified (2026-10-19)
 
+- 2026-12-25 (task 12, the reset's queued messages and Slack deliveries; default stack, `--dev-events`): `./smoke-test.sh`
+  37 of 37, twice; the root suite 29 and the OTLP skip. Negative control on the pinned image `sha-ed6d018`: 32 of 37,
+  the five new checks fail as they should (both Slack deliveries recorded without their event; after the reset the
+  queued retries reached the receiver three times and left deliveries and trace rows). By hand: a reset while a
+  webhook POST was in flight (a receiver answering after 6 s) waited for it, about 4 s, and left no row behind.
 - 2026-10-21 (task 12, pin `sha-735e5d2` with `--dev events`, `--with everything`, Postgres in UTC): `./smoke-test.sh`
   27 of 27, again 27 of 27 on the default stack. Negative control on the pinned Events image, which predates directive
   sites 4 and 5: 25 of 27, the two Dialogporten-source checks fail as they should (the other app's dialog event was
@@ -176,10 +195,9 @@ The stack's rule (task 53): traces, metrics and logs go over OTLP exactly when `
 
 ## Known gaps
 
-- `DELETE events/api/localtest/events` empties the tables but not Wolverine's in-memory queues: deliveries and retries
-  already queued (outbound retries run for up to about 7 minutes) can still arrive, and be recorded, for events that
-  are gone. Nor does it stop other components' outboxes: Dialogporten's events for a dialog created just before can
-  still be registered after the reset. The reset on start is not affected.
+- `DELETE events/api/localtest/events` drops what is queued in Events (task 12), but it does not stop other components'
+  outboxes: Dialogporten's events for a dialog created just before can still be published, and registered, after the
+  reset.
 - **Order of smoke tests.** `./smoke-test.sh` resets and then expects exactly its own events, so run it before
   `../dialogporten/smoke-test.sh` and `../dialogporten-adapter/smoke-test.sh`, or a few seconds after them: right after
   them a late Dialogporten event makes its "stored once" check fail (seen 2026-10-20 and 2026-10-21).
