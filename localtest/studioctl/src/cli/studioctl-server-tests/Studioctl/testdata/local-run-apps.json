@@ -1,0 +1,242 @@
+{
+  "about": "Apps whose local run studioctl-server decides (LocalRunAcceptance) and the Aspire package decides (AppRuntimeVersion), from the same files and the runtime version the developer names (studioctl's --runtime-version, the package's AltinnAppOptions.RuntimeVersion). local-run.golden.json is studioctl's decision for each; both sides are held to it. Regenerate with STUDIOCTL_UPDATE_GOLDEN=1 dotnet test studioctl-server-tests.",
+  "cases": [
+    {
+      "name": "v8-exact",
+      "about": "An exact Altinn.App.Api and Altinn.App.Core 8.x reference, as the template's v8 apps have.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"8.12.15\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"8.12.15\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v8-exact-without-dockerfile",
+      "about": "A v8 app without a Dockerfile: it runs, with what would refuse its release as a warning.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"8.12.15\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"8.12.15\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n"
+      }
+    },
+    {
+      "name": "v9-exact",
+      "about": "An exact 9.x reference, without a Dockerfile (Studio's default builds it).",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"9.0.0\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"9.0.0\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n"
+      }
+    },
+    {
+      "name": "v9-prerelease",
+      "about": "An exact prerelease of 9.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"9.0.0-preview.19\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"9.0.0-preview.19\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v9-exact-runtime-version-9",
+      "about": "An exact 9.x reference with the runtime version named as 9: the same setup.",
+      "runtimeVersion": 9,
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"9.0.0\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"9.0.0\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n"
+      }
+    },
+    {
+      "name": "v9-central-package-management",
+      "about": "The 9.x version from central package management (Directory.Packages.props).",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" />\n    <PackageReference Include=\"Altinn.App.Core\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Directory.Packages.props": "<Project>\n  <PropertyGroup>\n    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageVersion Include=\"Altinn.App.Api\" Version=\"9.0.0\" />\n    <PackageVersion Include=\"Altinn.App.Core\" Version=\"9.0.0\" />\n  </ItemGroup>\n</Project>\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v8-central-package-management",
+      "about": "The 8.x version from central package management (Directory.Packages.props).",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" />\n    <PackageReference Include=\"Altinn.App.Core\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Directory.Packages.props": "<Project>\n  <PropertyGroup>\n    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageVersion Include=\"Altinn.App.Api\" Version=\"8.12.15\" />\n    <PackageVersion Include=\"Altinn.App.Core\" Version=\"8.12.15\" />\n  </ItemGroup>\n</Project>\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v9-msbuild-property",
+      "about": "The 9.x version from an MSBuild property in the project.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n    <AltinnAppVersion>9.0.0</AltinnAppVersion>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"$(AltinnAppVersion)\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"$(AltinnAppVersion)\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v9-directory-build-props-property",
+      "about": "The 9.x version from an MSBuild property in Directory.Build.props.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"$(AltinnAppVersion)\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"$(AltinnAppVersion)\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Directory.Build.props": "<Project>\n  <PropertyGroup>\n    <AltinnAppVersion>9.0.0</AltinnAppVersion>\n  </PropertyGroup>\n</Project>\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v8-floating",
+      "about": "A floating 8.x version (8.*).",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"8.*\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"8.*\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v9-floating",
+      "about": "A floating 9.x version (9.*).",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"9.*\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"9.*\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v9-floating-runtime-version-9",
+      "about": "A floating 9.x version with the runtime version named as 9.",
+      "runtimeVersion": 9,
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"9.*\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"9.*\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v9-range",
+      "about": "A version range from 9 up to 10.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"[9.0.0,10.0.0)\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"[9.0.0,10.0.0)\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "any-floating",
+      "about": "Any version (*-*), as a local feed of the library's own builds has it.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"*-*\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"*-*\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "any-floating-runtime-version-9",
+      "about": "Any version (*-*) with the runtime version named as 9.",
+      "runtimeVersion": 9,
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"*-*\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"*-*\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "library-source",
+      "about": "Project references to the library's source, as the monorepo's test apps have.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"../../../src/Altinn.App.Api/Altinn.App.Api.csproj\" />\n    <ProjectReference Include=\"../../../src/Altinn.App.Core/Altinn.App.Core.csproj\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "library-source-runtime-version-9",
+      "about": "Project references to the library's source with the runtime version named as 9.",
+      "runtimeVersion": 9,
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"../../../src/Altinn.App.Api/Altinn.App.Api.csproj\" />\n    <ProjectReference Include=\"../../../src/Altinn.App.Core/Altinn.App.Core.csproj\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "library-source-runtime-version-10",
+      "about": "Project references to the library's source with a runtime version no contract has.",
+      "runtimeVersion": 10,
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"../../../src/Altinn.App.Api/Altinn.App.Api.csproj\" />\n    <ProjectReference Include=\"../../../src/Altinn.App.Core/Altinn.App.Core.csproj\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "library-source-runtime-version-0",
+      "about": "Project references to the library's source with runtime version 0.",
+      "runtimeVersion": 0,
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"../../../src/Altinn.App.Api/Altinn.App.Api.csproj\" />\n    <ProjectReference Include=\"../../../src/Altinn.App.Core/Altinn.App.Core.csproj\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v8-runtime-version-9",
+      "about": "An exact 8.x reference with the runtime version named as 9.",
+      "runtimeVersion": 9,
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"8.12.15\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"8.12.15\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v9-frontend-v4",
+      "about": "An exact 9.x reference whose index page loads app frontend 4, which goes with v8.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"9.0.0\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"9.0.0\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "App/views/Home/Index.cshtml": "<!DOCTYPE html>\n<html>\n<body>\n  <script src=\"https://altinncdn.no/toolkits/altinn-app-frontend/4/altinn-app-frontend.js\"></script>\n</body>\n</html>\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "library-source-frontend-v4-runtime-version-9",
+      "about": "Project references to the library's source, an index page that loads app frontend 4, and the runtime version named as 9.",
+      "runtimeVersion": 9,
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"../../../src/Altinn.App.Api/Altinn.App.Api.csproj\" />\n    <ProjectReference Include=\"../../../src/Altinn.App.Core/Altinn.App.Core.csproj\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "App/views/Home/Index.cshtml": "<!DOCTYPE html>\n<html>\n<body>\n  <script src=\"https://altinncdn.no/toolkits/altinn-app-frontend/4/altinn-app-frontend.js\"></script>\n</body>\n</html>\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v10-exact",
+      "about": "An exact 10.x reference, newer than the contract knows.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"10.0.0\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"10.0.0\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n"
+      }
+    },
+    {
+      "name": "v9-spec-runtime-version",
+      "about": "A forms app whose deployment/app.yaml sets spec.runtimeVersion.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"9.0.0\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"9.0.0\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n",
+        "deployment/app.yaml": "apiVersion: altinn.studio/v1\nkind: App\nspec:\n  runtimeVersion: 9\n"
+      }
+    },
+    {
+      "name": "v8-spec-file",
+      "about": "A v8 app with deployment/app.yaml, which only an app on a runtime version has.",
+      "files": {
+        "App/App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n    <AssemblyName>Altinn.Application</AssemblyName>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Altinn.App.Api\" Version=\"8.12.15\" />\n    <PackageReference Include=\"Altinn.App.Core\" Version=\"8.12.15\" />\n  </ItemGroup>\n</Project>\n",
+        "App/config/applicationmetadata.json": "{\n  \"id\": \"ttd/testapp\",\n  \"org\": \"ttd\",\n  \"title\": { \"nb\": \"testapp\" },\n  \"dataTypes\": [],\n  \"partyTypesAllowed\": {}\n}\n",
+        "Dockerfile": "FROM scratch\n",
+        "deployment/app.yaml": "apiVersion: altinn.studio/v1\nkind: App\nspec: {}\n"
+      }
+    }
+  ]
+}

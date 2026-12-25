@@ -1,0 +1,149 @@
+{
+  "cases": {
+    "v8-exact": {
+      "setup": "withoutRuntimeVersion",
+      "releaseWarning": null
+    },
+    "v8-exact-without-dockerfile": {
+      "setup": "withoutRuntimeVersion",
+      "releaseWarning": {
+        "reason": "The app has no Dockerfile, and only an app on a runtime version can be built without one. Add a Dockerfile, or upgrade the app with studioctl app upgrade v9.",
+        "details": []
+      }
+    },
+    "v9-exact": {
+      "setup": "runtimeVersion",
+      "runtimeVersion": 9,
+      "releaseWarning": null
+    },
+    "v9-prerelease": {
+      "setup": "runtimeVersion",
+      "runtimeVersion": 9,
+      "releaseWarning": null
+    },
+    "v9-exact-runtime-version-9": {
+      "setup": "runtimeVersion",
+      "runtimeVersion": 9,
+      "releaseWarning": null
+    },
+    "v9-central-package-management": {
+      "setup": "runtimeVersion",
+      "runtimeVersion": 9,
+      "releaseWarning": null
+    },
+    "v8-central-package-management": {
+      "setup": "withoutRuntimeVersion",
+      "releaseWarning": null
+    },
+    "v9-msbuild-property": {
+      "setup": "runtimeVersion",
+      "runtimeVersion": 9,
+      "releaseWarning": null
+    },
+    "v9-directory-build-props-property": {
+      "setup": "runtimeVersion",
+      "runtimeVersion": 9,
+      "releaseWarning": null
+    },
+    "v8-floating": {
+      "setup": "withoutRuntimeVersion",
+      "releaseWarning": null
+    },
+    "v9-floating": {
+      "setup": "refused",
+      "refusal": {
+        "reason": "The app references Altinn.App.Api 9.*, which is not one exact version. Reference an exact version.",
+        "details": []
+      }
+    },
+    "v9-floating-runtime-version-9": {
+      "setup": "runtimeVersion",
+      "runtimeVersion": 9,
+      "releaseWarning": {
+        "reason": "The app references Altinn.App.Api 9.*, which is not one exact version. Reference an exact version.",
+        "details": []
+      }
+    },
+    "v9-range": {
+      "setup": "refused",
+      "refusal": {
+        "reason": "The app references Altinn.App.Api [9.0.0,10.0.0), which is not one exact version. Reference an exact version.",
+        "details": []
+      }
+    },
+    "any-floating": {
+      "setup": "withoutRuntimeVersion",
+      "releaseWarning": null
+    },
+    "any-floating-runtime-version-9": {
+      "setup": "runtimeVersion",
+      "runtimeVersion": 9,
+      "releaseWarning": null
+    },
+    "library-source": {
+      "setup": "withoutRuntimeVersion",
+      "releaseWarning": null
+    },
+    "library-source-runtime-version-9": {
+      "setup": "runtimeVersion",
+      "runtimeVersion": 9,
+      "releaseWarning": null
+    },
+    "library-source-runtime-version-10": {
+      "setup": "refused",
+      "refusal": {
+        "reason": "--runtime-version 10 names a runtime version this studioctl doesn't know. Update studioctl, or name one that exists.",
+        "details": []
+      }
+    },
+    "library-source-runtime-version-0": {
+      "setup": "refused",
+      "refusal": {
+        "reason": "--runtime-version 0 names a runtime version this studioctl doesn't know. Update studioctl, or name one that exists.",
+        "details": []
+      }
+    },
+    "v8-runtime-version-9": {
+      "setup": "refused",
+      "refusal": {
+        "reason": "--runtime-version 9 doesn't match Altinn.App.Api 8.12.15, which doesn't run on runtime version 9. Reference a version that does, or leave out --runtime-version.",
+        "details": []
+      }
+    },
+    "v9-frontend-v4": {
+      "setup": "refused",
+      "refusal": {
+        "reason": "Altinn.App.Api 9.0.0 runs on a runtime version, but the index page loads app frontend 4, which goes with v8. Load the app frontend that goes with the library.",
+        "details": []
+      }
+    },
+    "library-source-frontend-v4-runtime-version-9": {
+      "setup": "refused",
+      "refusal": {
+        "reason": "--runtime-version 9 names a runtime version, but the index page loads app frontend 4, which goes with v8. Load the app frontend that goes with the library.",
+        "details": []
+      }
+    },
+    "v10-exact": {
+      "setup": "refused",
+      "refusal": {
+        "reason": "Altinn.App.Api 10.0.0 runs on a runtime version this studioctl doesn't know. Update studioctl.",
+        "details": []
+      }
+    },
+    "v9-spec-runtime-version": {
+      "setup": "refused",
+      "refusal": {
+        "reason": "deployment/app.yaml sets spec.runtimeVersion 9, but a forms app runs on the runtime version its library implies, here Altinn.App.Api 9.0.0. Remove spec.runtimeVersion.",
+        "details": []
+      }
+    },
+    "v8-spec-file": {
+      "setup": "refused",
+      "refusal": {
+        "reason": "The app has deployment/app.yaml, but Altinn.App.Api 8.12.15 is from before 9.0.0-preview.19, the first version on a runtime version. Upgrade the library, or remove the file.",
+        "details": []
+      }
+    }
+  }
+}
