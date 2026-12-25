@@ -28,7 +28,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | # | Task | Status | Size | Needs the stack |
 | --- | --- | --- | --- | --- |
 | 8 | [Inspection GUI](#8-inspection-gui) | deferred (2026-10-20: possible overlap with Altinn Studio's admin of running services; task 17's research, `planned-components/admin-running-services/`, found that not straightforward and recommends building 8 as planned with admin's instance labels; plan in `planned-components/inspection-gui/`) | medium | yes |
-| 12 | [Review leftovers](#12-review-leftovers) | approved as one filler task (2026-10-21; the audit findings are done); still open: HEAD on the localtest app, a WebSocket test, the Events reset not draining queues, Slack deliveries without their event, the Altinn 2 roles stub | small each | mostly |
+| 12 | [Review leftovers](#12-review-leftovers) | approved as one filler task (2026-10-21; the audit findings are done); still open: HEAD on the localtest app, a WebSocket test, the Altinn 2 roles stub | small each | mostly |
 | 13 | [studioctl integration leftovers](#13-studioctl-integration-leftovers) | unapproved | medium | yes |
 | 22 | [app-lib honours an explicit localtest environment](#22-app-lib-honours-an-explicit-localtest-environment) | unapproved (follow-up of 21; two items: the explicit environment, and `keepAlive`'s `Secure` from the request, decided 2026-10-21) | small | no |
 | 24 | [HTTPS mode for the Aspire package](#24-https-mode-for-the-aspire-package) | unapproved (follow-up of 23) | medium | no |
@@ -59,8 +59,6 @@ today: instances by app would need one, or pgAdmin stays the answer)?
 Small items from `localtest/reviews/` and the components' "Known gaps", each its own brief:
 
 - Localtest app: `HEAD` on most endpoints; a WebSocket test in `localtest/localtest/smoke-test.sh`.
-- Events: `DELETE events/api/localtest/events` does not drain Wolverine's in-memory queues; Slack deliveries recorded
-  without their event.
 - Access Management: a stub for the SBL bridge's Altinn 2 roles calls (today a proxy 404), if any flow needs it.
 
 ## 13. studioctl integration leftovers
