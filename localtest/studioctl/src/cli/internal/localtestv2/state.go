@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"time"
 
 	"altinn.studio/devenv/pkg/resource"
 	containerbackend "altinn.studio/devenv/pkg/resource/executor/container"
@@ -115,6 +116,9 @@ func (e Environment) Topology() envtopology.Local {
 	return e.State.Topology()
 }
 
+// currentTimeout bounds Current's question to the container runtime, connecting included.
+const currentTimeout = 2 * time.Second
+
 // Current returns the configuration localtest-v2 was started with and whether it runs. It runs when a container with
 // the runtime's ownership label runs, which is also how env commands find the running runtime (its Env.Active). The
 // state file alone is never that evidence. Without a state file the container runtime is not asked.
@@ -124,9 +128,13 @@ func Current(ctx context.Context, cfg *config.Config, containers ContainerClient
 	if err != nil || !recorded {
 		return env, err
 	}
+	// app env runs on every app start in Development, within the app libraries' three seconds: a state file left
+	// behind with no container runtime to ask (stopped after a reboot) is an environment that does not run.
+	ctx, cancel := context.WithTimeout(ctx, currentTimeout)
+	defer cancel()
 	client, err := containers(ctx)
 	if err != nil {
-		return env, fmt.Errorf("check localtest-v2 containers: %w", err)
+		return env, nil // No container runtime: nothing of localtest-v2 runs.
 	}
 	running, err := containerbackend.GraphRunning(ctx, client, resource.GraphID(GraphID))
 	if err != nil {

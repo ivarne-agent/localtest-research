@@ -181,3 +181,19 @@ func TestRunsFollowsTheManifestsGroups(t *testing.T) {
 		t.Error("Runs disagrees with the default and minimal groups")
 	}
 }
+
+// A state file left behind with no container runtime to ask (stopped after a reboot) is an environment that does not
+// run, so app env and run go on without it.
+func TestAStateFileWithoutAContainerRuntimeIsNotRunning(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{DataDir: t.TempDir()}
+	if err := localtestv2.WriteState(cfg, localtestv2.State{CertificateDir: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	v2, err := localtestv2.Current(t.Context(), cfg, func(context.Context) (container.ContainerClient, error) {
+		return nil, errNotAsked
+	})
+	if err != nil || !v2.Recorded || v2.Running {
+		t.Fatalf("got %+v, %v, want recorded and not running", v2, err)
+	}
+}
