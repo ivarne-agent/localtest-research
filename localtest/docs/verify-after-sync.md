@@ -407,6 +407,15 @@ CA bundle (6.4). While the app is registered its `testData.json` replaces the Re
 smoke suite (6.6): the root suite run with the app registered gave 15 `ok` and 11 `FAIL`, and 26 `ok` after `stop` and
 the PDP refresh.
 
+**A v9 app** (runtime version 9) of the monorepo's main, from a throwaway worktree of altinn-studio, for example
+`src/test/apps/expression-validation-test`: `"$S" run -d --runtime-version 9` (an app that builds the libraries from
+source needs the flag), then `ls -R "$STUDIOCTL_HOME/apps/<org>/<app>/runtime"` (`runtime-config/10-common.json`,
+`20-environment.json` with the platform APIs on `/platform-proxy/<org>/<app>/`) and an instance as user 1337
+(`instanceOwnerPartyId=501337`). **Expected** (2026-12-25): the app starts, registers and provisions. Without the
+platform proxy its first platform call (Register `partylist`) fails, and the instance answers 404 "Unknown party";
+with `--with platform-proxy --dev-platform-proxy --dev-localtest` (until the proxy is pinned and in `default`) the
+instance answers 201, and the app's log shows every platform call through its proxy route answered 200 or 201.
+
 ### 4.5 The platform regression (Cypress)
 
 **From TODO records, not re-run.** [`run-platform-regression.sh`](../run-platform-regression.sh): the six app-frontend

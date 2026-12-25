@@ -426,6 +426,23 @@ design and the numbers.
   v9 app libraries have no platform access token or subscription key code at all; in production the platform proxy adds
   both. With the re-baseline the runners point a v9 app at its proxy route while `--with platform-proxy` runs (section
   71); without the group it gets 403 from Register and Profile on the default stack.
+- **Re-baseline of studioctl onto altinn-studio main `c4e645bea2` (2026-12-25, branch `studioctl-rebaseline`, for
+  review).** The baseline is plain main; altinn-studio#21483 (open, conflicting) is the commit after it; our change
+  re-applied, task 71's studioctl commit included (`localtest/studioctl/UPSTREAM.md`). Static: `go test` all ok with
+  `CI=true`, lint 0 issues, studioctl-server-tests 4637 passed and 3 skipped (no failures with the .NET 11 SDK), devenv
+  all ok but the six tests that need the monorepo root, Aspire 218. Pinned images (`sha-cb7a254`), studioctl from
+  `go run ./cmd/dev dist` and `self install`, no `--dev-` flag: minimal mode root 26 and four skips, front door 95 (the
+  known `FRONTEND_DIST` FAIL), Register 7 and eight skips; the default stack root 29 and one skip, front door 86 (the
+  known FAIL), authentication 39 (plus four FAILs: the `exchange/id-porten` checks of the fix that is not pinned yet),
+  authorization 39, Register 15; `--with access-management` the Access Management UI 40. All equal to the pinned check
+  of 2026-12-25. The app-lib 8 sample (`testapp-pdf`) through `studioctl run`: registered and provisioned, an
+  instance, `process/next` 200 in 1.4 s, a one-page PDF. A v9 app of main (`src/test/apps/expression-validation-test`,
+  `studioctl run --runtime-version 9`, which an app building the library from source needs, as main says): its
+  runtime directory written with the stack's values and its proxy route, the app starts, registers and provisions;
+  without the platform-proxy group its first platform call (Register `partylist`) fails (the pinned front door has
+  no proxy route: 404; the same call direct is 403); with `--with platform-proxy --dev-platform-proxy --dev-localtest`
+  an instance is created (201), every platform call through `/platform-proxy/ttd/expression-validation-test/` answered
+  200/201. Not done: sign-in in a browser, Cypress, the Aspire samples, the other optional groups.
 - **Cypress `self-identified-user.ts` expects the old localtest's name.** `test/e2e/config/localtest.json` has
   `selfIdentifiedFullName: "Selvregistrert Bruker"`; production Profile names the ID-porten e-mail user
   `epost:selvregistrert.bruker@example.com`, which the app header shows. Both tests of the spec fail on that assertion
