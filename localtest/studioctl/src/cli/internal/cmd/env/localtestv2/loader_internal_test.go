@@ -18,6 +18,9 @@ import (
 const (
 	testCertDir  = "/home/dev/.altinn-studio/certs"
 	testFilesDir = "/home/dev/.altinn-studio/files"
+	// testOTLPHostPort stands for the free loopback port env up chooses for the OTLP receiver (otlpHostPort), as
+	// goldenPasswords stand for the generated passwords: the tests and the golden file never hold a random number.
+	testOTLPHostPort = 41317
 )
 
 func containersOf(t *testing.T, opts *Options) map[string]*resource.Container {
@@ -41,11 +44,12 @@ func envOf(c *resource.Container) map[string]string {
 }
 
 // The front door publishes the public port on every interface; an OTLP receiver publishes its gRPC port on loopback,
-// for the apps on the host (a v9 app sends gRPC only); nothing else publishes a port.
+// on the free port env up chose, for the apps on the host (a v9 app sends gRPC only); nothing else publishes a port.
 func TestOnlyTheFrontDoorAndTheReceiversPublishAPort(t *testing.T) {
 	t.Parallel()
 	for _, minimal := range []bool{false, true} {
 		opts := defaultOptions(testCertDir, testFilesDir)
+		opts.OTLPHostPort = testOTLPHostPort
 		if minimal {
 			opts.Minimal = true
 		} else {
@@ -59,7 +63,9 @@ func TestOnlyTheFrontDoorAndTheReceiversPublishAPort(t *testing.T) {
 				want = []types.PortMapping{{HostPort: "8000", ContainerPort: "8080", HostIP: "", Protocol: ""}}
 			case stack().Containers[name].OTLPReceiver != nil:
 				receivers++
-				want = []types.PortMapping{{HostPort: "4317", ContainerPort: "4317", HostIP: "127.0.0.1", Protocol: ""}}
+				want = []types.PortMapping{
+					{HostPort: "41317", ContainerPort: "4317", HostIP: "127.0.0.1", Protocol: ""},
+				}
 			}
 			if !slices.Equal(c.Ports, want) {
 				t.Errorf("minimal %v: %s publishes %v, want %v", minimal, name, c.Ports, want)

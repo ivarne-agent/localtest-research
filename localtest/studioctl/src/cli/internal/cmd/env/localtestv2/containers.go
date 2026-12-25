@@ -86,6 +86,9 @@ type Options struct {
 	UsernsMode   string
 	Groups       []string
 	Origin       manifest.Origin
+	// OTLPHostPort is the free loopback port the running OTLP receiver's gRPC port is published on (otlpHostPort), and
+	// zero while the options start no published receiver.
+	OTLPHostPort int
 	LatestImages bool
 	RelabelBinds bool
 	Minimal      bool
@@ -102,6 +105,7 @@ func defaultOptions(certDir, filesDir string) *Options {
 		User:         "",
 		UsernsMode:   "",
 		Origin:       stack().DefaultOrigin(),
+		OTLPHostPort: 0,
 		LatestImages: false,
 		RelabelBinds: false,
 		Minimal:      false,
@@ -247,11 +251,12 @@ func containerResource(
 			Protocol:      "",
 		}}
 	}
-	if r := c.OTLPReceiver; r != nil && r.HostPort != 0 {
-		// Loopback only: the apps on the host send their OTLP/gRPC here; the containers, an app's
-		// included, use the receiver's own address on the network (localtestv2.State.AppOTLPEndpoint).
+	if r := c.OTLPReceiver; r != nil && r.Published && opts.OTLPHostPort != 0 {
+		// Loopback only, on the free port env up chose (otlpHostPort): the apps on the host send their OTLP/gRPC here;
+		// the containers, an app's included, use the receiver's own address on the network
+		// (localtestv2.State.AppOTLPEndpoint).
 		ports = append(ports, types.PortMapping{
-			HostPort:      strconv.Itoa(r.HostPort),
+			HostPort:      strconv.Itoa(opts.OTLPHostPort),
 			ContainerPort: strconv.Itoa(r.GRPCPort),
 			HostIP:        localtestv2.OTLPLoopbackIP,
 			Protocol:      "",

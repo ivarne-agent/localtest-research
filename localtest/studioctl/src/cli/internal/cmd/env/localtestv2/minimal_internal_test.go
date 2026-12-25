@@ -191,9 +191,19 @@ func writeTestState(t *testing.T, cfg *config.Config, minimal bool) {
 		Dev:            nil,
 		LatestImages:   false,
 		Minimal:        minimal,
+		OTLPHostPort:   otlpHostPortOf(minimal),
 	}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// otlpHostPortOf is the receiver's loopback port a state of the mode records: minimal mode runs otel-files, the default
+// stack no receiver.
+func otlpHostPortOf(minimal bool) int {
+	if minimal {
+		return testOTLPHostPort
+	}
+	return 0
 }
 
 func testConfig(t *testing.T) *config.Config {

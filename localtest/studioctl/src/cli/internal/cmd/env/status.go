@@ -27,8 +27,11 @@ type Status struct {
 	// Mode is the localtest-v2 mode when it is not the default stack: "minimal".
 	Mode string `json:"mode,omitempty"`
 	// Emulated are the containers the front door emulates in that mode, in start order.
-	Emulated   []string          `json:"emulated,omitempty"`
-	Containers []ContainerStatus `json:"containers"`
-	Running    bool              `json:"running"`
-	AnyRunning bool              `json:"anyRunning"`
+	Emulated []string `json:"emulated,omitempty"`
+	// OTLPEndpoint is the OTLP/gRPC receiver an app on the host sends its telemetry to, on the free loopback port the
+	// environment chose (localtest-v2 while it runs a receiver), for another program to point at too. Empty for none.
+	OTLPEndpoint string            `json:"otlpEndpoint,omitempty"`
+	Containers   []ContainerStatus `json:"containers"`
+	Running      bool              `json:"running"`
+	AnyRunning   bool              `json:"anyRunning"`
 }

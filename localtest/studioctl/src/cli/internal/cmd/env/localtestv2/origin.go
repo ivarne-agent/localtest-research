@@ -28,6 +28,8 @@ var (
 	errNotLoopback  = errors.New("not a loopback address")
 	errNoResolution = errors.New("no address")
 	errPortTaken    = errors.New("the public port is taken")
+	// errOTLPPortTaken is the free port chosen for the OTLP receiver (otlpHostPort) taken before it was published.
+	errOTLPPortTaken = errors.New("the OTLP receiver's loopback port is taken")
 )
 
 // checkOrigin refuses a --host or --port that cannot be the public origin's, and a custom host that does not resolve
@@ -100,7 +102,12 @@ func originChanged(opts UpOptions, state localtestv2.State, up bool) bool {
 
 // frontDoorRunning reports whether the front door's container runs, so a recorded port is in use by this environment.
 func (e *Env) frontDoorRunning(ctx context.Context) bool {
-	info, err := e.client.ContainerInspect(ctx, containerOf(frontDoor))
+	return e.containerRunning(ctx, frontDoor)
+}
+
+// containerRunning reports whether a manifest container's container runs.
+func (e *Env) containerRunning(ctx context.Context, name string) bool {
+	info, err := e.client.ContainerInspect(ctx, containerOf(name))
 	return err == nil && info.State.Running
 }
 

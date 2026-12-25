@@ -474,12 +474,13 @@ func localtestStatus(
 	requireDesired bool,
 ) *envtypes.Status {
 	status := envtypes.Status{
-		URL:        "",
-		Mode:       "",
-		Emulated:   nil,
-		Containers: []envtypes.ContainerStatus{},
-		Running:    false,
-		AnyRunning: false,
+		URL:          "",
+		Mode:         "",
+		Emulated:     nil,
+		OTLPEndpoint: "",
+		Containers:   []envtypes.ContainerStatus{},
+		Running:      false,
+		AnyRunning:   false,
 	}
 	containerCount := 0
 	convergedContainers := 0

@@ -60,6 +60,7 @@ func TestTheEnvironmentMatchesTheGoldenFile(t *testing.T) {
 	everything.Passwords = goldenPasswords()
 	everything.Groups = OptionalGroups()
 	everything.LatestImages = true
+	everything.OTLPHostPort = testOTLPHostPort
 	everything.RelabelBinds = true
 	everything.CABundle = loadCABundle(t, testCABundleSource, caBundleDir)
 	everything.Dev = map[string]DevBuild{
@@ -77,6 +78,7 @@ func TestTheEnvironmentMatchesTheGoldenFile(t *testing.T) {
 	minimal.Minimal = true
 	minimal.Passwords = goldenPasswords()
 	minimal.TelemetryDir = "/home/dev/.altinn-studio/telemetry"
+	minimal.OTLPHostPort = testOTLPHostPort
 	minimal.User, minimal.UsernsMode = testUser, testUsernsMode
 
 	custom := defaultOptions("/home/dev/.altinn-studio/certs", "/home/dev/.altinn-studio/files")

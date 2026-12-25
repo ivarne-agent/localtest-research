@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	containertypes "altinn.studio/devenv/pkg/container/types"
@@ -42,7 +43,15 @@ func (e *Env) failedStart(ctx context.Context, opts *Options, err error) error {
 			err, osutil.CurrentBin(), Name, osutil.CurrentBin(), Name,
 		)
 	}
-	if portTaken(err) {
+	switch {
+	case portTaken(err) && opts.OTLPHostPort != 0 && strings.Contains(err.Error(), ":"+strconv.Itoa(opts.OTLPHostPort)):
+		// The free port chosen for the OTLP receiver was taken before the container bound it.
+		err = fmt.Errorf(
+			"%w: port %d was taken by another process before it was published; "+
+				"'%s env up -r %s' again picks another: %w",
+			errOTLPPortTaken, opts.OTLPHostPort, osutil.CurrentBin(), Name, err,
+		)
+	case portTaken(err):
 		err = fmt.Errorf(
 			"%w: port %d is in use by another process; '%s env up -r %s --port 0' picks a free one, or give "+
 				"another --port: %w",

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	"altinn.studio/studioctl/internal/localtestv2"
 	"altinn.studio/studioctl/internal/localtestv2/manifest"
 	"altinn.studio/studioctl/internal/osutil"
 )
@@ -163,4 +164,54 @@ func (e *Env) emptyTelemetry(ctx context.Context, opts *Options) error {
 		return fmt.Errorf("create the telemetry folder: %w", err)
 	}
 	return nil
+}
+
+// The OTLP receiver's loopback port (goal 5, the owner on 2026-12-25: "Add a project goal to use free ports when
+// possible. Fixed ports are often problematic"): nothing outside the stack has to know it in advance, since the runner
+// publishes it and tells the apps (localtestv2.State.AppOTLPEndpoint), so it is a free port, chosen by studioctl when
+// the stack starts, as --port 0 chooses the public port, and recorded in the state file. Chosen by studioctl rather than
+// left to the container runtime: the number is then in the container's spec, so a restart of the container or of the
+// container runtime keeps it (Docker reallocates a runtime-chosen port on every start), it is known before the
+// containers start, and app env reads it from the state file without asking the container runtime.
+
+// otlpHostPort is the loopback port the receiver the options start publishes its gRPC port on, and zero when they
+// start none. A receiver that runs keeps the port it was started with (env up on a running stack, another group added);
+// otherwise, as after env down or a reboot, studioctl picks a free one again.
+func (e *Env) otlpHostPort(ctx context.Context, opts *Options, state localtestv2.State, up bool) (int, error) {
+	want := wantedState(opts.Minimal, opts.Groups).OTLPReceiver()
+	if want == "" {
+		return 0, nil
+	}
+	if up && state.OTLPHostPort != 0 && state.OTLPReceiver() == want && e.containerRunning(ctx, want) {
+		return state.OTLPHostPort, nil
+	}
+	for {
+		port, err := freePort(ctx)
+		if err != nil || port != opts.Origin.Port {
+			return port, err
+		}
+	}
+}
+
+// otlpPortMissing reports whether env up asks for a published OTLP receiver that the running environment's state
+// records no loopback port for: a stack started by a studioctl that published it at a fixed port, which env up then
+// converges onto a free one.
+func otlpPortMissing(opts UpOptions, groups []string, state localtestv2.State, up bool) bool {
+	return up && state.OTLPHostPort == 0 && wantedState(opts.Minimal, groups).OTLPReceiver() != ""
+}
+
+// wantedState is a state of the mode and groups env up asks for, to ask it what it runs.
+func wantedState(minimal bool, groups []string) localtestv2.State {
+	return localtestv2.State{
+		CertificateDir: "",
+		PublicHost:     "",
+		CABundle:       "",
+		Passwords:      "",
+		Groups:         groups,
+		Dev:            nil,
+		PublicPort:     0,
+		LatestImages:   false,
+		Minimal:        minimal,
+		OTLPHostPort:   0,
+	}
 }

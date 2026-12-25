@@ -785,7 +785,7 @@ func TestBuildDotnetRunSpec_WritesNoLocalMaskinportenClientWithoutLocaltestV2(t 
 }
 
 // While localtest-v2 runs an OTLP receiver, a v8 and a v9 app get its gRPC endpoint: an app on the host the receiver's
-// loopback port, which does not move with the public origin, an app container the receiver's address on the stack's
+// loopback port, the free one env up chose and recorded, which does not move with the public origin, an app container the receiver's address on the stack's
 // network. Without a receiver they get none, also when the localtest runtime's collector would be named (it cannot run
 // beside localtest-v2). A v9 app gets the contract's grpc; a v8 app no protocol, and app-lib 8 sends gRPC by default.
 func TestBuildRunSpecs_GiveTheStacksOTLPReceiver(t *testing.T) {
@@ -799,13 +799,22 @@ func TestBuildRunSpecs_GiveTheStacksOTLPReceiver(t *testing.T) {
 		container bool
 	}{
 		{name: "default stack", state: localtestv2.State{}, want: ""},
-		{name: "monitoring", state: localtestv2.State{Groups: []string{"monitoring"}}, want: "http://127.0.0.1:4317"},
 		{
-			name:  "monitoring at another origin",
-			state: localtestv2.State{Groups: []string{"monitoring"}, PublicHost: "origin.test", PublicPort: 18000},
-			want:  "http://127.0.0.1:4317",
+			name:  "monitoring",
+			state: localtestv2.State{Groups: []string{"monitoring"}, OTLPHostPort: 41317},
+			want:  "http://127.0.0.1:41317",
 		},
-		{name: "minimal", state: localtestv2.State{Minimal: true}, want: "http://127.0.0.1:4317"},
+		{
+			name: "monitoring at another origin",
+			state: localtestv2.State{
+				Groups: []string{"monitoring"}, PublicHost: "origin.test", PublicPort: 18000, OTLPHostPort: 41317,
+			},
+			want: "http://127.0.0.1:41317",
+		},
+		{name: "minimal", state: localtestv2.State{Minimal: true, OTLPHostPort: 41317}, want: "http://127.0.0.1:41317"},
+		// A state that records no loopback port (a stack started before the port was chosen when it starts) gives an
+		// app on the host no endpoint rather than a guessed one; env up converges such a stack.
+		{name: "minimal without a recorded port", state: localtestv2.State{Minimal: true}, want: ""},
 		{name: "container, default stack", state: localtestv2.State{}, container: true, want: ""},
 		{
 			name:  "container, monitoring",

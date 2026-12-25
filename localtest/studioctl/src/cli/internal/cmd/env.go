@@ -111,6 +111,9 @@ func (o envStatusOutput) Print(out *ui.Output) error {
 	if o.Status.URL != "" {
 		out.Printlnf("Access the platform at: %s", o.Status.URL)
 	}
+	if o.Status.OTLPEndpoint != "" {
+		out.Printlnf("OTLP/gRPC receiver (apps on this machine): %s", o.Status.OTLPEndpoint)
+	}
 	out.Println("")
 	renderEnvStatus(out, o.Status)
 	if len(o.Status.Emulated) > 0 {

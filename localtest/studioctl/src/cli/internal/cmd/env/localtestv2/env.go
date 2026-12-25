@@ -130,7 +130,8 @@ func (e *Env) Preflight(ctx context.Context, opts UpOptions) error {
 }
 
 // Changed reports whether `env up` asks for another mode, another public origin, other optional groups, other images
-// (--latest), another host CA bundle (STUDIO_CA_BUNDLE, by content), other database passwords (a password file deleted or edited) or other dev builds than the running environment was started with, in which case an environment that is
+// (--latest), another host CA bundle (STUDIO_CA_BUNDLE, by content), other database passwords (a password file deleted or edited) or other dev builds than the running environment was started with, or has an OTLP receiver without
+// a recorded loopback port (started by a studioctl that published it at a fixed port), in which case an environment that is
 // already healthy still has to be converged: a plain `env up` after `env up --dev-storage` runs the pinned Storage
 // again.
 func (e *Env) Changed(opts UpOptions) (bool, error) {
@@ -152,6 +153,7 @@ func (e *Env) Changed(opts UpOptions) (bool, error) {
 		localtestv2.PasswordsDigest(passwords) != state.Passwords ||
 		originChanged(opts, state, up) ||
 		!slices.Equal(want, have) ||
+		otlpPortMissing(opts, want, state, up) ||
 		opts.LatestImages != state.LatestImages ||
 		e.caBundle().Digest() != state.CABundle ||
 		!slices.Equal(slices.Sorted(maps.Keys(opts.DevComponents)), state.Dev), nil
@@ -192,6 +194,7 @@ func (e *Env) Start(ctx context.Context, upOpts UpOptions) error {
 		CABundle:       opts.CABundle.Digest(),
 		Passwords:      localtestv2.PasswordsDigest(opts.Passwords),
 		Minimal:        opts.Minimal,
+		OTLPHostPort:   opts.OTLPHostPort,
 	}); err != nil {
 		return fmt.Errorf("record localtest-v2 state: %w", err)
 	}
@@ -313,12 +316,13 @@ func (e *Env) Status(ctx context.Context) (*envtypes.Status, error) {
 	images := e.stack.ContainerImages(ctx, graph.All(), snapshot, pulledRef)
 
 	status := envtypes.Status{
-		URL:        "",
-		Mode:       "",
-		Emulated:   emulated(current),
-		Containers: []envtypes.ContainerStatus{},
-		Running:    false,
-		AnyRunning: false,
+		URL:          "",
+		Mode:         "",
+		Emulated:     emulated(current),
+		OTLPEndpoint: "",
+		Containers:   []envtypes.ContainerStatus{},
+		Running:      false,
+		AnyRunning:   false,
 	}
 	if current.Minimal {
 		status.Mode = ModeMinimal
@@ -346,6 +350,9 @@ func (e *Env) Status(ctx context.Context) (*envtypes.Status, error) {
 	status.Running = len(status.Containers) > 0 && ready == len(status.Containers)
 	if status.AnyRunning {
 		status.URL = current.Origin.URL()
+		wanted := wantedState(current.Minimal, current.Groups)
+		wanted.OTLPHostPort = current.OTLPHostPort
+		status.OTLPEndpoint = wanted.AppOTLPEndpoint(false)
 	}
 	return &status, nil
 }
@@ -391,6 +398,7 @@ func (e *Env) currentOptions() (*Options, error) {
 	opts.LatestImages = state.LatestImages
 	opts.Minimal = state.Minimal
 	opts.Origin = state.Origin()
+	opts.OTLPHostPort = state.OTLPHostPort
 	return opts, nil
 }
 
@@ -426,6 +434,9 @@ func (e *Env) options(ctx context.Context, upOpts UpOptions) (*Options, error) {
 		}
 	}
 	opts.Origin = stack().Origin(host, port)
+	if opts.OTLPHostPort, err = e.otlpHostPort(ctx, opts, state, up); err != nil {
+		return nil, err
+	}
 	if opts.Passwords, err = e.passwords(); err != nil {
 		return nil, err
 	}

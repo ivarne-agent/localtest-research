@@ -56,18 +56,23 @@ type State struct {
 	// Minimal is set when the environment runs in minimal mode (env up --minimal): the minimal group, the front door
 	// emulating the rest of the default group, nothing persisted.
 	Minimal bool `json:"minimal,omitempty"`
+	// OTLPHostPort is the free loopback port env up chose for the running OTLP receiver's gRPC port (its manifest
+	// published), which AppOTLPEndpoint gives the apps on the host. Zero while the stack runs no published receiver.
+	OTLPHostPort int `json:"otlpHostPort,omitempty"`
 }
 
-// OTLPLoopbackIP is where the runtime publishes the running OTLP receiver's gRPC port (its manifest hostPort) on the
-// host: loopback only, for the apps that run on the host. It is no public origin; nothing in a browser reaches it.
+// OTLPLoopbackIP is where the runtime publishes the running OTLP receiver's gRPC port (its manifest published) on the
+// host, at State.OTLPHostPort: loopback only, for the apps that run on the host. It is no public origin; nothing in a
+// browser reaches it.
 const OTLPLoopbackIP = "127.0.0.1"
 
 // AppOTLPEndpoint is the OTLP/gRPC endpoint an app is given while the stack runs an OTLP receiver (the monitoring
 // group's collector, minimal mode's otel-files), and "" while it runs none, so an app exports exactly when there is
 // somewhere to export to (altinn-studio#21524's rule). gRPC, because a v9 app's protocol is fixed to it by its runtime
 // contract, and app-lib 8 sends gRPC by default too, so both get the same endpoint. An app on the host gets the
-// receiver's published loopback port, which does not depend on the public origin (--host, --port); an app container
-// on the stack's network (inNetwork) gets the receiver's own address, as the components do.
+// receiver's published loopback port, the free one env up chose (OTLPHostPort), which does not depend on the public
+// origin (--host, --port); an app container on the stack's network (inNetwork) gets the receiver's own address, as the
+// components do.
 func (s State) AppOTLPEndpoint(inNetwork bool) string {
 	m := manifest.MustDefault()
 	for _, name := range m.Receivers(s.containers()) {
@@ -75,8 +80,20 @@ func (s State) AppOTLPEndpoint(inNetwork bool) string {
 		switch {
 		case inNetwork:
 			return "http://" + name + ":" + strconv.Itoa(r.GRPCPort)
-		case r.HostPort != 0:
-			return "http://" + OTLPLoopbackIP + ":" + strconv.Itoa(r.HostPort)
+		case r.Published && s.OTLPHostPort != 0:
+			return "http://" + OTLPLoopbackIP + ":" + strconv.Itoa(s.OTLPHostPort)
+		}
+	}
+	return ""
+}
+
+// OTLPReceiver is the OTLP receiver the environment's stack runs and publishes on the host's loopback (the monitoring
+// group's otel-collector, minimal mode's otel-files), and "" when it runs none.
+func (s State) OTLPReceiver() string {
+	m := manifest.MustDefault()
+	for _, name := range m.Receivers(s.containers()) {
+		if m.Containers[name].OTLPReceiver.Published {
+			return name
 		}
 	}
 	return ""
@@ -216,6 +233,7 @@ func noState() State {
 		CABundle:       "",
 		Passwords:      "",
 		Minimal:        false,
+		OTLPHostPort:   0,
 	}
 }
 
