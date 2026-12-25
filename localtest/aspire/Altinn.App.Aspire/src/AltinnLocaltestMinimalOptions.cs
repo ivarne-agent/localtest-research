@@ -31,6 +31,13 @@ public sealed class AltinnLocaltestMinimalOptions
     public int? PublicPort { get; set; }
 
     /// <summary>
+    /// The service owner the stack serves, as a runtime cluster serves one (studioctl's <c>env up --service-owner</c>):
+    /// its platform proxy signs as it and identifies only its apps, and <c>AddAltinnApp</c> refuses an app of another
+    /// org. Null is the manifest's default, <c>ttd</c>.
+    /// </summary>
+    public string? ServiceOwner { get; set; }
+
+    /// <summary>
     /// A loopback host port to publish Postgres on, for <c>psql</c> while the AppHost runs; null (the default) publishes
     /// nothing. The health checks do not need it.
     /// </summary>

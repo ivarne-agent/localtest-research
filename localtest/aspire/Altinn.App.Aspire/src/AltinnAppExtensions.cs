@@ -96,6 +96,14 @@ public static class AltinnAppExtensions
                 $"AddAltinnApp(\"{name}\"): {appId} is already added as \"{other.Name}\"; add each app once."
             );
         }
+        // The stack serves one service owner, as a runtime cluster does (the owner, 2026-12-26: "Go with one configurable
+        // org per stack, default ttd"): studioctl run refuses an app of another org the same way.
+        if (!string.Equals(appId.Org, stack.Origin.ServiceOwner, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                OtherServiceOwnerMessage(name, appId, stack.Origin.ServiceOwner, stack.Minimal)
+            );
+        }
 
         // The setup studioctl run gives the app (studioctl-server's rules, compiled into the package), with the runtime
         // version the developer names as studioctl's --runtime-version: an app the rules refuse fails here, with their
@@ -315,6 +323,17 @@ public static class AltinnAppExtensions
         AppRuntimeDirectory.Version9.Configuration(
             AppEnvironment.PlatformValues([], stack.Origin, FrontendOf(stack), StackRunOf(stack), appId)
         );
+
+    /// <summary>The refusal of an app of another org than the stack's service owner, with the option that serves it.</summary>
+    internal static string OtherServiceOwnerMessage(string name, AppId appId, string serviceOwner, bool minimal)
+    {
+        var org = appId.Org;
+        var add = minimal ? "AddAltinnLocaltestMinimal" : "AddAltinnLocaltest";
+        return $"AddAltinnApp(\"{name}\"): {appId} is an app of {appId.Org}, and the localtest stack serves the service owner "
+            + $"{serviceOwner}. A stack serves one service owner, as a runtime cluster does: its platform proxy signs for that owner's "
+            + $"apps only. Start the stack for {org} with {add}(configure: o => o.ServiceOwner = \"{org}\") "
+            + $"(studioctl: env up -r localtest-v2 --service-owner {org}).";
+    }
 
     private static AppId ReadAppId(string projectDirectory, string name)
     {

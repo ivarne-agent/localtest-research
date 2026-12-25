@@ -148,6 +148,7 @@ public sealed class GoldenComparisonTests
                 {
                     o.PublicHost = "origin.test";
                     o.PublicPort = 18000;
+                    o.ServiceOwner = "digdir";
                 }
             ),
             _ => SampleModel.Build([], dataDirectory: DataDirectory),

@@ -185,7 +185,7 @@ public sealed partial class PasswordTests : IDisposable
     private const string WithPasswords = """
         {
           "groups": [{ "name": "default", "containers": ["web"] }],
-          "public": { "host": "example.test", "port": 8000, "subdomains": [] },
+          "public": { "host": "example.test", "port": 8000, "serviceOwner": "ttd", "subdomains": [] },
           "containers": {
             "postgres": { "registry": "example.org/db", "tag": "1", "port": 5432, "health": "tcp",
                           "envs": { "POSTGRES_USER": "postgres", "POSTGRES_PASSWORD": "Password",

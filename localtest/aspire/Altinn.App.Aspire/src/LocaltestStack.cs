@@ -42,7 +42,7 @@ internal sealed class LocaltestStack
             options.DataDirectory,
             options.Tag,
             options.PostgresHostPort,
-            OriginOf(manifest, options.PublicHost, options.PublicPort),
+            OriginOf(manifest, options.PublicHost, options.PublicPort, options.ServiceOwner),
             minimal: false
         ) { }
 
@@ -58,7 +58,7 @@ internal sealed class LocaltestStack
             options.DataDirectory,
             options.Tag,
             options.PostgresHostPort,
-            OriginOf(manifest, options.PublicHost, options.PublicPort),
+            OriginOf(manifest, options.PublicHost, options.PublicPort, options.ServiceOwner),
             minimal: true
         ) { }
 
@@ -265,8 +265,12 @@ internal sealed class LocaltestStack
     }
 
     /// <summary>The public origin of the options, checked: a host name, a port from 0 (allocated) to 65535.</summary>
-    private static PublicOrigin OriginOf(LocaltestManifest manifest, string? host, int? port)
+    private static PublicOrigin OriginOf(LocaltestManifest manifest, string? host, int? port, string? serviceOwner)
     {
+        if (serviceOwner is not null && PublicOrigin.ServiceOwnerFault(serviceOwner) is { } ownerFault)
+        {
+            throw new ArgumentException($"ServiceOwner: {ownerFault}.", nameof(serviceOwner));
+        }
         if (host is not null && PublicOrigin.HostFault(host) is { } fault)
         {
             throw new ArgumentException($"PublicHost: {fault}.", nameof(host));
@@ -275,7 +279,7 @@ internal sealed class LocaltestStack
         {
             throw new ArgumentOutOfRangeException(nameof(port), port, "PublicPort: 0 (allocated) to 65535.");
         }
-        return manifest.Origin(host, port);
+        return manifest.Origin(host, port, serviceOwner);
     }
 
     private void AddContainers()

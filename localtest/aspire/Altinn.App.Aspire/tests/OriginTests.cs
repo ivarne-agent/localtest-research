@@ -11,8 +11,8 @@ namespace Altinn.App.Aspire.Tests;
 /// </summary>
 public sealed class OriginTests
 {
-    private static readonly PublicOrigin _fixed = new("origin.test", 18000, ["pdf", "af"]);
-    private static readonly PublicOrigin _allocated = new("origin.test", null, ["pdf", "af"]);
+    private static readonly PublicOrigin _fixed = new("origin.test", 18000, ["pdf", "af"], "ttd");
+    private static readonly PublicOrigin _allocated = new("origin.test", null, ["pdf", "af"], "ttd");
 
     public static TheoryData<string, string, string> Placeholders =>
         new()

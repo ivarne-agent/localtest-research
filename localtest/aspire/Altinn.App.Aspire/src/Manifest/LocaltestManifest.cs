@@ -110,7 +110,7 @@ internal sealed partial class LocaltestManifest
     /// The public origin at <paramref name="host" /> and <paramref name="port" /> with the manifest's subdomains: null
     /// is the manifest's default, a port of 0 one Aspire allocates when the AppHost runs.
     /// </summary>
-    public PublicOrigin Origin(string? host = null, int? port = null) =>
+    public PublicOrigin Origin(string? host = null, int? port = null, string? serviceOwner = null) =>
         new(
             host ?? Public.Host,
             port switch
@@ -119,7 +119,8 @@ internal sealed partial class LocaltestManifest
                 0 => null,
                 _ => port,
             },
-            Public.Subdomains
+            Public.Subdomains,
+            serviceOwner ?? Public.ServiceOwner
         );
 
     /// <summary>
@@ -416,6 +417,10 @@ internal sealed partial class LocaltestManifest
         if (Public.Port is < 1 or > MaxPort)
         {
             throw Invalid($"public: port {Public.Port}");
+        }
+        if (PublicOrigin.ServiceOwnerFault(Public.ServiceOwner) is { } ownerFault)
+        {
+            throw Invalid("public: " + ownerFault);
         }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var sub in Public.Subdomains)

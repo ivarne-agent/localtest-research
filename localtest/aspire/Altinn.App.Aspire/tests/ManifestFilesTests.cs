@@ -13,7 +13,7 @@ public sealed class ManifestFilesTests
     private const string Valid = """
         {
           "groups": [{ "name": "default", "containers": ["localtest"] }],
-          "public": { "host": "example.test", "port": 8000 },
+          "public": { "host": "example.test", "port": 8000, "serviceOwner": "ttd" },
           "containers": {
             "localtest": {
               "registry": "example.org/collector", "tag": "1",

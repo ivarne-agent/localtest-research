@@ -25,6 +25,13 @@ public sealed class AltinnLocaltestOptions
     public int? PublicPort { get; set; }
 
     /// <summary>
+    /// The service owner the stack serves, as a runtime cluster serves one (studioctl's <c>env up --service-owner</c>):
+    /// its platform proxy signs as it and identifies only its apps, and <c>AddAltinnApp</c> refuses an app of another
+    /// org. Null is the manifest's default, <c>ttd</c>.
+    /// </summary>
+    public string? ServiceOwner { get; set; }
+
+    /// <summary>
     /// The package's data directory on the host; it holds the shared test certificate (<c>certs/</c>), which every
     /// container mounts, and the apps' secrets. Default <c>~/.altinn-app-aspire</c>.
     /// </summary>

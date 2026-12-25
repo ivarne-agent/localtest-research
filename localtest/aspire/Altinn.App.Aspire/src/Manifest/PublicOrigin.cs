@@ -17,6 +17,9 @@ internal sealed record ManifestPublic
     /// <summary>The default public port.</summary>
     public int Port { get; set; }
 
+    /// <summary>The default service owner the stack serves (<c>ttd</c>).</summary>
+    public string ServiceOwner { get; set; } = "";
+
     /// <summary>The dedicated subdomains (<c>pdf</c>, <c>af</c>, …).</summary>
     public IReadOnlyList<string> Subdomains { get; set; } = [];
 }
@@ -26,10 +29,21 @@ internal sealed record ManifestPublic
 /// manifest's subdomains. Resolves the manifest's placeholders as studioctl's reader does (<c>manifest/origin.go</c>):
 /// <c>{{origin}}</c> = <c>http://host:port</c>, <c>{{host}}</c>, <c>{{port}}</c>, <c>{{origin:sub}}</c> =
 /// <c>http://sub.host:port</c> and <c>{{host:sub}}</c> = <c>sub.host</c> for a listed subdomain; nothing else (the
-/// database passwords' <c>{{password:role}}</c> are <see cref="LocaltestManifest.ResolvePasswords" />'s).
+/// database passwords' <c>{{password:role}}</c> are <see cref="LocaltestManifest.ResolvePasswords" />'s), and
+/// <c>{{serviceOwner}}</c>, the service owner the stack serves (<see cref="AltinnLocaltestOptions.ServiceOwner" />).
 /// </summary>
-internal sealed partial record PublicOrigin(string Host, int? Port, IReadOnlyList<string> Subdomains)
+internal sealed partial record PublicOrigin(
+    string Host,
+    int? Port,
+    IReadOnlyList<string> Subdomains,
+    string ServiceOwner
+)
 {
+    /// <summary>The longest service owner code (upstream's <c>serviceowner.Parse</c>).</summary>
+    private const int MaxServiceOwner = 40;
+
+    private const string ServiceOwnerName = "serviceOwner";
+
     /// <summary>The origin's scheme.</summary>
     public const string Scheme = "http";
 
@@ -103,7 +117,7 @@ internal sealed partial record PublicOrigin(string Host, int? Port, IReadOnlyLis
                     && name is OriginName or HostName
                     && !Subdomains.Contains(sub, StringComparer.Ordinal)
                     ? $"bad placeholder {match.Value}: \"{sub}\" is not a listed subdomain ({string.Join(", ", Subdomains)})"
-                    : $"bad placeholder {match.Value}: one of {{{{origin}}}}, {{{{host}}}}, {{{{port}}}}, {{{{origin:<sub>}}}}, {{{{host:<sub>}}}}, {{{{password:<role>}}}}";
+                    : $"bad placeholder {match.Value}: one of {{{{origin}}}}, {{{{host}}}}, {{{{port}}}}, {{{{origin:<sub>}}}}, {{{{host:<sub>}}}}, {{{{serviceOwner}}}}, {{{{password:<role>}}}}";
             }
         }
         return null;
@@ -130,9 +144,19 @@ internal sealed partial record PublicOrigin(string Host, int? Port, IReadOnlyLis
             OriginName => Url,
             HostName => OriginValue.Literal(Host),
             PortName => OriginValue.PortOf(Port),
+            ServiceOwnerName => OriginValue.Literal(ServiceOwner),
             _ => null,
         };
     }
+
+    /// <summary>
+    /// Why <paramref name="owner" /> is not a service owner code, as upstream's <c>serviceowner.Parse</c> (and studioctl's
+    /// <c>CheckServiceOwner</c>) refuse it: 1 to 40 lower-case letters and digits; null when it is one.
+    /// </summary>
+    public static string? ServiceOwnerFault(string owner) =>
+        owner.Length is 0 or > MaxServiceOwner || owner.Any(c => c is not (>= 'a' and <= 'z' or >= '0' and <= '9'))
+            ? $"\"{owner}\" is not a service owner code: 1 to {MaxServiceOwner} lower-case letters and digits"
+            : null;
 
     private static (string Name, string? Sub) Split(string inner) =>
         inner.IndexOf(':', StringComparison.Ordinal) is var colon and >= 0
