@@ -41,7 +41,7 @@ lists the stack in three sections:
 ```
 
 - `groups` names each group's **root** containers. `default` is always on; `dialogporten`, `receipt`, `correspondence`,
-  `arbeidsflate`, `access-management` (the GUI; the API is in `default`) and `monitoring` are optional (`monitoring` in studioctl only: the Aspire package ignores it). A group starts its roots and everything they depend on (`dependsOn`, transitively),
+  `arbeidsflate`, `access-management` (the GUI; the API is in `default`), `platform-proxy` (task 71) and `monitoring` are optional (`monitoring` in studioctl only: the Aspire package ignores it). A group starts its roots and everything they depend on (`dependsOn`, transitively),
   so one group implying another is a dependency, not a group rule: `--with correspondence` starts Dialogporten's WebApi,
   Service host and Redis because Correspondence depends on them (its dialogs, and their events, which the Service host
   publishes), but not the Dialogporten GraphQL host or adapter.
@@ -80,7 +80,7 @@ runner and held to one golden snapshot, rather than a vocabulary in a file that 
 **Code.** The format: [manifest README](studioctl/src/cli/internal/localtestv2/manifest/README.md); the Go reader
 `manifest.go` beside it; the selection on the command line `internal/cmd/env/localtestv2/groups.go`
 (`--with`/`--without`), in Aspire `WithGroup` and the typed `WithDialogporten()`, `WithReceipt()`,
-`WithCorrespondence()`, `WithArbeidsflate()`, `WithAccessManagement()`, `WithEverything()`
+`WithCorrespondence()`, `WithArbeidsflate()`, `WithAccessManagement()`, `WithPlatformProxy()`, `WithEverything()`
 ([`aspire/Altinn.App.Aspire/src/AltinnLocaltestExtensions.cs`](aspire/Altinn.App.Aspire/src/AltinnLocaltestExtensions.cs)).
 
 ## Tags
@@ -248,6 +248,12 @@ publishes it as the public port (8000 by default).
   `/profile`, `/authentication`, `/authorization`, `/accessmanagement`, `/events`, `/resourceregistry`,
   `/notifications`, `/receipt`, `/correspondence`, `/dialogporten`, `/dialogporten/graphql` rewritten to `/graphql`,
   `/storage/dialogporten` to the adapter). `GET localtest/api/routes` lists them with each service's address.
+- **The platform proxy's route** (task 71): `/platform-proxy/{org}/{app}/{api}/…` goes to `platform-proxy` as
+  `/{api}/…` for an app the front door has registered (a 404 problem otherwise), with every `l5d-` header the client
+  sent removed and `l5d-client-id` set to the app's service account, `<org>-<app>-deployment`, as Linkerd sets it in a
+  runtime cluster: each app's own base is what names it to the proxy
+  ([`components/platform-proxy/README.md`](components/platform-proxy/README.md)). `platform-proxy` is reserved as an
+  org.
 - **Upstreams by service name** through `Microsoft.Extensions.ServiceDiscovery` with the core and the configuration
   provider only, **no pass-through**: a destination is `http://<service>`, resolved from `services__<service>__http__0`.
   A service without that variable (its group is off) answers `503` "Component not running", naming the group and the
@@ -340,6 +346,7 @@ OCI images drop it, so the runtimes do the check themselves (see [The runtimes](
 | `localtest`, `access-management-ui`, `dialogporten-webapi`, `dialogporten-graphql`, `dialogporten-service` | 8080 (default) | `/health` for localtest and the Access Management GUI; `/health/readiness` for Dialogporten |
 | `storage` 5010, `dialogporten-adapter` 5011, `register` 5020, `profile` 5030, `authorization` 5070, `access-management` 5080, `events` 5080, `notifications` 5090, `resource-registry` 5100, `authentication` 5101, `receipt` 5060, `correspondence` 2525 | own port | `/health` (default) |
 | `arbeidsflate-bff` | 80 | `/api/readiness` |
+| `platform-proxy` (upstream's Go binary) | 5040 (the apps' port, which the `services__` variable names) | `/health/live` on 5041, the manifest's `healthPort`: upstream's probes have a port of their own, which forwards nothing |
 | `arbeidsflate` (nginx) | 80 | `/` |
 | `pdf3` (monorepo image) | 5031 | `/health/ready` |
 | `workflow-engine` (monorepo image) | 9090 | `/api/v1/health/ready` |
@@ -443,6 +450,15 @@ environment ([`internal/cmd/app/env.go`](studioctl/src/cli/internal/cmd/app/env.
   (`http://am.ui.local.altinn.cloud:8000/accessmanagement/api/v1/reportee/changeandredirect?partyId={partyId}&goTo={goTo}`,
   the GUI's party switch, which the frontend puts in front of the inbox link when it has a party) and
   `…AccessManagementUrl` (`…/accessmanagement/ui`); without it both stay unset.
+
+**v9 apps and the platform proxy** (task 71). A v9 app (altinn-studio#22656 and later) sends no platform access token,
+so against this stack's production Register and Profile its platform API endpoints (the nine `PlatformSettings`
+`Api*Endpoint`s a runtime cluster points at its platform proxy) must go to its route on the front door,
+`{{origin}}/platform-proxy/<org>/<app>/`, while the `platform-proxy` group runs; a v8 app signs its own token and works
+either way. Neither runner sets this yet: v9 apps of main read those endpoints from a runtime directory, which the
+vendored studioctl does not write (TODO.md task 71). After the re-baseline the runner decides from whether the running
+stack has the `platform-proxy` container (`localtestv2.State.Runs`); code that exists only to keep v8 apps on direct
+addresses is marked `// v8 compatibility: …`.
 
 The Arbeidsflate links are read only by the monorepo backend (`src/App/backend`, app-lib's `PlatformFrontendSettings`)
 and the monorepo frontend, which shows a platform link only when its URL is configured and never derives one from the

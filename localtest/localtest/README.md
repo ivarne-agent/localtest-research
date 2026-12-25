@@ -83,8 +83,13 @@ In order:
 3. **The localtest app's own endpoints**: `GET /health`, `localtest/api/…` (below), the start page and `/Home/…`
    (Home), and `GET /mockporten/api/GetPlatformAccessToken` with, for now, `GET /api/GetPlatformAccessToken`
    ([Test tool](#test-tool-mockporten)).
-4. **App routes**: `/{org}/{app}/…` → the registered address, path unchanged.
-5. **Platform prefixes** on any other host, matched on segment boundaries, first match wins:
+4. **The platform proxy's route** (task 71): `/platform-proxy/{org}/{app}/{api}/…` → `platform-proxy` as `/{api}/…`,
+   only for a registered app (a 404 problem otherwise; the 503 naming the `platform-proxy` group when it is off), with
+   every `l5d-` header of the request removed and `l5d-client-id` set to the app's service account's Linkerd identity
+   (`<org>-<app>-deployment.default.serviceaccount.identity.linkerd.cluster.local`), as Linkerd sets it in a runtime
+   cluster; `Proxy/PlatformProxyRoute.cs`, [`../components/platform-proxy/README.md`](../components/platform-proxy/README.md).
+5. **App routes**: `/{org}/{app}/…` → the registered address, path unchanged.
+6. **Platform prefixes** on any other host, matched on segment boundaries, first match wins:
    `/dialogporten/graphql` → `dialogporten-graphql` with the prefix rewritten to `/graphql` (APIM does the same in
    front of the GraphQL host); `/dialogporten/` → `dialogporten-webapi`; `/storage/dialogporten/` →
    `dialogporten-adapter`; `/storage/` → `storage`; `/register/`, `/profile/`, `/authentication/`, `/authorization/`,
@@ -97,7 +102,7 @@ In order:
    `OTEL_EXPORTER_OTLP_ENDPOINT={origin}/otlp`. `/grafana/` is the `monitoring` group's (studioctl's
    `--with monitoring`); so is `otlp` in the 503's group: minimal mode always runs its receiver, so only the default
    stack without the group has none. Paths are passed on unchanged except for the GraphQL and OTLP rewrites.
-6. Anything else: `404` with the text "No app is registered for this path. Start it with studioctl run or an Aspire
+7. Anything else: `404` with the text "No app is registered for this path. Start it with studioctl run or an Aspire
    AppHost (or, with this app as the front door, run-app.sh <app-dir> <port>)."
 
 A prefix requested without its trailing slash (`/storage`, `/ttd/app?x=1`) is redirected with `301` to the slashed

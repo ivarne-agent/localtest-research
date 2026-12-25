@@ -68,19 +68,19 @@ is a unified diff in `../patches/`, applied at image build by the Dockerfile's `
 (`//go:build localtest`, Go's `#else`) are our files in `../fakes/`, copied into the module at build. A build without the
 tag is upstream's proxy: upstream's tests pass on it unchanged, and on the localtest build too.
 
-| Patch                             | Files                                                                      | What                                                                                                                                                                                                                                                              |
-| --------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0001-kubernetes-client-seam.patch` | `cmd/platform-proxy/main.go`, new `cmd/platform-proxy/kubernetes.go`       | `run` calls `kubernetesClient()`; the new file holds upstream's `rest.InClusterConfig` and `kubernetes.NewForConfig`, moved from `run` unchanged (`!localtest`). The localtest build's `kubernetesClient` is a fake clientset (`fakes/…/kubernetes_localtest.go`) |
-| `0002-plain-http-upstream.patch`  | `cmd/platform-proxy/config.go`, new `cmd/platform-proxy/upstream.go`       | `parseUpstream` accepts `http` when `plainHTTPUpstreamAllowed()`; the new file says never (`!localtest`). The localtest build says yes when `PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM=true` (`fakes/…/upstream_localtest.go`)                                            |
+| Patch                               | Files                                                                | What                                                                                                                                                                                                                                                              |
+| ----------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0001-kubernetes-client-seam.patch` | `cmd/platform-proxy/main.go`, new `cmd/platform-proxy/kubernetes.go` | `run` calls `kubernetesClient()`; the new file holds upstream's `rest.InClusterConfig` and `kubernetes.NewForConfig`, moved from `run` unchanged (`!localtest`). The localtest build's `kubernetesClient` is a fake clientset (`fakes/…/kubernetes_localtest.go`) |
+| `0002-plain-http-upstream.patch`    | `cmd/platform-proxy/config.go`, new `cmd/platform-proxy/upstream.go` | `parseUpstream` accepts `http` when `plainHTTPUpstreamAllowed()`; the new file says never (`!localtest`). The localtest build says yes when `PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM=true` (`fakes/…/upstream_localtest.go`)                                           |
 
 Both are proposed upstream as a "runs without Kubernetes" mode in
 [`../../../upstreaming/platform-proxy.md`](../../../upstreaming/platform-proxy.md).
 
 ## Upstream files mirrored by our own
 
-| Upstream                                 | Ours            |
-| ---------------------------------------- | --------------- |
-| `src/Runtime/platform-proxy/Dockerfile`  | `../Dockerfile` |
+| Upstream                                | Ours            |
+| --------------------------------------- | --------------- |
+| `src/Runtime/platform-proxy/Dockerfile` | `../Dockerfile` |
 
 ## Syncing
 
