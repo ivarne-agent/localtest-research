@@ -87,6 +87,8 @@ public static class PlatformRoutes
         ["arbeidsflate-bff"] = "arbeidsflate",
         // The Access Management GUI; its API, access-management, is in the default stack.
         ["access-management-ui"] = "access-management",
+        // The platform proxy that signs v9 apps' platform calls (task 71), its own group.
+        [PlatformProxyRoute.Service] = PlatformProxyRoute.Service,
         ["grafana"] = MonitoringGroup,
         ["otel-collector"] = MonitoringGroup,
         // Minimal mode always runs its receiver (otel-files), so the only stack without one is the default stack
@@ -99,13 +101,15 @@ public static class PlatformRoutes
 
     /// <summary>Every routed service, once, in table order.</summary>
     public static IEnumerable<string> Services
-        => HostRoutes.Select(h => h.Service).Concat(Prefixes.Select(p => p.Service)).Distinct(StringComparer.Ordinal);
+        => HostRoutes.Select(h => h.Service).Concat(Prefixes.Select(p => p.Service)).Append(PlatformProxyRoute.Service).Distinct(StringComparer.Ordinal);
 
     /// <summary>The table at the public host, for <c>GET localtest/api/routes</c>: the host routes that are on, then the prefixes.</summary>
     public static IEnumerable<(string? Host, string? Prefix, string Service, string? Rewrite)> Table(LocaltestSettings localtest)
         => HostRoutes.Where(h => localtest.HostOf(h.Subdomain) is not null)
             .Select(h => (localtest.HostOf(h.Subdomain), (string?)null, h.Service, (string?)null))
-            .Concat(Prefixes.Select(p => ((string?)null, (string?)p.Prefix, p.Service, p.Rewrite)));
+            .Concat(Prefixes.Select(p => ((string?)null, (string?)p.Prefix, p.Service, p.Rewrite)))
+            // Each registered app's own base, which the forwarder removes (PlatformProxyRoute).
+            .Append(((string?)null, (string?)PlatformProxyRoute.BaseOf("{org}", "{app}"), PlatformProxyRoute.Service, (string?)string.Empty));
 
     /// <summary>The path prefix of each service that has one.</summary>
     public static IReadOnlyDictionary<string, string> PrefixOf
@@ -193,7 +197,8 @@ public enum RouteKind
 /// <c>frontend-dev-server</c>), the base URL the request path is appended to, and its kind. An app's cookies still lose
 /// <c>Secure</c>, see <see cref="Forwarder"/>.
 /// </summary>
-public sealed record Route(string Name, string Destination, RouteKind Kind, PathRewrite? Rewrite = null)
+/// <remarks><see cref="ClientId"/>: the <c>l5d-client-id</c> the forwarder sets (the platform proxy's route), or null.</remarks>
+public sealed record Route(string Name, string Destination, RouteKind Kind, PathRewrite? Rewrite = null, string? ClientId = null)
 {
     public static Route Platform(string service, PathRewrite? rewrite = null)
         => new(service, PlatformRoutes.Destination(service), RouteKind.Platform, rewrite);

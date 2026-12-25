@@ -44,6 +44,19 @@ public sealed partial class Forwarder
         var request = context.Request;
         string path = request.Path.Value ?? "/";
 
+        if (PlatformProxyRoute.Matches(path))
+        {
+            // Only for an app the front door has registered, with the identity Linkerd would give it.
+            if (!PlatformProxyRoute.TryParse(path, out var org, out var name) || _apps.Get(org, name) is null)
+            {
+                await PlatformProxyRoute.WriteNoApp(context, path);
+                return;
+            }
+
+            await Send(context, PlatformProxyRoute.For(org, name));
+            return;
+        }
+
         Route? route = null;
         var app = _apps.Resolve(path, out bool appWithoutSlash);
         if (app is not null)
@@ -82,7 +95,7 @@ public sealed partial class Forwarder
     {
         var transformer = route switch
         {
-            { Rewrite: { } rewrite } => new LocaltestTransformer(stripSecure: route.Kind == RouteKind.App, rewrite),
+            { Rewrite: { } rewrite } => new LocaltestTransformer(stripSecure: route.Kind == RouteKind.App, rewrite, route.ClientId),
             { Kind: RouteKind.App } => AppTransformer,
             _ => PlatformTransformer,
         };
@@ -147,7 +160,12 @@ public sealed partial class Forwarder
     /// removed, because app-lib's <c>keepAlive</c> sets the runtime cookie <c>Secure</c> in every environment
     /// (localtest/reviews/cookies.md; task 22 removes this).
     /// </summary>
-    private sealed partial class LocaltestTransformer(bool stripSecure, PathRewrite? rewrite) : HttpTransformer
+    /// <remarks>
+    /// With <paramref name="clientId"/> (the platform proxy's route) the transformer stands where Linkerd's inbound proxy
+    /// does: every <c>l5d-</c> header the client sent is removed and <c>l5d-client-id</c> is set to the app's identity, so
+    /// an app cannot name another by sending the header itself (<see cref="PlatformProxyRoute"/>).
+    /// </remarks>
+    private sealed partial class LocaltestTransformer(bool stripSecure, PathRewrite? rewrite, string? clientId = null) : HttpTransformer
     {
         public override async ValueTask TransformRequestAsync(HttpContext httpContext, HttpRequestMessage proxyRequest, string destinationPrefix, CancellationToken cancellationToken)
         {
@@ -156,6 +174,16 @@ public sealed partial class Forwarder
             if (rewrite is not null)
             {
                 proxyRequest.RequestUri = RequestUtilities.MakeDestinationAddress(destinationPrefix, rewrite.Apply(httpContext.Request.Path), httpContext.Request.QueryString);
+            }
+
+            if (clientId is not null)
+            {
+                foreach (var name in proxyRequest.Headers.Select(h => h.Key).Where(n => n.StartsWith(PlatformProxyRoute.LinkerdHeaderPrefix, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
+                    proxyRequest.Headers.Remove(name);
+                }
+
+                proxyRequest.Headers.TryAddWithoutValidation(PlatformProxyRoute.ClientIdHeader, clientId);
             }
         }
 
