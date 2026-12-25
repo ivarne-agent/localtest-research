@@ -13,7 +13,7 @@ const accessManagementLinkPrefix = "PlatformFrontendSettings__AccessManagement"
 
 func accessManagementLinks(topology envtopology.Local, stack *stackRun) []string {
 	var links []string
-	for _, entry := range newAppRunEnv(nil, "http://127.0.0.1:5005", topology, "", goldenSecretsDir, "", "", stack) {
+	for _, entry := range newAppRunEnv(nil, "http://127.0.0.1:5005", topology, "", goldenSecretsDir, "", "", stack, goldenAppID) {
 		if strings.HasPrefix(entry, accessManagementLinkPrefix) {
 			links = append(links, entry)
 		}

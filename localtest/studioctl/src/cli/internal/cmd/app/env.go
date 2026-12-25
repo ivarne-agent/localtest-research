@@ -69,7 +69,8 @@ const (
 // newAppRunEnv builds the environment an app without a runtime version is started with: the setup v8 apps have.
 // secretsDir is required - every run is given a secrets directory, and the caller has created it by now; keysDir is
 // set only where studioctl decides where the data-protection keys go. otlpEndpoint is the environment's collector
-// while it runs, and empty otherwise. stack is set while localtest-v2 runs.
+// while it runs, and empty otherwise. stack is set while localtest-v2 runs. appID is the app's org/app, whose route
+// on the front door its platform APIs go through against localtest-v2 (platformAPIBase), as a v9 app's do.
 func newAppRunEnv(
 	current []string,
 	kestrelURL string,
@@ -79,13 +80,12 @@ func newAppRunEnv(
 	keysDir string,
 	otlpEndpoint string,
 	stack *stackRun,
+	appID string,
 ) []string {
 	env := newAppEnv(current)
 	env.addRunDefaults(kestrelURL, secretsDir, keysDir)
 	env.addV8Defaults(secretsDir, stack)
-	// v8 compatibility: a v8 app calls the platform directly, also while the platform proxy runs: it signs its own
-	// platform access tokens, and the proxy signs for one service owner (ttd) only.
-	env.addPlatformDefaults(topology, appFrontendAssetBaseUrl, stack, "")
+	env.addPlatformDefaults(topology, appFrontendAssetBaseUrl, stack, platformAPIBase(topology, stack, appID))
 	env.addOTLPDefaults(otlpEndpoint)
 	return env.entries()
 }
@@ -127,10 +127,10 @@ func localPlatformValues(
 // front door sets the app's identity from the address, as Linkerd sets it from the connection in a runtime cluster.
 const platformProxyPath = "/platform-proxy/"
 
-// platformAPIBase is where an app on a runtime version calls the platform's APIs: through the platform proxy, at the
-// app's own route, whenever it runs against localtest-v2 (the owner, 2026-12-25: the proxy is part of the stack, in
-// full and minimal mode), and "" (the platform's public base) against the localtest runtime. This is the one place
-// that decides it.
+// platformAPIBase is where an app calls the platform's APIs, v8 and v9 alike: through the platform proxy, at the app's
+// own route, whenever it runs against localtest-v2 (the owner, 2026-12-25: the proxy is part of the stack, in full
+// and minimal mode, with a proxy per service owner), and "" (the platform's public base) against the localtest
+// runtime. A v8 app still signs its own token; the proxy replaces it. This is the one place that decides it.
 func platformAPIBase(topology envtopology.Local, stack *stackRun, appID string) string {
 	if stack == nil || appID == "" {
 		return ""

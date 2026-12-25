@@ -222,6 +222,10 @@ func (s *Service) runEnv(
 		// which paths.otlpEndpoint names otherwise, cannot run beside it.
 		paths.otlpEndpoint = onStack.otlpEndpoint
 	}
+	appID, err := ReadAppID(appPath)
+	if err != nil {
+		return nil, fmt.Errorf("read app id: %w", err)
+	}
 	if setup.IsV8() {
 		return newAppRunEnv(
 			current,
@@ -232,16 +236,13 @@ func (s *Service) runEnv(
 			paths.v8KeysDir,
 			paths.otlpEndpoint,
 			onStack,
+			appID,
 		), nil
 	}
 
 	versionSetup, err := setup.Find()
 	if err != nil {
 		return nil, err
-	}
-	appID, err := ReadAppID(appPath)
-	if err != nil {
-		return nil, fmt.Errorf("read app id: %w", err)
 	}
 	keysDir := paths.keysDir
 	if !paths.containerKeysDir {

@@ -30,6 +30,7 @@ func arbeidsflateLinks(signing *stackRun) []string {
 		"",
 		"",
 		signing,
+		goldenAppID,
 	)
 	for _, entry := range entries {
 		if strings.HasPrefix(entry, arbeidsflateLinkPrefix) {
@@ -170,6 +171,7 @@ func TestALocaltestV2RunLinksLogoutToThePlatformLogout(t *testing.T) {
 			"",
 			"",
 			signing,
+			goldenAppID,
 		)
 		got := slices.Contains(entries, want)
 		if got != (signing != nil) {

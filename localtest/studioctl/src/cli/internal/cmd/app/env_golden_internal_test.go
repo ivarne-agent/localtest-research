@@ -301,6 +301,7 @@ func TestTheAppEnvironmentMatchesTheGoldenFile(t *testing.T) {
 			c.KeysDir,
 			c.otlpEndpoint(),
 			c.stackRun(),
+			goldenAppID,
 		)
 		if c.Signing.FullPath != "" && c.Signing.FileName != localtestv2.CertificateFileName {
 			t.Fatalf("%s: the certificate file name is not the runtime's", c.Name)

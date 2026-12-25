@@ -666,7 +666,7 @@ func TestBuildDockerRunSpec_JoinsTheLocaltestV2Network(t *testing.T) {
 		"AccessTokenSettings__AccessTokenSigningCertificateFileName=localtest-accesstoken.pfx",
 		"PlatformFrontendSettings__ArbeidsflateInboxUrl=http://af.local.altinn.cloud:8000/",
 		"PlatformFrontendSettings__LogoutUrl=http://local.altinn.cloud:8000/authentication/api/v1/logout",
-		"PlatformSettings__ApiStorageEndpoint=http://local.altinn.cloud:8000/storage/api/v1/",
+		"PlatformSettings__ApiStorageEndpoint=http://local.altinn.cloud:8000/platform-proxy/ttd/test-app/storage/api/v1/",
 	})
 }
 
