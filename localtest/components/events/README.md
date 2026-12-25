@@ -13,7 +13,7 @@ of the component. `events/api/localtest/` shows everything for the GUI and for t
 | `fakes/` | Compiled into the host assembly (the interfaces live there): publishers, signing keys, the startup scripts, change notifications, the webhook capture handler and the inspection API |
 | `postgres-init/30-events.sh` | Postgres init script: the `eventsdb` database and the roles upstream's README asks for (`platform_events_admin` superuser, `platform_events`), passwords from the Postgres container's environment (`PLATFORM_EVENTS_ADMIN_PASSWORD`, `PLATFORM_EVENTS_PASSWORD`, set from the manifest, which gives Events the same values as `PostgreSQLSettings__EventsDbAdminPwd` / `__EventsDbPwd`). Copied into the stack's Postgres image (`../../postgres/Dockerfile`). Idempotent; for an existing volume, where Postgres skips init scripts, run it by hand: `podman exec -i localtest-v2-postgres sh < components/events/postgres-init/30-events.sh` |
 | `Dockerfile` | Mirrors the upstream `vendor/Dockerfile` (pinned Alpine images, the DbTools build that regenerates the latest migration's functions-and-procedures script, `Migration/` copied from the build stage, non-root `dotnet`); each difference is marked `localtest:` |
-| `smoke-test.sh` | Against the running stack: publish, idempotency, token checks, subscriptions with validation, delivery and capture, `registeredTime` in UTC, the production read API with its 30-second delay, reset, Dialogporten sources of two apps authorized apart |
+| `smoke-test.sh` | Against the running stack: publish, idempotency, token checks, subscriptions with validation, delivery and capture, `registeredTime` in UTC, the production read API with its 30-second delay, reset, Slack deliveries with their event, Dialogporten sources of two apps authorized apart |
 
 ## Directive sites in `vendor/`
 
@@ -98,7 +98,7 @@ clock and that the read API holds back an event published after one older than 3
 | Retry handling (production attaches its policies only to Service Bus listeners) | The production `Registration/Inbound/Outbound/ValidationEventHandlerPolicy` on the local queues through `services.ConfigureWolverine`, with seconds instead of hours (see Configuration) |
 | `IEventsQueueClient` (Azure Storage Queues) | production `EventsQueueClient`, failing at once through site 8. Only the Azure Functions callback endpoints (`inbound`, `outbound`) still use it |
 | `IPublicSigningKeyProvider` (Key Vault) | The shared test certificate, as in Storage, so the production `AccessTokenHandler` validates the apps' platform access tokens |
-| nothing (production sends every webhook) | `Delivery/LocaltestWebhookDeliveryHandler` on the production named client `WebhookService`: records each POST (request, response or error, duration) in `localtest.delivery` and, by `Localtest:Events:Delivery`, sends it or answers `200` with `X-Localtest-Captured: true` |
+| nothing (production sends every webhook) | `Delivery/LocaltestWebhookDeliveryHandler` on the production named client `WebhookService`: records each POST (request, response or error, duration, and the event's id and type) in `localtest.delivery` and, by `Localtest:Events:Delivery`, sends it or answers `200` with `X-Localtest-Captured: true`. A `hooks.slack.com` endpoint gets production's `SlackEnvelope`, `{"text": "<event>"}` with the event's quotes escaped; the handler undoes that escaping to read the event, so these deliveries count for their event too (task 12) |
 | nothing | `Changes/`: decorators around the production repositories that raise an in-process notification after each write (an event created, a claimed event's status committed, a trace row, a subscription change), for the inspection stream. They pass every call through unchanged |
 
 Outgoing platform access tokens (Events calls Register as `platform`/`events`) need no fake. Events never binds the
@@ -183,8 +183,6 @@ The stack's rule (task 53): traces, metrics and logs go over OTLP exactly when `
 - **Order of smoke tests.** `./smoke-test.sh` resets and then expects exactly its own events, so run it before
   `../dialogporten/smoke-test.sh` and `../dialogporten-adapter/smoke-test.sh`, or a few seconds after them: right after
   them a late Dialogporten event makes its "stored once" check fail (seen 2026-10-20 and 2026-10-21).
-- Deliveries to Slack endpoints are recorded without their event: production wraps the event as `{ "text": … }`, so
-  the record has no event id and the event's delivery counts leave it out.
 - `localhost` in a subscription endpoint is the events container itself; use `host.docker.internal` for a receiver on
   the developer's machine.
 - `fakes/Startup/prepare.sql` creates yearly partitions ahead of upstream's; upstream's `events.create_logs_partition()`

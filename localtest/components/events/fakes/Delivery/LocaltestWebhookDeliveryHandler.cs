@@ -116,8 +116,23 @@ public sealed class LocaltestWebhookDeliveryHandler(LocaltestDeliveryLog log, IO
             || host.EndsWith("." + platformHost, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// The CloudEvent's id and type from the body. Most endpoints get the CloudEvent itself; endpoints on
+    /// <c>hooks.slack.com</c> get production's <c>SlackEnvelope</c>, <c>{"text": "&lt;event&gt;"}</c>, built as
+    /// <c>{"text": "</c>, the serialized event with every <c>"</c> replaced by <c>\"</c>, and <c>"}</c>. That is not
+    /// always a JSON string (the formatter writes a quote inside a value as <c>"</c>, which the wrapping leaves
+    /// alone), so the event is recovered by undoing exactly that replacement rather than by reading <c>text</c>.
+    /// </summary>
     private static (string? Id, string? Type) ReadEvent(string body)
     {
+        const string SlackPrefix = "{\"text\": \"";
+        const string SlackSuffix = "\"}";
+        if (body.StartsWith(SlackPrefix, StringComparison.Ordinal) && body.EndsWith(SlackSuffix, StringComparison.Ordinal)
+            && body.Length >= SlackPrefix.Length + SlackSuffix.Length)
+        {
+            body = body[SlackPrefix.Length..^SlackSuffix.Length].Replace("\\\"", "\"", StringComparison.Ordinal);
+        }
+
         try
         {
             using var document = JsonDocument.Parse(body);
@@ -127,7 +142,6 @@ public sealed class LocaltestWebhookDeliveryHandler(LocaltestDeliveryLog log, IO
                 return (null, null);
             }
 
-            // Slack endpoints get the event wrapped as { "text": ... }; everything else gets the CloudEvent itself.
             return (
                 root.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() : null,
                 root.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String ? type.GetString() : null);

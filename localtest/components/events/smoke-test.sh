@@ -4,7 +4,7 @@
 # access token, an idempotency key), subscribes the way an integrator does, and reads the outcome back from the
 # localtest inspection API. Resets the component's data first. Requires the stack (`studioctl env up -r localtest-v2`, see ../../README.md).
 #   ./smoke-test.sh [BASE]   (default http://local.altinn.cloud:8000)
-# 27 checks, 28 with the monitoring group (the OTLP span check). Run it before the Dialogporten and adapter smoke tests (or a few seconds after): their late dialog events
+# 30 checks, 31 with the monitoring group (the OTLP span check). Run it before the Dialogporten and adapter smoke tests (or a few seconds after): their late dialog events
 # would land after the reset and break "stored once".
 set -uo pipefail
 shopt -s lastpipe   # `inspect … | check` runs check in this shell, so a failure counts
@@ -89,6 +89,19 @@ echo "== reset"
 expect "DELETE events keeps subscriptions" 204 "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$BASE/events/api/localtest/events")"
 inspect events | check "no events left" 'd["items"] == []'
 inspect subscriptions | check "subscriptions kept" 'len(d) == 2'
+
+echo "== Slack endpoints (task 12)"
+# Production wraps the event for hooks.slack.com as {"text": "<event>"} (SlackEnvelope); under LocalOnly it is captured.
+curl -s -o /dev/null -X DELETE "$BASE/events/api/localtest/events?subscriptions=true"
+SLACK="https://hooks.slack.com/services/T0LOCAL/B0LOCAL/localtest"
+expect "subscribe a Slack endpoint" 201 "$(subscribe "$SLACK")"
+waitfor subscriptions 'len(d) == 1 and d[0]["validated"]' || { echo "FAIL Slack subscription validated"; FAIL=1; }
+publish "$(event app.instance.created 512345 /person/01039012345)" >/dev/null
+waitfor events 'len(d["items"]) == 1 and d["items"][0]["deliveries"]["total"] == 1' || true
+ID=$(inspect events | python3 -c 'import json,sys; i=json.load(sys.stdin)["items"]; print(i[0]["id"] if i else "")')
+inspect deliveries | check "Slack deliveries recorded with their event: the validation as a validation, the event under its id" \
+  'sorted((x["kind"], x["eventType"], x["eventId"] is not None) for x in d) == [("event", "app.instance.created", True), ("validation", "platform.events.validatesubscription", True)] and any(x["eventId"] == "'"$ID"'" and x["requestBody"].startswith("{\"text\": ") for x in d)'
+inspect events | check "the event's delivery counts include the Slack delivery" 'd["items"][0]["deliveries"] == {"total": 1, "delivered": 0, "captured": 1, "failed": 0}'
 
 echo "== Dialogporten sources are not one app (sites 4 and 5, task 12)"
 # Two dialogs on the platform host, one for ttd/testapp (its policy lets org ttd read) and one for an app whose policy does not.
