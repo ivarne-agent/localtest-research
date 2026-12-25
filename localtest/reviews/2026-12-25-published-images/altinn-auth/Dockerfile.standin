@@ -1,0 +1,13 @@
+# A stand-in for the linux/arm64 image upstream does not publish yet (2026-12-25). Upstream's image is
+# `FROM aspnet-runtime` + `COPY --from=build /app .` + `ENTRYPOINT ["dotnet", "<App>.dll"]`
+# (src/apps/Altinn.<App>/containers/Dockerfile.api, final stage). Here:
+#   - aspnet-runtime: upstream's containers/Dockerfile.aspnet-runtime at 189fab6d, built unchanged for linux/arm64
+#     (same pinned SDK and chiseled-extra digests as the bake file's target);
+#   - /app: the published amd64 image's last layer, the gzip tar itself, added unchanged (ADD extracts it as the
+#     runtime would apply the layer). Its assemblies are portable IL; the only architecture-specific file in it is the
+#     unused apphost (`/app/Altinn.<App>`, an x86-64 ELF), since the entrypoint is `dotnet <App>.dll`.
+# Build context: a folder holding app-layer.tar.gz (the published layer blob); build-standin.sh replaces @ENTRY@.
+ARG RUNTIME=localhost/pubauth-aspnet-runtime:arm64
+FROM ${RUNTIME}
+ADD app-layer.tar.gz /
+ENTRYPOINT ["dotnet", "@ENTRY@"]

@@ -3,6 +3,9 @@
 aks = "aks"
 # The access package ffor-tilgangsstyrer-nuf (an Altinn identifier), not a typo of "for".
 ffor = "ffor"
+# Upstream identifiers spelt so: SecurityLevel.SelfIdentifed (Authentication) and GeneralSettings:SBLBaseAdress (Authorization).
+identifed = "identifed"
+adress = "adress"
 
 [files]
 # The Resource Registry's seed: resources and policies copied verbatim from tt02, Norwegian text included.
