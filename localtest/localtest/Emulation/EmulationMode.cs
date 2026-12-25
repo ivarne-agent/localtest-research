@@ -24,6 +24,7 @@ public sealed class EmulationMode
         "events",
         "resource-registry",
         "notifications",
+        "platform-proxy",
         "pdf3",
     ];
 

@@ -84,6 +84,7 @@ public static class Emulation
 
         var prefixes = PlatformRoutes.PrefixOf;
         var localtest = app.Services.GetRequiredService<LocaltestSettings>();
+        var apps = app.Services.GetRequiredService<AppRoutes>();
         app.Use(async (context, next) =>
         {
             var host = context.Request.Host.Host;
@@ -97,13 +98,22 @@ public static class Emulation
                 }
             }
             else if (PlatformRoutes.ResolveHost(host, localtest) is null
-                && context.RequestServices.GetRequiredService<DevServerRoute>().Resolve(host) is null
-                && PlatformRoutes.Resolve(context.Request.Path.Value ?? "/") is { Name: var service }
-                && mode.Emulates(service))
+                && context.RequestServices.GetRequiredService<DevServerRoute>().Resolve(host) is null)
             {
-                context.Response.Headers[Header] = service;
-                await Traced(context, service, next);
-                return;
+                // The platform proxy's route: the app's base removed, then answered as the path without it.
+                if (mode.Emulates(PlatformProxyEmulation.Service) && PlatformProxyRoute.Matches(context.Request.Path.Value ?? "/")
+                    && !PlatformProxyEmulation.TryRewrite(context, apps))
+                {
+                    await PlatformProxyRoute.WriteNoApp(context, context.Request.Path.Value ?? "/");
+                    return;
+                }
+
+                if (PlatformRoutes.Resolve(context.Request.Path.Value ?? "/") is { Name: var service } && mode.Emulates(service))
+                {
+                    context.Response.Headers[Header] = service;
+                    await Traced(context, service, next);
+                    return;
+                }
             }
 
             await next(context);
@@ -113,7 +123,7 @@ public static class Emulation
         {
             if (!prefixes.TryGetValue(service, out var prefix))
             {
-                continue; // pdf3: its own host, answered above.
+                continue; // pdf3: its own host, and the platform proxy: its route, both answered above.
             }
 
             switch (service)
@@ -191,7 +201,7 @@ public static class Emulation
     /// <summary>The start page's notice: the spec's banner text, listing the emulated services.</summary>
     private static string BannerText(EmulationMode mode)
     {
-        var names = mode.Services.Where(s => s != ResourceRegistryEmulation.Service)
+        var names = mode.Services.Where(s => s != ResourceRegistryEmulation.Service && s != PlatformProxyEmulation.Service)
             .Select(s => s == AuthorizationEmulation.Service ? "Authorization (permits everything)" : DisplayName(s))
             .ToList();
         var list = names.Count > 1 ? string.Join(", ", names[..^1]) + " and " + names[^1] : string.Concat(names);

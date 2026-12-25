@@ -7,18 +7,19 @@ namespace Localtest.Proxy;
 /// and removes any value the app sent; the proxy (upstream's code) identifies the app from it, then signs a platform
 /// access token that names the app. Locally the apps are processes on the host or containers that all reach the front
 /// door through the host gateway, so the address is what tells them apart: each app gets its own base address, the
-/// runners point a v9 app's <c>PlatformSettings</c> endpoints at it, and the front door stands where Linkerd does: it
+/// runners point an app's <c>PlatformSettings</c> endpoints at it, and the front door stands where Linkerd does: it
 /// removes every <c>l5d-</c> header the client sent and sets <c>l5d-client-id</c> from the path, only for an app it has
 /// registered. An app could still call another registered app's address; production has the same hole one step further
 /// out (any pod in the apps' namespace can mount the certificate and sign for any app, upstream's
-/// <c>identity</c> package says so), and locally every app is the developer's.
+/// <c>identity</c> package says so), and locally every app is the developer's. In minimal mode, which has no proxy,
+/// <c>PlatformProxyEmulation</c> answers the same route.
 /// </summary>
 public static class PlatformProxyRoute
 {
     /// <summary>The route's path prefix on the main host.</summary>
     public const string Prefix = "/platform-proxy";
 
-    /// <summary>The service the route forwards to, a container of the optional group of the same name.</summary>
+    /// <summary>The service the route forwards to, a container of the default stack.</summary>
     public const string Service = "platform-proxy";
 
     /// <summary>The header Linkerd's inbound proxy sets to the caller's identity (upstream's <c>identity.ClientIDHeader</c>).</summary>
@@ -84,7 +85,7 @@ public static class PlatformProxyRoute
                 "No such app",
                 StatusCodes.Status404NotFound,
                 $"{path} names no app the front door has registered. The platform proxy's route is each registered app's own base, "
-                    + $"{Prefix}/{{org}}/{{app}}/{{api}}/…, which the runners give a v9 app in its PlatformSettings endpoints; start the app with studioctl run or an Aspire AppHost.",
+                    + $"{Prefix}/{{org}}/{{app}}/{{api}}/…, which the runners give an app in its PlatformSettings endpoints; start the app with studioctl run or an Aspire AppHost.",
                 path),
             LocaltestJsonContext.Default.PlatformProxyProblem,
             contentType: "application/problem+json");

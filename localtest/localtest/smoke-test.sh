@@ -7,7 +7,8 @@
 # - Home: the old localtest login contract (start page, LogInTestUser and the party cookies of the selected party,
 #   authentication levels in the token, version probe, token helpers), all through production Authentication;
 # - in minimal mode (studioctl env up --minimal, read from GET localtest/api/routes, or LOCALTEST_MINIMAL=1), one check
-#   per emulated service: the X-Localtest-Emulated header and one representative answer. Everything above runs in both
+#   per emulated service: the X-Localtest-Emulated header and one representative answer, and the platform proxy's route
+#   answered by the emulation for a registered app (ttd/proxy-smoke). Everything above runs in both
 #   modes: the emulation serves the same paths (Authentication's sign-in and exchanges, Register's test-users, Events'
 #   inspection API and stream).
 # The registration section needs the localtest app as the front door (it registers routes through the app's own API);
@@ -244,6 +245,15 @@ emulated "access-management: the user's authorized parties" access-management "$
 emulated "events: the inspection list" events '"items" in d' "$BASE/events/api/localtest/events?limit=1"
 emulated "notifications: the inspection list" notifications '"items" in d' "$BASE/notifications/api/localtest/messages?limit=1"
 emulated "resource-registry: 501 naming the mode" resource-registry 'd["status"] == 501 and d["mode"] == "minimal"' "$BASE/resourceregistry/api/v1/resource"
+# The platform proxy's route (task 71): no proxy container, the front door answers it from the emulated services.
+expect "platform-proxy: emulated" emulated "$(curl -s -m 10 "$ROUTES" | python3 -c 'import json,sys; print(next(r["address"] for r in json.load(sys.stdin)["platform"] if r["service"] == "platform-proxy"))')"
+if [[ "${PROXY_CHECKS:-1}" != 0 ]]; then
+  expect "platform-proxy: register ttd/proxy-smoke (provisioning fails, the route stays)" 502 "$(put "$API/ttd/proxy-smoke" "$FAKE_APP")"
+  emulated "platform-proxy: the app's route answered as /profile/… by the emulation" profile "d[\"userId\"] == $USER_ID" \
+    "$BASE/platform-proxy/ttd/proxy-smoke/profile/api/v1/users/$USER_ID"
+  expect "platform-proxy: an app that is not registered is a 404" 404 "$(code "$BASE/platform-proxy/ttd/not-registered/profile/api/v1/users/$USER_ID")"
+  expect "platform-proxy: remove ttd/proxy-smoke" 204 "$(code -m 60 -X DELETE "$API/ttd/proxy-smoke")"
+fi
 fi
 
 if [[ $FAIL == 0 ]]; then echo "all ok"; else echo "some checks failed"; exit 1; fi

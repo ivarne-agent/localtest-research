@@ -87,8 +87,6 @@ public static class PlatformRoutes
         ["arbeidsflate-bff"] = "arbeidsflate",
         // The Access Management GUI; its API, access-management, is in the default stack.
         ["access-management-ui"] = "access-management",
-        // The platform proxy that signs v9 apps' platform calls (task 71), its own group.
-        [PlatformProxyRoute.Service] = PlatformProxyRoute.Service,
         ["grafana"] = MonitoringGroup,
         ["otel-collector"] = MonitoringGroup,
         // Minimal mode always runs its receiver (otel-files), so the only stack without one is the default stack

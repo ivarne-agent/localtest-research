@@ -8,7 +8,7 @@ namespace Localtest.Tests;
 
 /// <summary>
 /// The platform proxy's route (task 71): a registered app's own base, the prefix removed, the identity set by the front
-/// door and never the client's, a 404 for an app that is not registered, the 503 naming the group when it is off.
+/// door and never the client's, a 404 for an app that is not registered, the default stack's 503 when the container is down.
 /// </summary>
 public sealed class PlatformProxyRouteTests
 {
@@ -77,7 +77,7 @@ public sealed class PlatformProxyRouteTests
     }
 
     [Fact]
-    public async Task WithoutTheGroupTheRouteIsThe503NamingIt()
+    public async Task WithoutTheContainerTheRouteIsTheDefaultStacks503()
     {
         await using var door = new FrontDoor();
         Register(door, "ttd", "frontend-test");
@@ -88,9 +88,8 @@ public sealed class PlatformProxyRouteTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
         Assert.Equal("platform-proxy", problem.RootElement.GetProperty("component").GetString());
-        Assert.Equal("platform-proxy", problem.RootElement.GetProperty("group").GetString());
-        Assert.Contains("--with platform-proxy", problem.RootElement.GetProperty("detail").GetString());
-        Assert.Contains(".WithPlatformProxy()", problem.RootElement.GetProperty("detail").GetString());
+        Assert.Equal(JsonValueKind.Null, problem.RootElement.GetProperty("group").ValueKind);
+        Assert.Contains("part of the default stack", problem.RootElement.GetProperty("detail").GetString());
     }
 
     [Fact]
