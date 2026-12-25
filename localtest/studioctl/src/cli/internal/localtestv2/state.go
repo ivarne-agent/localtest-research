@@ -39,6 +39,9 @@ type State struct {
 	CertificateDir string `json:"certificateDir"`
 	// PublicHost is the public origin's host (env up --host). Empty is the manifest's default.
 	PublicHost string `json:"publicHost,omitempty"`
+	// ServiceOwner is the service owner the environment serves (env up --service-owner), as a runtime cluster serves
+	// one: its platform proxy signs as it and identifies only its apps. Empty is the manifest's default.
+	ServiceOwner string `json:"serviceOwner,omitempty"`
 	// CABundle is the digest of the host's CA bundle (STUDIO_CA_BUNDLE, its usable certificates) the containers with
 	// caBundle were started with, hex. Empty for none.
 	CABundle string `json:"caBundle,omitempty"`
@@ -107,7 +110,7 @@ func (s State) CertificatePath() string {
 // Origin is the environment's public origin: the recorded host and port, the manifest's defaults for what is not
 // recorded.
 func (s State) Origin() manifest.Origin {
-	return manifest.MustDefault().Origin(s.PublicHost, s.PublicPort)
+	return manifest.MustDefault().Origin(s.PublicHost, s.PublicPort).WithServiceOwner(s.ServiceOwner)
 }
 
 // Topology is the environment's public URLs at its origin.
@@ -226,6 +229,7 @@ func noState() State {
 	return State{
 		CertificateDir: "",
 		PublicHost:     "",
+		ServiceOwner:   "",
 		Groups:         nil,
 		Dev:            nil,
 		PublicPort:     0,

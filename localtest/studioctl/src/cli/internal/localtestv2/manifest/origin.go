@@ -19,6 +19,7 @@ import (
 //	{{port}}          <port>
 //	{{origin:<sub>}}  http://<sub>.<host>:<port>, for a listed subdomain
 //	{{host:<sub>}}    <sub>.<host>, for a listed subdomain
+//	{{serviceOwner}}  the service owner the stack serves (env up --service-owner, the public section's serviceOwner)
 //
 // The one other placeholder, {{password:<role>}}, is a database password (passwords.go). Nothing else in a value is
 // substituted. Parse refuses any other {{…}}.
@@ -29,12 +30,16 @@ const (
 	placeholderOrigin = "origin"
 	placeholderHost   = "host"
 	placeholderPort   = "port"
+	placeholderOwner  = "serviceOwner"
 	placeholderOpen   = "{{"
+	// maxServiceOwner is the longest service owner code (upstream's serviceowner.Parse).
+	maxServiceOwner = 40
 )
 
 var (
 	errPlaceholder = errors.New("bad placeholder")
 	errHost        = errors.New("bad host name")
+	errOwner       = errors.New("bad service owner")
 
 	// placeholder matches one {{name}} or {{name:subdomain}}. The name and subdomain are checked after the match.
 	placeholder = regexp.MustCompile(`\{\{([^{}]*)\}\}`)
@@ -42,23 +47,27 @@ var (
 	hostLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
-// Public is the manifest's public section: the default host and port of the public origin and the dedicated
-// subdomains, in file order.
+// Public is the manifest's public section: the default host and port of the public origin, the dedicated
+// subdomains, in file order, and the default service owner the stack serves.
 type Public struct {
-	Host       string   `json:"host"`
-	Subdomains []string `json:"subdomains"`
-	Port       int      `json:"port"`
+	Host         string   `json:"host"`
+	ServiceOwner string   `json:"serviceOwner"`
+	Subdomains   []string `json:"subdomains"`
+	Port         int      `json:"port"`
 }
 
-// Origin is the public origin of one environment: its host and port, and the manifest's dedicated subdomains.
+// Origin is the public origin of one environment: its host and port, and the manifest's dedicated subdomains; and the
+// service owner the environment serves, as a runtime cluster serves one (its platform proxy signs as that owner and
+// identifies only that owner's apps).
 type Origin struct {
-	Host       string
-	Subdomains []string
-	Port       int
+	Host         string
+	ServiceOwner string
+	Subdomains   []string
+	Port         int
 }
 
-// Origin is the public origin at host and port with the manifest's subdomains. An empty host or a zero port is the
-// manifest's default.
+// Origin is the public origin at host and port with the manifest's subdomains and default service owner. An empty
+// host or a zero port is the manifest's default.
 func (m *Manifest) Origin(host string, port int) Origin {
 	if host == "" {
 		host = m.Public.Host
@@ -66,7 +75,34 @@ func (m *Manifest) Origin(host string, port int) Origin {
 	if port == 0 {
 		port = m.Public.Port
 	}
-	return Origin{Host: host, Port: port, Subdomains: slices.Clone(m.Public.Subdomains)}
+	return Origin{
+		Host:         host,
+		Port:         port,
+		Subdomains:   slices.Clone(m.Public.Subdomains),
+		ServiceOwner: m.Public.ServiceOwner,
+	}
+}
+
+// WithServiceOwner is the origin serving owner instead; an empty owner keeps the current one.
+func (o Origin) WithServiceOwner(owner string) Origin {
+	if owner != "" {
+		o.ServiceOwner = owner
+	}
+	return o
+}
+
+// CheckServiceOwner refuses what upstream's serviceowner.Parse refuses: a code is 1 to 40 lower-case letters and
+// digits.
+func CheckServiceOwner(owner string) error {
+	if owner == "" || len(owner) > maxServiceOwner {
+		return fmt.Errorf("%w %q: 1 to %d lower-case letters and digits", errOwner, owner, maxServiceOwner)
+	}
+	for _, c := range owner {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') {
+			return fmt.Errorf("%w %q: 1 to %d lower-case letters and digits", errOwner, owner, maxServiceOwner)
+		}
+	}
+	return nil
 }
 
 // DefaultOrigin is the public origin at the manifest's default host and port.
@@ -146,9 +182,11 @@ func (o Origin) resolveOne(inner string) (string, error) {
 		return o.Host, nil
 	case placeholderPort:
 		return strconv.Itoa(o.Port), nil
+	case placeholderOwner:
+		return o.ServiceOwner, nil
 	}
 	return "", fmt.Errorf("%w {{%s}}: one of {{origin}}, {{host}}, {{port}}, {{origin:<sub>}}, {{host:<sub>}}, "+
-		"{{password:<role>}}", errPlaceholder, inner)
+		"{{serviceOwner}}, {{password:<role>}}", errPlaceholder, inner)
 }
 
 // checkPlaceholders refuses a value whose {{…}} is not one of the placeholders, or names a subdomain the public section
@@ -211,6 +249,9 @@ func (m *Manifest) checkPublic() error {
 		return fmt.Errorf("public: %w", err)
 	}
 	if err := CheckPort(p.Port); err != nil {
+		return fmt.Errorf("public: %w", err)
+	}
+	if err := CheckServiceOwner(p.ServiceOwner); err != nil {
 		return fmt.Errorf("public: %w", err)
 	}
 	seen := map[string]bool{}

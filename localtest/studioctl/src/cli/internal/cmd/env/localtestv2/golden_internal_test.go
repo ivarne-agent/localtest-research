@@ -82,7 +82,8 @@ func TestTheEnvironmentMatchesTheGoldenFile(t *testing.T) {
 	minimal.User, minimal.UsernsMode = testUser, testUsernsMode
 
 	custom := defaultOptions("/home/dev/.altinn-studio/certs", "/home/dev/.altinn-studio/files")
-	custom.Origin = stack().Origin("origin.test", 18000)
+	// Another origin and another service owner than the defaults.
+	custom.Origin = stack().Origin("origin.test", 18000).WithServiceOwner("digdir")
 	custom.Passwords = goldenPasswords()
 	plain := defaultOptions("/home/dev/.altinn-studio/certs", "/home/dev/.altinn-studio/files")
 	plain.Passwords = goldenPasswords()

@@ -26,6 +26,8 @@ type Status struct {
 	URL string `json:"url,omitempty"`
 	// Mode is the localtest-v2 mode when it is not the default stack: "minimal".
 	Mode string `json:"mode,omitempty"`
+	// ServiceOwner is the service owner localtest-v2 serves (env up --service-owner): only its apps run on the stack.
+	ServiceOwner string `json:"serviceOwner,omitempty"`
 	// Emulated are the containers the front door emulates in that mode, in start order.
 	Emulated []string `json:"emulated,omitempty"`
 	// OTLPEndpoint is the OTLP/gRPC receiver an app on the host sends its telemetry to, on the free loopback port the

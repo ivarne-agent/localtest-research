@@ -90,14 +90,28 @@ func requestedOrigin(
 	return host, port
 }
 
-// originChanged reports whether env up asks for another origin than the running environment's.
+// requestedServiceOwner is --service-owner, else the running environment's, else the manifest's default.
+func requestedServiceOwner(opts UpOptions, state localtestv2.State, up bool) string {
+	if opts.ServiceOwner != "" {
+		return opts.ServiceOwner
+	}
+	if up {
+		return state.Origin().ServiceOwner
+	}
+	return stack().DefaultOrigin().ServiceOwner
+}
+
+// originChanged reports whether env up asks for another origin, or another service owner, than the running
+// environment's. Only the containers whose resolved envs change are recreated (the proxy and the front door for the
+// service owner).
 func originChanged(opts UpOptions, state localtestv2.State, up bool) bool {
 	if !up {
 		return false
 	}
 	host, port := requestedOrigin(opts, state, up, true)
 	current := state.Origin()
-	return host != current.Host || port != current.Port
+	return host != current.Host || port != current.Port ||
+		requestedServiceOwner(opts, state, up) != current.ServiceOwner
 }
 
 // frontDoorRunning reports whether the front door's container runs, so a recorded port is in use by this environment.

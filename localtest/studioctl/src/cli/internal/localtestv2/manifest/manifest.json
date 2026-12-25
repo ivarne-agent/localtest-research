@@ -9,7 +9,7 @@
     { "name": "access-management", "containers": ["access-management-ui"] },
     { "name": "monitoring", "containers": ["grafana", "otel-collector"] }
   ],
-  "public": { "host": "local.altinn.cloud", "port": 8000, "subdomains": ["pdf", "workflow-engine", "app-frontend", "af", "am.ui"] },
+  "public": { "host": "local.altinn.cloud", "port": 8000, "serviceOwner": "ttd", "subdomains": ["pdf", "workflow-engine", "app-frontend", "af", "am.ui"] },
   "containers": {
     "postgres": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-postgres",
@@ -175,7 +175,8 @@
       "tag": "sha-2e147aa",
       "envs": {
         "Localtest__AccessTokenCertificatePath": "/certs/localtest-accesstoken.pfx",
-        "Localtest__PlatformEndpoint": "{{origin}}/"
+        "Localtest__PlatformEndpoint": "{{origin}}/",
+        "Localtest__ServiceOwner": "{{serviceOwner}}"
       },
       "volumes": {
         "localtest-data": "/data"
@@ -190,7 +191,7 @@
       "envs": {
         "PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM": "true",
         "PLATFORM_PROXY_LOCAL_APPS_URL": "http://localtest:8080/localtest/api/apps",
-        "PLATFORM_PROXY_SERVICEOWNER": "ttd",
+        "PLATFORM_PROXY_SERVICEOWNER": "{{serviceOwner}}",
         "PLATFORM_PROXY_UPSTREAM_URL": "{{origin}}",
         "POD_NAMESPACE": "platform-proxy"
       },

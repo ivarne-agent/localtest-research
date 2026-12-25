@@ -10,6 +10,7 @@ import (
 	"altinn.studio/devenv/pkg/container"
 	envtypes "altinn.studio/studioctl/internal/cmd/env"
 	"altinn.studio/studioctl/internal/config"
+	"altinn.studio/studioctl/internal/localtestv2/manifest"
 	"altinn.studio/studioctl/internal/ui"
 )
 
@@ -24,6 +25,8 @@ type UpOptions struct {
 	PublicPort *int
 	// PublicHost is --host. Empty keeps the recorded or default host.
 	PublicHost string
+	// ServiceOwner is --service-owner. Empty keeps the recorded or default service owner.
+	ServiceOwner string
 	// With and Without name the optional groups to start or leave out.
 	With    []string
 	Without []string
@@ -40,6 +43,7 @@ func noUpOptions() UpOptions {
 		DevComponents: nil,
 		PublicPort:    nil,
 		PublicHost:    "",
+		ServiceOwner:  "",
 		With:          nil,
 		Without:       nil,
 		Detach:        false,
@@ -75,6 +79,9 @@ func (r *Runtime) UpUsage() []string {
 		"                   workflow-engine., app-frontend. and af. must resolve to 127.0.0.1 (the hosts file)",
 		"  --port PORT      The public port (default 8000); 0 picks a free port",
 		"                   A running environment keeps its host and port; other values restart it",
+		"  --service-owner ORG  The service owner the stack serves, as a runtime cluster serves one (default ttd):",
+		"                   the platform proxy signs as ORG, and apps of other orgs are refused; a running",
+		"                   environment keeps it, another value recreates the platform proxy and the front door",
 		"  --dev-NAME[=PATH]",
 		"                   Build the container NAME from PATH, a Dockerfile or a directory holding one",
 		"                   (default: the current directory), and run it instead of the pinned image; NAME is one of",
@@ -91,6 +98,14 @@ func (r *Runtime) BindUpFlags(fs *flag.FlagSet) {
 	fs.BoolVar(&r.flags.LatestImages, "latest", false, "Run the research images at :latest")
 	fs.BoolVar(&r.flags.Minimal, "minimal", false, "Run in minimal mode")
 	fs.StringVar(&r.flags.PublicHost, "host", "", "The public host")
+	fs.Func("service-owner", "The service owner the stack serves (default ttd)", func(value string) error {
+		owner := strings.TrimSpace(value)
+		if err := manifest.CheckServiceOwner(owner); err != nil {
+			return fmt.Errorf("--service-owner: %w", err)
+		}
+		r.flags.ServiceOwner = owner
+		return nil
+	})
 	fs.Func("port", "The public port; 0 picks a free port", func(value string) error {
 		port, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil {

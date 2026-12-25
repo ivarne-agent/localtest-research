@@ -476,6 +476,7 @@ func localtestStatus(
 	status := envtypes.Status{
 		URL:          "",
 		Mode:         "",
+		ServiceOwner: "",
 		Emulated:     nil,
 		OTLPEndpoint: "",
 		Containers:   []envtypes.ContainerStatus{},

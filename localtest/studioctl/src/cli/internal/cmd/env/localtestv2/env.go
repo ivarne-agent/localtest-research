@@ -188,6 +188,7 @@ func (e *Env) Start(ctx context.Context, upOpts UpOptions) error {
 		CertificateDir: opts.CertDir,
 		PublicHost:     opts.Origin.Host,
 		PublicPort:     opts.Origin.Port,
+		ServiceOwner:   opts.Origin.ServiceOwner,
 		Groups:         opts.Groups,
 		Dev:            slices.Sorted(maps.Keys(opts.Dev)),
 		LatestImages:   opts.LatestImages,
@@ -318,6 +319,7 @@ func (e *Env) Status(ctx context.Context) (*envtypes.Status, error) {
 	status := envtypes.Status{
 		URL:          "",
 		Mode:         "",
+		ServiceOwner: current.Origin.ServiceOwner,
 		Emulated:     emulated(current),
 		OTLPEndpoint: "",
 		Containers:   []envtypes.ContainerStatus{},
@@ -433,7 +435,7 @@ func (e *Env) options(ctx context.Context, upOpts UpOptions) (*Options, error) {
 			return nil, err
 		}
 	}
-	opts.Origin = stack().Origin(host, port)
+	opts.Origin = stack().Origin(host, port).WithServiceOwner(requestedServiceOwner(upOpts, state, up))
 	if opts.OTLPHostPort, err = e.otlpHostPort(ctx, opts, state, up); err != nil {
 		return nil, err
 	}

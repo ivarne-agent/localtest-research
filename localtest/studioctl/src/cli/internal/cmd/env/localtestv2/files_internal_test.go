@@ -13,7 +13,7 @@ import (
 
 const filesManifest = `{
 	"groups": [{"name": "default", "containers": ["collector"]}],
-	"public": {"host": "local.altinn.cloud", "port": 8000},
+	"public": {"host": "local.altinn.cloud", "port": 8000, "serviceOwner": "ttd"},
 	"containers": {
 		"collector": {
 			"registry": "example.test/collector",
@@ -146,7 +146,7 @@ func TestEnsureFilesWritesTheShippedFilesReadableByEveryone(t *testing.T) {
 func TestEnsureFilesWithNothingShippedLeavesAnEmptyDirectory(t *testing.T) {
 	t.Parallel()
 	m, err := manifest.Parse([]byte(`{"groups": [{"name": "default", "containers": ["a"]}], `+
-		`"public": {"host": "local.altinn.cloud", "port": 8000}, "containers": {"a": {"registry": "r", "tag": "t"}}}`), nil)
+		`"public": {"host": "local.altinn.cloud", "port": 8000, "serviceOwner": "ttd"}, "containers": {"a": {"registry": "r", "tag": "t"}}}`), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

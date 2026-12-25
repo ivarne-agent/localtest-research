@@ -205,6 +205,7 @@ func wantedState(minimal bool, groups []string) localtestv2.State {
 	return localtestv2.State{
 		CertificateDir: "",
 		PublicHost:     "",
+		ServiceOwner:   "",
 		CABundle:       "",
 		Passwords:      "",
 		Groups:         groups,

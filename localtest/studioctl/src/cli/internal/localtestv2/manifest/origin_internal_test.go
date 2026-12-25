@@ -103,6 +103,8 @@ func TestParseRefusesABadPublicSection(t *testing.T) {
 		"duplicate sub":      {func(p map[string]any) { p["subdomains"] = []any{"pdf", "pdf"} }, errDuplicate},
 		"unknown key":        {func(p map[string]any) { p["scheme"] = "https" }, errUnknownKey},
 		"unlisted subdomain": {func(p map[string]any) { p["subdomains"] = []any{"pdf"} }, errPlaceholder},
+		"no service owner":   {func(p map[string]any) { delete(p, "serviceOwner") }, errOwner},
+		"bad service owner":  {func(p map[string]any) { p["serviceOwner"] = "T-TD" }, errOwner},
 	}
 	for name, c := range cases {
 		err := mutated(t, func(m map[string]any) {
@@ -132,5 +134,34 @@ func TestCheckHost(t *testing.T) {
 		if err := CheckHost(host); !errors.Is(err, errHost) {
 			t.Errorf("CheckHost(%q) = %v, want an error", host, err)
 		}
+	}
+}
+
+// The stack's service owner is upstream's serviceowner.Parse rule, defaults to the manifest's, and fills
+// {{serviceOwner}} in the proxy's and the front door's envs.
+func TestTheServiceOwnerFillsItsPlaceholder(t *testing.T) {
+	t.Parallel()
+	for _, owner := range []string{"ttd", "digdir", "a1", "abcdefghijabcdefghijabcdefghijabcdefghij"} {
+		if err := CheckServiceOwner(owner); err != nil {
+			t.Errorf("%s: %v", owner, err)
+		}
+	}
+	for _, owner := range []string{"", "TTD", "t-td", "t.td", "abcdefghijabcdefghijabcdefghijabcdefghijk"} {
+		if err := CheckServiceOwner(owner); !errors.Is(err, errOwner) {
+			t.Errorf("%q: %v, want refused", owner, err)
+		}
+	}
+	m := MustDefault()
+	if got := m.DefaultOrigin().ServiceOwner; got != "ttd" {
+		t.Fatalf("default service owner %q", got)
+	}
+	origin := m.DefaultOrigin().WithServiceOwner("digdir")
+	envs := m.Envs("platform-proxy", origin, nil)
+	if envs["PLATFORM_PROXY_SERVICEOWNER"] != "digdir" ||
+		m.Envs("localtest", origin, nil)["Localtest__ServiceOwner"] != "digdir" {
+		t.Fatalf("envs %v", envs)
+	}
+	if m.DefaultOrigin().WithServiceOwner("").ServiceOwner != "ttd" {
+		t.Fatal("an empty owner replaced the default")
 	}
 }
