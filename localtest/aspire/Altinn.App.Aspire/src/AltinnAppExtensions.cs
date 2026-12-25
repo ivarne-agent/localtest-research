@@ -323,30 +323,44 @@ public static class AltinnAppExtensions
 
     /// <summary>
     /// The runtime version of the project's app library: 9 when it references the <c>Altinn.App.Api</c> package at
-    /// version 9, 0 (no runtime version, v8) otherwise.
+    /// version 9, 0 (no runtime version, v8) when it references another version or not the package. A reference whose
+    /// version the project file does not spell out (central package management, a property) is not guessed at: the
+    /// app names it in <see cref="AltinnAppOptions.RuntimeVersion" />.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The reference's version is not in the project file.</exception>
     internal static int RuntimeVersionOf(string projectPath)
     {
+        System.Xml.Linq.XDocument project;
         try
         {
-            var project = System.Xml.Linq.XDocument.Load(projectPath);
-            var version = project
-                .Descendants()
-                .Where(e => e.Name.LocalName == "PackageReference")
-                .Where(e => (string?)e.Attribute("Include") == "Altinn.App.Api")
-                .Select(e =>
-                    (string?)e.Attribute("Version")
-                    ?? (string?)e.Elements().FirstOrDefault(v => v.Name.LocalName == "Version")
-                )
-                .FirstOrDefault();
-            return version is not null && version.TrimStart('[', '(').StartsWith("9.", StringComparison.Ordinal)
-                ? AppRuntimeDirectory.RuntimeVersion
-                : 0;
+            project = System.Xml.Linq.XDocument.Load(projectPath);
         }
         catch (Exception e) when (e is IOException or System.Xml.XmlException or UnauthorizedAccessException)
         {
             return 0;
         }
+        var reference = project
+            .Descendants()
+            .FirstOrDefault(e =>
+                e.Name.LocalName == "PackageReference" && (string?)e.Attribute("Include") == "Altinn.App.Api"
+            );
+        if (reference is null)
+        {
+            return 0;
+        }
+        var version =
+            (string?)reference.Attribute("Version")
+            ?? (string?)reference.Elements().FirstOrDefault(v => v.Name.LocalName == "Version");
+        if (version is null || version.Contains('$', StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"{projectPath} references Altinn.App.Api without a version the package can read; set "
+                    + "AltinnAppOptions.RuntimeVersion (9 for a v9 app, 0 for v8)."
+            );
+        }
+        return version.TrimStart('[', '(').StartsWith("9.", StringComparison.Ordinal)
+            ? AppRuntimeDirectory.RuntimeVersion
+            : 0;
     }
 
     private static AppId ReadAppId(string projectDirectory, string name)

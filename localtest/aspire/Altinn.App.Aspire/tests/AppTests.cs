@@ -328,6 +328,9 @@ public sealed class AppTests
                     Project("""<ProjectReference Include="../Altinn.App.Api/Altinn.App.Api.csproj" />""")
                 )
             );
+            Assert.Throws<InvalidOperationException>(() =>
+                AltinnAppExtensions.RuntimeVersionOf(Project("""<PackageReference Include="Altinn.App.Api" />"""))
+            );
         }
         finally
         {

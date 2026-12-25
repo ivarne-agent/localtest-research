@@ -43,11 +43,22 @@ internal static class AppSecrets
     /// The app's secrets directory: the runtime directory's provisioned secrets (<c>provisioned-secrets</c>), as studioctl
     /// places it since altinn-studio#22365.
     /// </summary>
-    public static string Directory(string dataDirectory, string org, string app) =>
-        Path.Combine(
+    public static string Directory(string dataDirectory, string org, string app)
+    {
+        var directory = Path.Combine(
             RuntimeDirectory(dataDirectory, org, app),
             Manifest.AppRuntimeDirectory.Version9.ProvisionedSecretsDirectory
         );
+        // An earlier package kept the secrets beside the runtime directory: moved, so a stored Maskinporten client
+        // and the local client's key are kept, as studioctl moves its own.
+        var legacy = Path.Combine(dataDirectory, "apps", org, app, "secrets");
+        if (System.IO.Directory.Exists(legacy) && !System.IO.Directory.Exists(directory))
+        {
+            EnsureDirectory(RuntimeDirectory(dataDirectory, org, app));
+            System.IO.Directory.Move(legacy, directory);
+        }
+        return directory;
+    }
 
     /// <summary>Where the package keeps an app's data-protection keys, as studioctl keeps them beside its runtime.</summary>
     public static string KeysDirectory(string dataDirectory, string org, string app) =>
