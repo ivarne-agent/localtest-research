@@ -16,7 +16,9 @@ export type Validate = (doc: unknown) => string[];
 function format(errors: ErrorObject[] | null | undefined): string[] {
   // The if/then branches repeat each error as "must match then schema"; keep the specific ones.
   const specific = (errors ?? []).filter((e) => e.keyword !== 'if' && e.keyword !== 'oneOf' && e.keyword !== 'anyOf');
-  const list = specific.length ? specific : (errors ?? []);
+  let list = specific.length ? specific : (errors ?? []);
+  // A failed oneOf branch ("must be string" for a document that is an object) is noise next to a deeper error.
+  list = list.filter((e) => !list.some((o) => o !== e && o.instancePath.startsWith(`${e.instancePath}/`)));
   return [...new Set(list.map((e) => {
     const extra = e.keyword === 'additionalProperties' ? ` (${(e.params as { additionalProperty: string }).additionalProperty})`
       : e.keyword === 'propertyNames' ? ` (${(e.params as { propertyName: string }).propertyName})`

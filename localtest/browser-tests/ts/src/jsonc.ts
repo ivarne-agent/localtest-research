@@ -1,6 +1,6 @@
 // App files allow comments, trailing commas and a byte order mark (JSON with comments).
 
-const TRAILING = /\s*(\/\/[^\n]*\s*|\/\*[\s\S]*?\*\/\s*)*[}\]]/y;
+const TRAILING = /\s*(\/\/[^\n]*(\n|$)\s*|\/\*[\s\S]*?\*\/\s*)*[}\]]/y;
 
 export function parseJsonc(text: string): unknown {
   let out = '';
