@@ -139,6 +139,14 @@ public static class AltinnAppExtensions
             );
         }
 
+        // The setup studioctl run gives the app (studioctl-server's rules, compiled into the package), with the runtime
+        // version the developer names as studioctl's --runtime-version: an app the rules refuse fails here, with their
+        // reason, before its resource is added. What would refuse a release is a warning in the app's log, as studioctl
+        // warns.
+        var appRoot = Path.GetDirectoryName(projectDirectory) ?? projectDirectory;
+        var decision = AppRuntimeVersion.Decide(appRoot, options.RuntimeVersion);
+        var runtimeVersion = AppRuntimeVersion.Of(decision, name);
+
         var app = addProject();
         // One endpoint without a proxy: Aspire assigns the port (the same for Port and TargetPort), and the app listens
         // on every interface (ASPNETCORE_URLS uses the target host), so the front door reaches it through the host
@@ -154,11 +162,23 @@ public static class AltinnAppExtensions
             )
         );
 
+        if (AppRuntimeVersion.ReleaseOf(decision) is { } release)
+        {
+            builder.Eventing.Subscribe<BeforeResourceStartedEvent>(
+                app.Resource,
+                (e, _) =>
+                {
+                    e.Services.GetRequiredService<ResourceLoggerService>()
+                        .GetLogger(app.Resource)
+                        .LogReleaseRefused(AppRuntimeVersion.Describe(release));
+                    return Task.CompletedTask;
+                }
+            );
+        }
+
         // studioctl run's configuration (AppEnvironment and AppRuntimeDirectory, held to its golden file), with the
         // package's certificate, runtime and secrets directories; Aspire sets the OpenTelemetry settings to its dashboard,
         // and the Kestrel URL is above.
-        var appRoot = Path.GetDirectoryName(projectDirectory) ?? projectDirectory;
-        var runtimeVersion = options.RuntimeVersion ?? RuntimeVersionOf(projectPath);
         var runtimeDirectory = AppSecrets.RuntimeDirectory(stack.DataDirectory, appId.Org, appId.App);
         var secretsDirectory = AppSecrets.Directory(stack.DataDirectory, appId.Org, appId.App);
         if (runtimeVersion == AppRuntimeDirectory.RuntimeVersion)
@@ -313,48 +333,6 @@ public static class AltinnAppExtensions
         AppRuntimeDirectory.Version9.Configuration(
             AppEnvironment.PlatformValues([], stack.Origin, FrontendOf(stack), StackRunOf(stack), appId)
         );
-
-    /// <summary>
-    /// The runtime version of the project's app library: 9 when it references the <c>Altinn.App.Api</c> package at
-    /// version 9, 0 (no runtime version, v8) when it references another version or not the package. A reference whose
-    /// version the project file does not spell out (central package management, a property) is not guessed at: the
-    /// app names it in <see cref="AltinnAppOptions.RuntimeVersion" />.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The reference's version is not in the project file.</exception>
-    internal static int RuntimeVersionOf(string projectPath)
-    {
-        System.Xml.Linq.XDocument project;
-        try
-        {
-            project = System.Xml.Linq.XDocument.Load(projectPath);
-        }
-        catch (Exception e) when (e is IOException or System.Xml.XmlException or UnauthorizedAccessException)
-        {
-            return 0;
-        }
-        var reference = project
-            .Descendants()
-            .FirstOrDefault(e =>
-                e.Name.LocalName == "PackageReference" && (string?)e.Attribute("Include") == "Altinn.App.Api"
-            );
-        if (reference is null)
-        {
-            return 0;
-        }
-        var version =
-            (string?)reference.Attribute("Version")
-            ?? (string?)reference.Elements().FirstOrDefault(v => v.Name.LocalName == "Version");
-        if (version is null || version.Contains('$', StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                $"{projectPath} references Altinn.App.Api without a version the package can read; set "
-                    + "AltinnAppOptions.RuntimeVersion (9 for a v9 app, 0 for v8)."
-            );
-        }
-        return version.TrimStart('[', '(').StartsWith("9.", StringComparison.Ordinal)
-            ? AppRuntimeDirectory.RuntimeVersion
-            : 0;
-    }
 
     private static AppId ReadAppId(string projectDirectory, string name)
     {

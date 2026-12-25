@@ -50,4 +50,7 @@ internal static partial class Log
 
     [LoggerMessage(LogLevel.Information, "{Command}: {Arguments}")]
     public static partial void LogRuntimeCommand(this ILogger logger, string command, string arguments);
+
+    [LoggerMessage(LogLevel.Warning, "Studio will refuse to release the app as it is. {Refusal}")]
+    public static partial void LogReleaseRefused(this ILogger logger, string refusal);
 }

@@ -16,10 +16,12 @@ public sealed class AltinnAppOptions
     public bool ProvisionWhenReady { get; set; } = true;
 
     /// <summary>
-    /// The app's runtime version: 9 for a v9 app, which reads its platform values from a runtime directory the package
-    /// writes (as <c>studioctl run</c> does), or 0 for an app without one (v8), which gets an environment. Null (the
-    /// default) reads it from the project's <c>Altinn.App.Api</c> package reference: 9 for version 9, 0 otherwise. An
-    /// app that builds the library from source, as the monorepo's test apps do, names it.
+    /// The runtime version of the app's library, for an app whose files don't show its library version, such as the
+    /// monorepo's test apps, which build the library from source: studioctl's <c>run --runtime-version N</c>. Null (the
+    /// default) decides from the app's files alone, as <c>studioctl run</c> and a release in Designer do: runtime version
+    /// 9 for an exact <c>Altinn.App</c> 9 reference, which gets a runtime directory the package writes, and no runtime
+    /// version (v8), which gets an environment, for an app before it. A version the files show is checked against it,
+    /// and an app it does not fit fails <c>AddAltinnApp</c> with studioctl's reason.
     /// </summary>
     public int? RuntimeVersion { get; set; }
 }

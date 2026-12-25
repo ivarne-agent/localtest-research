@@ -22,6 +22,52 @@
   </ItemGroup>
 
   <!--
+    The app model Designer and studioctl decide an app's runtime version with (altinn-studio's src/common/dotnet
+    Altinn.Studio.Common), compiled into the package from studioctl's tree as its shared sources, internal here, and the
+    contract it reads.
+  -->
+  <PropertyGroup>
+    <AltinnStudioCommonDomain>true</AltinnStudioCommonDomain>
+  </PropertyGroup>
+  <Import Project="../../../studioctl/src/common/dotnet/Altinn.Studio.Common.Sources.props" />
+  <Import Project="../../../studioctl/src/common/app-contract/app-contract.props" />
+  <ItemGroup>
+    <Compile
+      Include="../../../studioctl/src/common/dotnet/Altinn.Studio.Common/src/AppContractResources.cs"
+      Link="AltinnStudioCommon/AppContractResources.cs"
+    />
+    <!-- studioctl run's rules on the model, and the words it refuses an app with (studioctl-server). -->
+    <Compile
+      Include="../../../studioctl/src/cli/studioctl-server/Studioctl/LocalRunRules.cs"
+      Link="AltinnStudioCommon/Studioctl/LocalRunRules.cs"
+    />
+  </ItemGroup>
+  <!--
+    The shared sources are held to the analyzers of the projects they are built in upstream (Altinn.Studio.Common and
+    studioctl-server), not to the package's: a global analyzer config turns the analyzers off for those files. The
+    compiler's checks, such as nullable, still apply.
+  -->
+  <Target Name="AltinnStudioCommonAnalyzers" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun">
+    <ItemGroup>
+      <_AltinnStudioCommonSource
+        Include="@(Compile)"
+        Condition="$([System.String]::Copy('%(Compile.Link)').StartsWith('AltinnStudioCommon'))"
+      >
+        <Section>$([System.String]::Copy('%(FullPath)').Replace('\', '/'))</Section>
+      </_AltinnStudioCommonSource>
+    </ItemGroup>
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)AltinnStudioCommon.globalconfig"
+      Lines="is_global = true;@(_AltinnStudioCommonSource->'[%(Section)]%0Adotnet_analyzer_diagnostic.severity = none%0Adotnet_diagnostic.IDE0161.severity = none')"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+    <ItemGroup>
+      <EditorConfigFiles Include="$(IntermediateOutputPath)AltinnStudioCommon.globalconfig" />
+    </ItemGroup>
+  </Target>
+
+  <!--
     studioctl's manifest, the files that ship with it (every file in the folders beside it; the top-level files are the
     manifest, its README and studioctl's code) and the shared test certificate studioctl embeds too, by relative path:
     one copy of each.

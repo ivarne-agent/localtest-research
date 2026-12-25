@@ -50,6 +50,20 @@
     />
   </ItemGroup>
 
+  <!-- studioctl-server's apps for the local run's decision, and its decisions for them (LocalRunGoldenTests). -->
+  <ItemGroup>
+    <Content
+      Include="../../../studioctl/src/cli/studioctl-server-tests/Studioctl/testdata/local-run-apps.json"
+      Link="golden/local-run-apps.json"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="../../../studioctl/src/cli/studioctl-server-tests/Studioctl/testdata/local-run.golden.json"
+      Link="golden/local-run.golden.json"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+  </ItemGroup>
+
   <!-- The sample apps' project files, which the sample model adds as the sample AppHost does. -->
   <ItemGroup>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">

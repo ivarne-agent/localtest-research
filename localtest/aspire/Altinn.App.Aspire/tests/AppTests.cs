@@ -268,8 +268,10 @@ public sealed class AppTests
     [Fact]
     public async Task AV9AppGetsTheRuntimeDirectoryInsteadOfThePlatformEnvironment()
     {
-        var model = SampleModel.Build(withApp: true, configureApp: o => o.RuntimeVersion = 9);
-        var environment = await model.Environment(model.App!.Resource);
+        using var app = LocalRunApps.Write("v9-exact");
+        var model = SampleModel.Build(withApp: false);
+        var resource = model.Builder.AddAltinnApp(model.Localtest, app.Project);
+        var environment = await model.Environment(resource.Resource);
 
         Assert.Equal("/data-directory/apps/ttd/testapp/runtime", environment["ALTINN_RUNTIME_DIRECTORY"]);
         Assert.Equal("/data-directory/apps/ttd/testapp/keys", environment["ALTINN_KEYS_DIRECTORY"]);
@@ -288,45 +290,5 @@ public sealed class AppTests
             "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/storage/api/v1/",
             ((OriginValue)platform["ApiStorageEndpoint"]).Text
         );
-    }
-
-    [Fact]
-    public void TheRuntimeVersionComesFromTheAppLibrarysPackageReference()
-    {
-        var folder = Directory.CreateTempSubdirectory("altinn-app-aspire-");
-        try
-        {
-            string Project(string reference)
-            {
-                var path = Path.Combine(folder.FullName, Guid.NewGuid().ToString("N") + ".csproj");
-                File.WriteAllText(path, $"<Project><ItemGroup>{reference}</ItemGroup></Project>");
-                return path;
-            }
-            Assert.Equal(
-                9,
-                AltinnAppExtensions.RuntimeVersionOf(
-                    Project("""<PackageReference Include="Altinn.App.Api" Version="9.0.0-preview.19" />""")
-                )
-            );
-            Assert.Equal(
-                0,
-                AltinnAppExtensions.RuntimeVersionOf(
-                    Project("""<PackageReference Include="Altinn.App.Api" Version="8.12.15" />""")
-                )
-            );
-            Assert.Equal(
-                0,
-                AltinnAppExtensions.RuntimeVersionOf(
-                    Project("""<ProjectReference Include="../Altinn.App.Api/Altinn.App.Api.csproj" />""")
-                )
-            );
-            Assert.Throws<InvalidOperationException>(() =>
-                AltinnAppExtensions.RuntimeVersionOf(Project("""<PackageReference Include="Altinn.App.Api" />"""))
-            );
-        }
-        finally
-        {
-            folder.Delete(recursive: true);
-        }
     }
 }
