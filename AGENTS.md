@@ -7,5 +7,8 @@ The goals, as the owner stated them on 2026-12-25. Every task serves them, and a
 2. studioctl and Aspire are equivalent options for apps to run their infrastructure locally.
 3. The runtime is the same for v8 and v9 apps. Compatibility code that exists only for v8 apps to work is clearly
    marked as such, so it can be found and removed later.
+4. The stack can run with every service in Production as well as in Development. Nothing that must be configured for
+   localtest depends on the environment name. Getting there takes a lot of upstream work; every local modification
+   keeps it in mind, so a local setting is its own explicit setting and never a side effect of `Development`.
 
 The new localtest stack is in /localtest; open research is in /localtest-components and /planned-components, and open work in /TODO.md. Where the stack falls short of the goals is in /localtest/reviews/2026-12-25-goal-alignment.md.
