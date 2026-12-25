@@ -253,6 +253,13 @@ if [[ "${PROXY_CHECKS:-1}" != 0 ]]; then
     "$BASE/platform-proxy/ttd/proxy-smoke/profile/api/v1/users/$USER_ID"
   expect "platform-proxy: an app that is not registered is a 404" 404 "$(code "$BASE/platform-proxy/ttd/not-registered/profile/api/v1/users/$USER_ID")"
   expect "platform-proxy: remove ttd/proxy-smoke" 204 "$(code -m 60 -X DELETE "$API/ttd/proxy-smoke")"
+  # One service owner per stack, in both modes: an app of another org gets the problem that names both.
+  OWNER=$(curl -s -m 10 "$ROUTES" | python3 -c 'import json,sys; print(json.load(sys.stdin)["serviceOwner"])')
+  OTHER=$([[ $OWNER == digdir ]] && echo ttd || echo digdir)
+  expect "platform-proxy: register $OTHER/proxy-smoke, an app of another org than $OWNER" 502 "$(put "$API/$OTHER/proxy-smoke" "$FAKE_APP")"
+  expect "platform-proxy: its route is a 403 problem naming the service owner and the command" "403 yes" \
+    "$(curl -s -m 10 -w ' %{http_code}' "$BASE/platform-proxy/$OTHER/proxy-smoke/profile/api/v1/users/$USER_ID" | python3 -c "import sys,json; body, status = sys.stdin.read().rsplit(' ', 1); d = json.loads(body)['detail']; print(status, 'yes' if 'service owner $OWNER' in d and '--service-owner $OTHER' in d else 'no')")"
+  expect "platform-proxy: remove $OTHER/proxy-smoke" 204 "$(code -m 60 -X DELETE "$API/$OTHER/proxy-smoke")"
 fi
 fi
 

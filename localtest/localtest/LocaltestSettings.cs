@@ -36,8 +36,12 @@ public sealed record LocaltestSettings
 
     private const string DefaultPlatformEndpoint = "http://local.altinn.cloud:8000/";
 
-    public LocaltestSettings(string platformEndpoint, string accessTokenCertificatePath, IReadOnlyList<string>? publicSubdomains = null)
+    /// <summary>The service owner a stack serves when the runner names none: the manifest's default.</summary>
+    public const string DefaultServiceOwner = "ttd";
+
+    public LocaltestSettings(string platformEndpoint, string accessTokenCertificatePath, IReadOnlyList<string>? publicSubdomains = null, string? serviceOwner = null)
     {
+        ServiceOwner = serviceOwner is { Length: > 0 } owner ? owner : DefaultServiceOwner;
         PlatformEndpoint = platformEndpoint.TrimEnd('/') + "/";
         AccessTokenCertificatePath = accessTokenCertificatePath;
         var unknown = (publicSubdomains ?? []).Where(s => !KnownSubdomains.Contains(s, StringComparer.Ordinal)).ToList();
@@ -67,6 +71,12 @@ public sealed record LocaltestSettings
     /// <summary>The public port: <c>8000</c>.</summary>
     public int PublicPort { get; }
 
+    /// <summary>
+    /// The service owner the stack serves (<c>Localtest:ServiceOwner</c>, the runner's <c>--service-owner</c> or
+    /// <c>ServiceOwner</c>): the platform proxy signs as it and identifies only its apps.
+    /// </summary>
+    public string ServiceOwner { get; }
+
     /// <summary>The public host and port, for the <c>Host</c> header of calls the localtest app makes to a component.</summary>
     public string PublicHost => new Uri(PlatformEndpoint).Authority;
 
@@ -76,7 +86,8 @@ public sealed record LocaltestSettings
             configuration["Localtest:AccessTokenCertificatePath"] is { Length: > 0 } path ? path : "/certs/localtest-accesstoken.pfx",
             configuration["Localtest:PublicSubdomains"] is { } subdomains
                 ? subdomains.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                : null);
+                : null,
+            configuration["Localtest:ServiceOwner"]);
 
     /// <summary>A subdomain's host name, <c>{sub}.{host}</c>, or null when the subdomain is off.</summary>
     public string? HostOf(string subdomain)

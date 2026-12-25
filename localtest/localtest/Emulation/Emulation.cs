@@ -102,9 +102,8 @@ public static class Emulation
             {
                 // The platform proxy's route: the app's base removed, then answered as the path without it.
                 if (mode.Emulates(PlatformProxyEmulation.Service) && PlatformProxyRoute.Matches(context.Request.Path.Value ?? "/")
-                    && !PlatformProxyEmulation.TryRewrite(context, apps))
+                    && await PlatformProxyEmulation.Refused(context, apps, localtest.ServiceOwner))
                 {
-                    await PlatformProxyRoute.WriteNoApp(context, context.Request.Path.Value ?? "/");
                     return;
                 }
 

@@ -74,6 +74,33 @@ public static class PlatformProxyRoute
     public static Route For(string org, string app)
         => Route.Platform(Service, new PathRewrite(BaseOf(org, app), string.Empty)) with { ClientId = ClientId(org, app) };
 
+    /// <summary>
+    /// The 403 for a registered app of another org than the stack's service owner: the proxy would refuse it with a bare
+    /// 403 (upstream's <c>identity</c> identifies only its service owner's apps), so the front door says why, as the
+    /// runners do before an app starts (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd").
+    /// </summary>
+    public static Task WriteOtherServiceOwner(HttpContext context, string path, string org, string app, string serviceOwner)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        context.Response.Headers.CacheControl = "no-store";
+        var code = org.ToLowerInvariant();
+        return context.Response.WriteAsJsonAsync(
+            new PlatformProxyProblem(
+                "about:blank",
+                "App of another service owner",
+                StatusCodes.Status403Forbidden,
+                $"{org}/{app} is an app of {org}, and this stack serves the service owner {serviceOwner}. A stack serves one service owner, "
+                    + $"as a runtime cluster does: its platform proxy signs for that owner's apps only. Start the stack for {code} with: "
+                    + $"studioctl env up -r localtest-v2 --service-owner {code}, or in an Aspire AppHost with ServiceOwner = \"{code}\" in AddAltinnLocaltest's options.",
+                path),
+            LocaltestJsonContext.Default.PlatformProxyProblem,
+            contentType: "application/problem+json");
+    }
+
+    /// <summary>Whether the registered app's org is the stack's service owner (codes are lower case; the route's org is compared ignoring case).</summary>
+    public static bool IsServiceOwners(string org, string serviceOwner)
+        => string.Equals(org, serviceOwner, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The 404 for a path that names no registered app.</summary>
     public static Task WriteNoApp(HttpContext context, string path)
     {

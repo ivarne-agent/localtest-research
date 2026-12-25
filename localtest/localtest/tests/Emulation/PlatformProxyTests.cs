@@ -66,6 +66,23 @@ public sealed class PlatformProxyTests
         Assert.Equal("No such app", JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("title").GetString());
     }
 
+    // Minimal mode accepts the same apps as the default stack: an app of another org than the service owner (default
+    // ttd) gets the same 403 problem, though nothing checks a token here.
+    [Fact]
+    public async Task AnAppOfAnotherOrgIsTheSameProblemAsInTheDefaultStack()
+    {
+        await using var door = new MinimalFrontDoor();
+        Register(door, "digdir", "some-app");
+        using var client = door.Client();
+
+        using var response = await client.GetAsync("/platform-proxy/digdir/some-app/profile/api/v1/users/1337", Ct);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var detail = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("detail").GetString();
+        Assert.Contains("serves the service owner ttd", detail);
+        Assert.Contains("--service-owner digdir", detail);
+    }
+
     [Fact]
     public async Task TheRoutesApiReportsItEmulated()
     {

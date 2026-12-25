@@ -92,6 +92,38 @@ public sealed class PlatformProxyRouteTests
         Assert.Contains("part of the default stack", problem.RootElement.GetProperty("detail").GetString());
     }
 
+    // The stack serves one service owner (Localtest:ServiceOwner, default ttd): a registered app of another org gets a
+    // problem that names both and the command, never the proxy's bare 403; the stack's own org's app goes through.
+    [Fact]
+    public async Task AnAppOfAnotherOrgIsAProblemNamingBothAndTheCommand()
+    {
+        await using var proxy = await Proxy();
+        await using var door = new FrontDoor(
+            new Dictionary<string, string?> { [PlatformProxyRoute.Service] = proxy.Origin },
+            settings: new Dictionary<string, string?> { ["Localtest:ServiceOwner"] = "digdir" });
+        Register(door, "ttd", "frontend-test");
+        Register(door, "digdir", "some-app");
+        using var client = door.Client();
+
+        using var refused = await client.SendAsync(Get("/platform-proxy/ttd/frontend-test/profile/api/v1/users/1337"), Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal("application/problem+json", refused.Content.Headers.ContentType?.MediaType);
+        var detail = JsonDocument.Parse(await refused.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("detail").GetString();
+        Assert.Contains("ttd/frontend-test is an app of ttd", detail);
+        Assert.Contains("serves the service owner digdir", detail);
+        Assert.Contains("studioctl env up -r localtest-v2 --service-owner ttd", detail);
+        Assert.Contains("ServiceOwner = \"ttd\"", detail);
+
+        using var served = await client.SendAsync(Get("/platform-proxy/digdir/some-app/profile/api/v1/users/1337"), Ct);
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+        Assert.Equal(
+            "/profile/api/v1/users/1337\nl5d-client-id=digdir-some-app-deployment.default.serviceaccount.identity.linkerd.cluster.local",
+            await served.Content.ReadAsStringAsync(Ct));
+        Assert.Single(proxy.Requests);
+        using var routes = JsonDocument.Parse(await client.GetStringAsync("/localtest/api/routes", Ct));
+        Assert.Equal("digdir", routes.RootElement.GetProperty("serviceOwner").GetString());
+    }
+
     [Fact]
     public async Task NoAppCanBeRegisteredUnderTheRoutesPrefix()
     {

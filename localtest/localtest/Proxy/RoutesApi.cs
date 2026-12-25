@@ -69,7 +69,8 @@ public static class RoutesApi
 
         routesApi.MapGet("/", (HttpContext context, IConfiguration configuration, DevServerRoute devServer, LocaltestSettings localtest) => new RouteTable(
             [.. PlatformRoutes.Table(localtest).Select(r => new PlatformRouteEntry(r.Host, r.Prefix, r.Service, r.Rewrite, Address(context, configuration, r.Service)))],
-            devServer.Current));
+            devServer.Current,
+            localtest.ServiceOwner));
 
         routesApi.MapPut("/" + DevServerRoute.Name, (RouteRequest request, DevServerRoute devServer) =>
         {
@@ -104,7 +105,8 @@ public static class RoutesApi
 }
 
 /// <summary><c>GET localtest/api/routes</c>.</summary>
-public sealed record RouteTable(PlatformRouteEntry[] Platform, DevServer? FrontendDevServer);
+/// <param name="ServiceOwner">The service owner the stack serves: the platform proxy's route serves only its apps.</param>
+public sealed record RouteTable(PlatformRouteEntry[] Platform, DevServer? FrontendDevServer, string ServiceOwner);
 
 /// <summary>Which services the front door emulates itself (minimal mode, registered by <c>Emulation/</c>).</summary>
 public interface IEmulatedServices

@@ -26,14 +26,16 @@ public sealed partial class Forwarder
 
     private readonly IHttpForwarder _forwarder;
     private readonly AppRoutes _apps;
+    private readonly LocaltestSettings _localtest;
     private readonly ILogger<Forwarder> _logger;
     private readonly HttpMessageInvoker _direct;
     private readonly HttpMessageInvoker _resolving;
 
-    public Forwarder(IHttpForwarder forwarder, AppRoutes apps, IServiceDiscoveryHttpMessageHandlerFactory discovery, ILogger<Forwarder> logger)
+    public Forwarder(IHttpForwarder forwarder, AppRoutes apps, LocaltestSettings localtest, IServiceDiscoveryHttpMessageHandlerFactory discovery, ILogger<Forwarder> logger)
     {
         _forwarder = forwarder;
         _apps = apps;
+        _localtest = localtest;
         _logger = logger;
         _direct = new HttpMessageInvoker(CreateHandler());
         _resolving = new HttpMessageInvoker(discovery.CreateHandler(CreateHandler()));
@@ -50,6 +52,13 @@ public sealed partial class Forwarder
             if (!PlatformProxyRoute.TryParse(path, out var org, out var name) || _apps.Get(org, name) is null)
             {
                 await PlatformProxyRoute.WriteNoApp(context, path);
+                return;
+            }
+
+            // The proxy identifies only the stack's service owner's apps; say why instead of passing on its bare 403.
+            if (!PlatformProxyRoute.IsServiceOwners(org, _localtest.ServiceOwner))
+            {
+                await PlatformProxyRoute.WriteOtherServiceOwner(context, path, org, name, _localtest.ServiceOwner);
                 return;
             }
 
