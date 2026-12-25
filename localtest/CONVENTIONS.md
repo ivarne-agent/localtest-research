@@ -21,6 +21,9 @@ is right and the rule is to be changed.
 4. The stack can run with every service in Production as well as in Development. Nothing that must be configured for
    localtest depends on the environment name. Getting there takes a lot of upstream work; every local modification
    keeps it in mind, so a local setting is its own explicit setting and never a side effect of `Development`.
+5. Free ports are used where possible. A fixed port on the developer's machine is often a problem, because it
+   clashes with what already runs there; a host port is fixed only when something outside the stack has to know it in
+   advance, and then it can be changed.
 
 Where the stack falls short of them today is in
 [`reviews/2026-12-25-goal-alignment.md`](reviews/2026-12-25-goal-alignment.md).
