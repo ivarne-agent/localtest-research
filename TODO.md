@@ -287,7 +287,7 @@ in place of the `{{origin}}/otlp` default above, which left a v9 app against loc
   `metrics.jsonl` in `telemetry/expression-validation-test/`), the v8 sample 3 of 3 (`ecf55621b72e141033f20bd3061c6e38`).
 - The default stack without `monitoring`: no published 4317, and neither app gets `OTEL_EXPORTER_OTLP_ENDPOINT`.
 - Not run: an app in `--mode container` on the stack (golden and unit tests, and the TCP check above); an Aspire AppHost
-  (unit and golden level only: `dotnet test` 228 of 228).
+  (unit and golden level only: `dotnet test` 255 of 255 after the rebase onto main).
 
 **Open, for the owner.**
 - The trace stays split at the app's door (app-lib's `ConfigureRootRequestPropagation`, by design upstream). Joining it

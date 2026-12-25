@@ -73,9 +73,11 @@ public sealed class AppTests
     [InlineData(9)]
     public async Task TheAppSendsOtlpOverGrpcToTheDashboard(int runtimeVersion)
     {
-        var model = SampleModel.Build(configureApp: options => options.RuntimeVersion = runtimeVersion);
+        using var v9 = runtimeVersion == 9 ? LocalRunApps.Write("v9-exact") : null;
+        var model = SampleModel.Build(withApp: v9 is null);
+        var app = v9 is null ? model.App! : model.Builder.AddAltinnApp(model.Localtest, v9.Project);
 
-        var environment = await model.RawEnvironment(model.App!.Resource);
+        var environment = await model.RawEnvironment(app.Resource);
 
         Assert.True(environment.ContainsKey("OTEL_EXPORTER_OTLP_ENDPOINT"));
         Assert.Equal("grpc", environment["OTEL_EXPORTER_OTLP_PROTOCOL"]);
