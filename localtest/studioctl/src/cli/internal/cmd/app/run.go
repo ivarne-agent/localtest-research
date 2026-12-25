@@ -274,6 +274,7 @@ func (s *Service) nativeStackRun(ctx context.Context, appPath string) (*stackRun
 		return nil, nil //nolint:nilnil // nil is "no localtest-v2", not a failure.
 	}
 	state := v2.State
+	// v8 compatibility: the traversal only app-lib 8's AccessTokenClient reads (accessTokenSigning).
 	appRoot, err := physicalPath(appPath)
 	if err != nil {
 		return nil, fmt.Errorf("resolve app path: %w", err)
@@ -566,6 +567,7 @@ func onStackNetwork(cfg *types.ContainerConfig, state localtestv2.State, appID s
 	for _, host := range hosts {
 		cfg.ExtraHosts = append(cfg.ExtraHosts, host+":"+hostGateway)
 	}
+	// v8 compatibility: the certificate directory, which only a v8 app's AccessTokenSettings__* point at.
 	cfg.Volumes = append(cfg.Volumes, types.VolumeMount{
 		HostPath:       state.CertificateDir,
 		ContainerPath:  containerCertificateDir,
