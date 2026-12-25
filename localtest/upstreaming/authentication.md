@@ -13,7 +13,8 @@
   `Altinn.Authorization.ServiceDefaults` 6.0.0), so service discovery and OTLP export come from the shared library; its
   changes are in [`authorization-utils.md`](authorization-utils.md).
 - Localtest modifications: 2 directive sites under `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/`
-  (`AuthenticationHost.cs`, `Controllers/AuthenticationController.cs`), the composition
+  (`AuthenticationHost.cs`, `Controllers/AuthenticationController.cs`) and 1 in `src/pkgs/JWTCookieAuthentication/`
+  (`JwtCookie/JwtCookieHandler.cs`), the composition
   `fakes/LocaltestAuthenticationExtensions.cs` with `fakes/LocaltestAuthenticationOptions.cs`, the seeded clients
   `fakes/LocaltestOidcClients.cs`, the level table `fakes/Login/`, the key providers `fakes/Keys/`, the trusted
   Maskinporten instances `fakes/Maskinporten/` (TODO.md task 67), the in-memory
@@ -57,6 +58,25 @@ targets `https://local.altinn.cloud` and keeps `Secure` cookies, so the http ite
   - Upstream: none found.
   - Detail: [`../../planned-components/authentication/production-authentication-analysis.md`](../../planned-components/authentication/production-authentication-analysis.md),
     the "Upstream and Maskinporten metadata" row.
+
+- [ ] **The JWT cookie handler honours `RequireHttpsMetadata` for the OIDC providers' metadata too.**
+      `JwtCookieHandler.GetOidcConfiguration` in `src/pkgs/JWTCookieAuthentication/` builds its per-provider
+      `ConfigurationManager` with `new HttpDocumentRetriever()` (`RequireHttps` true), while
+      `JwtCookiePostConfigureOptions` builds the handler's own one with `RequireHttps = options.RequireHttpsMetadata`,
+      which `AuthenticationHost` sets to false in Development. Use `Options.RequireHttpsMetadata` in both. One line;
+      production, where the option stays true, is unchanged.
+  - Why: the handler runs on every request and reads a bearer token too; a token whose `iss` is a configured provider's
+    (an ID-porten token sent to `exchange/id-porten`) makes it fetch that provider's metadata, and in Development
+    against an http provider (localtest's fake ID-porten, or upstream's own Mockporten if it is ever served over http)
+    the fetch threw `IDX20108` and the authentication middleware answered 500 before the exchange ran. Upstreamable:
+    a consistency fix inside upstream's own Development switch, not a localtest convention.
+  - Size: small.
+  - Removes: the `JwtCookieHandler.cs` site (UPSTREAM.md's site table). The public URL for
+    `OidcProviders:idporten:WellKnownConfigEndpoint` in `fakes/LocaltestAuthenticationExtensions.cs` stays: the handler
+    fetches outside the HTTP client factory, so a service name does not resolve there.
+  - Upstream: none found (searched altinn-auth issues and pull requests, 2026-12-25); the line is unchanged on `main`
+    at `6b3436e` (2026-12-23).
+  - Detail: [`../components/authentication/README.md`](../components/authentication/README.md), "Directive sites", 4.
 
 - [ ] **A setting for the `Secure` attribute on the cookies Authentication writes.** Production hard-codes
       `Secure = true` in twelve places in four files: `AltinnPartyId`, `AltinnPartyUuid`, `AltinnStudioRuntime` and

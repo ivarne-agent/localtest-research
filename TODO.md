@@ -375,14 +375,18 @@ local Maskinporten client", "Which Maskinporten tokens the stack trusts") and Au
   `epost:selvregistrert.bruker@example.com`, which the app header shows. Both tests of the spec fail on that assertion
   alone (2026-12-02); the instance is created. The other 43 `frontend-test` specs pass (255 of 258 tests, 1 pending),
   with Storage at altinn-storage#1235 and every scope check in Enforce.
-- **Authentication's `exchange/id-porten` answers 500.** Production Authentication fetches the fake ID-porten's
-  discovery document (`http://localtest/localtest/api/idporten/.well-known/openid-configuration`) through IdentityModel's
-  `ConfigurationManager`, which refuses http (`IDX20108`, `RequireHttps`); `LocaltestSigningKeysRetriever` covers the
-  sign-in's key fetch, not this one (2026-12-02). So there is no user token without `altinn:portal/enduser`: every
-  sign-in gets Authentication's `DefaultPortalScopes`. Workaround used for altinn-storage#1235's log check: re-sign a
-  user token from `/Home/GetTestUserToken` with another `scope` claim using Authentication's development certificate
-  (`vendor/.../Altinn.Platform.Authentication/jwtselfsignedcert.pfx`, password in its `appsettings.json`), whose key is
-  the one in Authentication's JWKS.
+- **Authentication's `exchange/id-porten` answers 500: fixed (2026-12-25, branch `fix-idporten-exchange`, not yet
+  pinned).** The cause was not the exchange's own key fetch (that goes through `LocaltestSigningKeysRetriever`) but the
+  JwtCookie handler in front of it: it reads the bearer token, finds the fake ID-porten's issuer among the OIDC
+  providers and fetches that provider's metadata with its own `new HttpDocumentRetriever()`
+  (`vendor/src/pkgs/JWTCookieAuthentication/.../JwtCookieHandler.cs:275-278`, called at `:149`, rethrown at `:256`), so
+  the authentication middleware answered 500. Now a directive site there takes `RequireHttps` from the handler's
+  `RequireHttpsMetadata` (false in Development, as upstream already does for its own metadata; upstreamable, see
+  `localtest/upstreaming/authentication.md`), and `OidcProviders:idporten:WellKnownConfigEndpoint` is the public URL
+  (that fetch is outside the client factory, so a service name does not resolve). The fake ID-porten's access token now
+  carries the `authorize` request's `scope` (`openid` when none), so a user token with any scope is the picker's form
+  post, the fake's `token` and `exchange/id-porten` (the authentication smoke test's `idp_token`; the component
+  README). The browser sign-in still gets `DefaultPortalScopes`. Smoke test 39 to 43 ok on the stack.
 - **Task 62, generated database passwords.** Under Aspire, DCP itself runs `podman create … -e KEY=VALUE` (the
   containers' environment), so the values are in that command line for its lifetime; the package could move the
   password variables to an owner-only `--env-file` of its own (with a digest variable so a changed file still recreates
