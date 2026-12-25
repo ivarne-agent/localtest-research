@@ -47,7 +47,12 @@ the Altinn inbox on `http://af.local.altinn.cloud:8000`, and `--with access-mana
 a test user sees their parties, roles and access packages and delegates them, on
 `http://am.ui.local.altinn.cloud:8000/accessmanagement/ui`. Both need `studioctl env hosts add`. While the
 access-management group runs, an app's party switch on the way to the inbox and its access management link go to the
-GUI. A request to a service whose group is off answers `503` with the `env up` command that starts it.
+GUI. `--with platform-proxy` runs the platform proxy, which adds the platform access token and subscription key that
+apps on the v9 app libraries no longer send, at each registered app's own route,
+`http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/<api>/`. A v9 app whose platform endpoints go there gets
+its calls to production Register and Profile accepted; one whose endpoints go to the platform directly gets `403`.
+This studioctl does not yet give a v9 app those endpoints (its runtime directory needs a newer studioctl); a v8 app
+signs its own token and calls the platform directly either way. A request to a service whose group is off answers `503` with the `env up` command that starts it.
 
 ## Minimal mode
 

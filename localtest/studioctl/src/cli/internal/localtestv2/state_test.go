@@ -157,3 +157,27 @@ func TestWithoutAStateFileTheContainerRuntimeIsNotAsked(t *testing.T) {
 		t.Fatalf("got %+v, %v, want nothing recorded", v2, err)
 	}
 }
+
+// The platform proxy is part of a stack started with its group, not of the default stack or minimal mode; the answer
+// comes from the manifest's containers, so it follows the container if it moves to another group.
+func TestRunsFollowsTheManifestsGroups(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		state localtestv2.State
+		want  bool
+	}{
+		{localtestv2.State{}, false},
+		{localtestv2.State{Groups: []string{"receipt"}}, false},
+		{localtestv2.State{Groups: []string{localtestv2.PlatformProxyContainer}}, true},
+		{localtestv2.State{Groups: []string{localtestv2.PlatformProxyContainer}, Minimal: true}, false},
+	}
+	for _, c := range cases {
+		if got := c.state.Runs(localtestv2.PlatformProxyContainer); got != c.want {
+			t.Errorf("Runs(%s) with %+v = %v, want %v", localtestv2.PlatformProxyContainer, c.state, got, c.want)
+		}
+	}
+	if !(localtestv2.State{}).Runs("storage") || !(localtestv2.State{Minimal: true}).Runs("storage") ||
+		(localtestv2.State{Minimal: true}).Runs("register") {
+		t.Error("Runs disagrees with the default and minimal groups")
+	}
+}

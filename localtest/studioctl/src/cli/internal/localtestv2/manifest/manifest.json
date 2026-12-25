@@ -7,6 +7,7 @@
     { "name": "correspondence", "containers": ["correspondence"] },
     { "name": "arbeidsflate", "containers": ["arbeidsflate"] },
     { "name": "access-management", "containers": ["access-management-ui"] },
+    { "name": "platform-proxy", "containers": ["platform-proxy"] },
     { "name": "monitoring", "containers": ["grafana", "otel-collector"] }
   ],
   "public": { "host": "local.altinn.cloud", "port": 8000, "subdomains": ["pdf", "workflow-engine", "app-frontend", "af", "am.ui"] },
@@ -333,6 +334,21 @@
         "PlatformSettings__OpenIdWellKnownEndpoint": "{{origin}}/authentication/api/v1/openid/"
       },
       "dependsOn": ["access-management", "authentication", "authorization"]
+    },
+    "platform-proxy": {
+      "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy",
+      "tag": "sha-cb7a254",
+      "port": 5040,
+      "healthPort": 5041,
+      "health": "/health/live",
+      "envs": {
+        "PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM": "true",
+        "PLATFORM_PROXY_LOCAL_APPS_URL": "http://localtest:8080/localtest/api/apps",
+        "PLATFORM_PROXY_SERVICEOWNER": "ttd",
+        "PLATFORM_PROXY_UPSTREAM_URL": "{{origin}}",
+        "POD_NAMESPACE": "platform-proxy"
+      },
+      "dependsOn": ["localtest", "authentication"]
     },
     "victoria-metrics": {
       "registry": "docker.io/victoriametrics/victoria-metrics",

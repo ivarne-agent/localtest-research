@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"altinn.studio/devenv/pkg/container"
@@ -55,6 +56,22 @@ type State struct {
 	// Minimal is set when the environment runs in minimal mode (env up --minimal): the minimal group, the front door
 	// emulating the rest of the default group, nothing persisted.
 	Minimal bool `json:"minimal,omitempty"`
+}
+
+// PlatformProxyContainer is the platform proxy (task 71), which adds a v9 app's platform access token and subscription
+// key, as the platform proxy of a runtime cluster does. While the stack runs it, the runners point a v9 app's platform
+// endpoints at its route on the front door.
+const PlatformProxyContainer = "platform-proxy"
+
+// Runs reports whether the environment's stack has the container: the containers its mode's group (default or minimal)
+// and the optional groups it was started with start, with what they depend on. Decided from the containers, not from a
+// group's name, so that moving a container between groups in the manifest is the only change.
+func (s State) Runs(name string) bool {
+	groups := []string{manifest.MinimalGroup}
+	if !s.Minimal {
+		groups = append([]string{manifest.DefaultGroup}, s.Groups...)
+	}
+	return slices.Contains(manifest.MustDefault().Select(groups), name)
 }
 
 // CertificatePath is the host path of the shared test certificate.

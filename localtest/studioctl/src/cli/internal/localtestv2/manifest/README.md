@@ -60,6 +60,15 @@ exports exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set
 Management's API, `access-management`, is in `default`, so the group's name is the API's container name too. A group
 and a container may share a name.
 
+`platform-proxy` is the platform proxy (task 71 of the research repository): the runtime clusters' proxy from
+`src/Runtime/platform-proxy`, built with a `localtest` tag that gives it its Kubernetes objects without Kubernetes. It
+adds a v9 app's platform access token and subscription key, which the v9 app libraries no longer send. A v9 app reaches
+it at its own route on the front door, `{{origin}}/platform-proxy/<org>/<app>/<api>/`, which names the app to the
+proxy. This copy of studioctl cannot start a v9 app of the monorepo's main (those read their platform endpoints from a
+runtime directory, which only a later studioctl writes), so nothing points an app there yet; the runner change that
+will, after a re-base, decides from whether the running stack has the `platform-proxy` container (`State.Runs`), not
+from the group's name, so moving the container into `default` stays a change to `groups` alone.
+
 One group implying another is a dependency, not a group rule: `--with correspondence` starts Dialogporten's WebApi,
 Service host and Redis because Correspondence depends on them (it creates its dialogs through the WebApi, and the
 Service host publishes their events), not the GraphQL host or the adapter.
@@ -114,6 +123,7 @@ A map from the container's name to:
 | `caBundle`     | `true` for a container that trusts the host's CA bundle: when the host has one (`STUDIO_CA_BUNDLE`), the runner mounts a copy read-only at `/tmp/studio-ca-bundle.pem` and sets `STUDIO_CA_BUNDLE` to that path, see [What the runner adds](#what-the-runner-adds). For images that import the variable themselves (pdf3); the container's `envs` must not set it                                                                                              |
 | `port`         | The container's HTTP (or TCP) port; default 8080                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `health`       | An HTTP path answering 200 when healthy (default `/health`), or `"tcp"` for a port that accepts connections (Postgres, Redis)                                                                                                                                                                                                                                                                                                                                  |
+| `healthPort`   | The port of an HTTP `health` when the image answers it on another port than `port` (the platform proxy: `port` 5040 forwards every path, its probes are on 5041); default `port`. The `services__` variable keeps `port`                                                                                                                                                                                                                                       |
 
 Nothing else is allowed (an unknown key is an error): no descriptions, routes, host ports, commands, health-check
 commands or build information. A container's notes belong in its component's README; a command belongs in its image

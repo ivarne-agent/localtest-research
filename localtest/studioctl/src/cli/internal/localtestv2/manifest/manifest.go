@@ -103,6 +103,9 @@ type Container struct {
 	DependsOn []string `json:"dependsOn"`
 	// Port is the container port the health check and the services__ variables use. Zero is DefaultPort.
 	Port int `json:"port"`
+	// HealthPort is the port of the health check when the image answers it on another port than Port (the platform
+	// proxy: its apps' port forwards every path, its probes are on a port of their own). Zero is Port.
+	HealthPort int `json:"healthPort"`
 	// CABundle marks a container that trusts the host's CA bundle (STUDIO_CA_BUNDLE) when the host has one: the
 	// runner mounts a copy of it read-only at cabundle.ContainerPath and sets the variable there. For images that read the variable themselves
 	// (pdf3's Chromium, whose NSS store ignores the system's).
@@ -130,6 +133,14 @@ func (c Container) HTTPPort() int {
 		return DefaultPort
 	}
 	return c.Port
+}
+
+// HealthCheckPort is the port the health check uses: HealthPort, or the container's port.
+func (c Container) HealthCheckPort() int {
+	if c.HealthPort == 0 {
+		return c.HTTPPort()
+	}
+	return c.HealthPort
 }
 
 // HealthCheck is the container's health, with the default applied: an HTTP path, or HealthTCP.
@@ -520,6 +531,9 @@ func checkImage(c Container) error {
 	}
 	if c.Port < 0 || c.Port > maxPort {
 		return fmt.Errorf("%w: port %d", errValue, c.Port)
+	}
+	if c.HealthPort < 0 || c.HealthPort > maxPort || (c.HealthPort != 0 && c.Health == HealthTCP) {
+		return fmt.Errorf("%w: healthPort %d (an HTTP health's port, not a tcp one's)", errValue, c.HealthPort)
 	}
 	if c.Health != "" && c.Health != HealthTCP && !strings.HasPrefix(c.Health, "/") {
 		return fmt.Errorf("%w: health %q is neither a path nor %q", errValue, c.Health, HealthTCP)

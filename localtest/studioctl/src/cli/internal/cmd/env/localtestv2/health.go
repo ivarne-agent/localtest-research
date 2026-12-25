@@ -55,7 +55,7 @@ type healthTarget struct {
 
 func healthTargetOf(name string) healthTarget {
 	c := stack().Containers[name]
-	return healthTarget{name: name, path: c.HealthCheck(), port: c.HTTPPort(), tcp: !c.IsHTTP()}
+	return healthTarget{name: name, path: c.HealthCheck(), port: c.HealthCheckPort(), tcp: !c.IsHTTP()}
 }
 
 // String describes the check: "tcp postgres:5432" or "http://storage:5010/health".

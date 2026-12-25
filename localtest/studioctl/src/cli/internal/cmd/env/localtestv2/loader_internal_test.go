@@ -224,13 +224,16 @@ func TestResolveGroups(t *testing.T) {
 		"everything": gc(
 			[]string{"everything"},
 			nil,
-			[]string{"access-management", "arbeidsflate", "correspondence", "dialogporten", "monitoring", "receipt"},
+			[]string{
+				"access-management", "arbeidsflate", "correspondence", "dialogporten", "monitoring", "platform-proxy",
+				"receipt",
+			},
 			nil,
 		),
 		"everything but one": gc(
 			[]string{"everything"},
 			[]string{"dialogporten"},
-			[]string{"access-management", "arbeidsflate", "correspondence", "monitoring", "receipt"},
+			[]string{"access-management", "arbeidsflate", "correspondence", "monitoring", "platform-proxy", "receipt"},
 			nil,
 		),
 		"without what is off": gc(nil, []string{"receipt"}, nil, nil),
@@ -249,7 +252,14 @@ func TestResolveGroups(t *testing.T) {
 func TestTheGroupNames(t *testing.T) {
 	t.Parallel()
 	want := []string{
-		"dialogporten", "receipt", "correspondence", "arbeidsflate", "access-management", "monitoring", GroupEverything,
+		"dialogporten",
+		"receipt",
+		"correspondence",
+		"arbeidsflate",
+		"access-management",
+		"platform-proxy",
+		"monitoring",
+		GroupEverything,
 	}
 	if got := GroupNames(); !slices.Equal(got, want) {
 		t.Fatalf("GroupNames() = %v, want %v", got, want)
@@ -437,5 +447,16 @@ func TestAnUpWithOtherGroupsOrImagesChangesTheRunningEnvironment(t *testing.T) {
 		if err != nil || got != tc.want {
 			t.Errorf("%s: Changed() = %v, %v; want %v", tc.name, got, err, tc.want)
 		}
+	}
+}
+
+// The platform proxy's probe goes to its health port, not to the port the front door forwards to.
+func TestTheHealthCheckGoesToTheHealthPort(t *testing.T) {
+	t.Parallel()
+	if got := healthTargetOf("platform-proxy").String(); got != "http://platform-proxy:5041/health/live" {
+		t.Fatalf("platform-proxy's health check %s", got)
+	}
+	if got := healthTargetOf("storage").String(); got != "http://storage:5010/health" {
+		t.Fatalf("storage's health check %s", got)
 	}
 }

@@ -16,12 +16,12 @@ func TestTheEmbeddedManifestParses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Names()) != 29 {
-		t.Fatalf("%d containers, want 29", len(m.Names()))
+	if len(m.Names()) != 30 {
+		t.Fatalf("%d containers, want 30", len(m.Names()))
 	}
 	want := []string{
 		DefaultGroup, MinimalGroup, "dialogporten", "receipt", "correspondence", "arbeidsflate", "access-management",
-		"monitoring",
+		"platform-proxy", "monitoring",
 	}
 	if got := m.GroupNames(); !slices.Equal(got, want) {
 		t.Fatalf("groups %v, want %v", got, want)
@@ -116,6 +116,14 @@ func TestParseRefusesAnInvalidManifest(t *testing.T) {
 		"empty tag":         {func(m map[string]any) { containerNamed(m, "storage")["tag"] = " " }, errValue},
 		"port out of range": {func(m map[string]any) { containerNamed(m, "storage")["port"] = 70000 }, errValue},
 		"negative port":     {func(m map[string]any) { containerNamed(m, "storage")["port"] = -1 }, errValue},
+		"health port out of range": {
+			func(m map[string]any) { containerNamed(m, "platform-proxy")["healthPort"] = 70000 },
+			errValue,
+		},
+		"health port of a tcp health": {
+			func(m map[string]any) { containerNamed(m, "redis")["healthPort"] = 6380 },
+			errValue,
+		},
 		"health neither a path nor tcp": {
 			func(m map[string]any) { containerNamed(m, "storage")["health"] = "health" },
 			errValue,
@@ -389,5 +397,27 @@ func TestTheResearchImagesShareOnePin(t *testing.T) {
 	}
 	if len(tags) != 1 {
 		t.Fatalf("research image tags %v, want one", tags)
+	}
+}
+
+// The platform proxy answers its probes on a port of its own: the health check goes there, the services__ variable to
+// the apps' port.
+func TestTheHealthCheckUsesTheHealthPort(t *testing.T) {
+	t.Parallel()
+	m, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := m.Containers["platform-proxy"]
+	if proxy.HTTPPort() != 5040 || proxy.HealthCheckPort() != 5041 || proxy.HealthCheck() != "/health/live" {
+		t.Fatalf(
+			"platform-proxy: port %d, health %d %s",
+			proxy.HTTPPort(),
+			proxy.HealthCheckPort(),
+			proxy.HealthCheck(),
+		)
+	}
+	if storage := m.Containers["storage"]; storage.HealthCheckPort() != storage.HTTPPort() {
+		t.Fatalf("storage's health port %d, want its port %d", storage.HealthCheckPort(), storage.HTTPPort())
 	}
 }
