@@ -67,7 +67,8 @@ Kubernetes. It adds a v9 app's platform access token and subscription key, which
 An app reaches it at its own route on the front door, `{{origin}}/platform-proxy/<org>/<app>/<api>/`, which names the
 app to the proxy; its probes are on a port of their own (`healthPort`). In minimal mode the front door emulates it, so
 the route is the same in both modes, and the app runner writes a v9 app's platform API endpoints there whenever it runs
-against localtest-v2 (`platformAPIBase` in `internal/cmd/app/env.go`). A v8 app keeps calling the platform directly.
+against localtest-v2 (`platformAPIBase` in `internal/cmd/app/env.go`), and a v8 app's in its environment. It signs as
+the stack's service owner, `{{serviceOwner}}` (`public.serviceOwner`, `env up --service-owner`).
 
 One group implying another is a dependency, not a group rule: `--with correspondence` starts Dialogporten's WebApi,
 Service host and Redis because Correspondence depends on them (it creates its dialogs through the WebApi, and the
@@ -82,8 +83,11 @@ The public origin's defaults and the dedicated subdomains of its host, which liv
 | `host`       | The default public host (`local.altinn.cloud`): lower-case letters, digits and hyphens in dot-separated labels, no IP                                                            |
 | `port`       | The default public port (8000), the front door's published port                                                                                                                  |
 | `subdomains` | The dedicated subdomains, in order (`pdf`, `workflow-engine`, `app-frontend`, `af`, `am.ui`): each is `<sub>.<host>` on the port; one or more labels (`am.ui`, production's two) |
+| `serviceOwner` | The default service owner the stack serves (`ttd`): 1 to 40 lower-case letters and digits, upstream's `serviceowner.Parse` rule |
 
-`env up --host <name> --port <n>` (studioctl) and `PublicHost`/`PublicPort` (Aspire) replace the host and port. The
+`env up --host <name> --port <n>` (studioctl) and `PublicHost`/`PublicPort` (Aspire) replace the host and port;
+`env up --service-owner <org>` and `ServiceOwner` the service owner (one per stack, as a runtime cluster serves one: the
+platform proxy signs as it, the runners and the front door refuse apps of other orgs; the owner, 2026-12-26). The
 runtimes map the host and every listed subdomain to the host gateway inside the containers and check that a custom host's
 names resolve to loopback; the front door gets the list (`Localtest__PublicSubdomains`) and routes each subdomain it
 knows, refusing to start on one it does not. A known subdomain left out of the list turns its route off.
@@ -100,6 +104,7 @@ password through `{{password:<role>}}`, [below](#database-users-and-passwords)):
 | `{{port}}`         | `<port>`                     |
 | `{{origin:<sub>}}` | `http://<sub>.<host>:<port>` |
 | `{{host:<sub>}}`   | `<sub>.<host>`               |
+| `{{serviceOwner}}` | the stack's service owner    |
 
 `<sub>` must be in `public.subdomains`. Any other `{{…}}` (an unknown name, an unlisted subdomain, `{{port:<sub>}}`, an
 unclosed `{{`) is a manifest error naming the container and the key. Nothing else is substituted: single braces

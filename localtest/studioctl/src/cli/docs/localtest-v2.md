@@ -57,7 +57,13 @@ subscription key that apps on the v9 app libraries no longer send. Each register
 calls to production Register and Profile accepted, one whose endpoints go to the platform directly gets `403`. In
 minimal mode the front door answers the same route itself, from the services it emulates. `studioctl run` and
 `studioctl app env` write a v9 app's platform endpoints there, in its runtime directory, whenever it runs against
-localtest-v2, in both modes; a v8 app signs its own token and calls the platform directly.
+localtest-v2, in both modes, and a v8 app's in its environment (it still signs its own token, which the proxy
+replaces).
+
+A stack serves one service owner, as a runtime cluster does: `env up -r localtest-v2 --service-owner <org>` (default
+`ttd`; `env status` shows it). The proxy signs for that owner's apps; `studioctl run` and `app env` refuse an app of
+another org with the command that starts the stack for it, and the front door answers its proxy route with the same
+message. A running stack keeps its service owner; another value recreates the proxy and the front door.
 
 ## Minimal mode
 

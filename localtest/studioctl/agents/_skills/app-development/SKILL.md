@@ -254,7 +254,9 @@ Altinn Studio platform components.
   monitoring group's collector the same way, and Grafana shows it. See "Telemetry files in minimal mode" below.
 - Against `localtest-v2`, `studioctl run` and `app env` give a v9 app its platform APIs at its own route through the
   platform proxy, `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/`, which adds the platform access token
-  that the platform's APIs require and v9 app libraries no longer send. The proxy signs for `ttd` only.
+  that the platform's APIs require and v9 app libraries no longer send; v8 apps get the same route. The stack serves one
+  service owner (`env up -r localtest-v2 --service-owner <org>`, default `ttd`): `run` refuses an app of another org
+  and says which command starts the stack for it.
 - `studioctl env up -r localtest-v2 --host <name> --port <n>` runs the stack on `http://<name>:<n>` instead of
   `http://local.altinn.cloud:8000`, and `--port 0` picks a free port. `env status` prints where it serves the platform, and `run`,
   `app env` and the other `env` commands use it. `run --mode container` is refused there, since it works only at the
