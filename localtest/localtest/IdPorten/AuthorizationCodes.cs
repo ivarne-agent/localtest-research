@@ -34,4 +34,5 @@ public sealed record AuthorizationGrant(
     string ClientId,
     string RedirectUri,
     string? Nonce,
-    string? CodeChallenge);
+    string? CodeChallenge,
+    string? Scope = null);

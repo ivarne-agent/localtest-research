@@ -58,6 +58,7 @@ public static class IdPortenApi
                 ["nonce"] = query["nonce"],
                 ["code_challenge"] = query["code_challenge"],
                 ["code_challenge_method"] = query["code_challenge_method"],
+                ["scope"] = query["scope"],
             };
             return Results.Content(PickerPage(users, hidden, level.Number, notice), "text/html; charset=utf-8");
         });
@@ -121,7 +122,8 @@ public static class IdPortenApi
                 form["client_id"].ToString(),
                 redirectUri,
                 NullIfEmpty(form["nonce"]),
-                NullIfEmpty(form["code_challenge"])));
+                NullIfEmpty(form["code_challenge"]),
+                NullIfEmpty(form["scope"])));
             // iss as ID-porten sends it (RFC 9207); Authentication checks it when its provider has ValidateCallbackIssuer.
             return Results.Redirect(QueryHelpers.AddQueryString(redirectUri, new Dictionary<string, string?> { ["code"] = code, ["state"] = state, ["iss"] = settings.Issuer }));
         });
@@ -203,11 +205,11 @@ public static class IdPortenApi
             {
                 WriteCommon(writer, settings, grant, now);
                 writer.WriteString("client_id", grant.ClientId);
-                writer.WriteString("scope", "openid");
+                writer.WriteString("scope", grant.Scope ?? "openid");
                 writer.WriteString("token_type", "Bearer");
             });
             return Results.Json(
-                new TokenResponse(idToken, accessToken, "Bearer", (int)TokenLifetime.TotalSeconds, "openid"),
+                new TokenResponse(idToken, accessToken, "Bearer", (int)TokenLifetime.TotalSeconds, grant.Scope ?? "openid"),
                 LocaltestJsonContext.Default.TokenResponse);
         });
     }
