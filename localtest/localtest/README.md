@@ -100,10 +100,10 @@ In order:
    sub-path, `GF_SERVER_SERVE_FROM_SUB_PATH`); `/otlp/` → `otlp`, a role rather than a container: the
    runner announces whichever OTLP receiver runs as `services__otlp__http__0` (studioctl: the monitoring group's
    `otel-collector`, or minimal mode's `otel-files`, which writes JSON Lines files), at its OTLP/HTTP port, with the
-   prefix removed (`/otlp/v1/traces` arrives as `/v1/traces`), for a program on the host that sends OTLP over HTTP with
-   `OTEL_EXPORTER_OTLP_ENDPOINT={origin}/otlp`. The runners point apps elsewhere: at the receiver's gRPC port, published
-   on loopback (task 54; a v9 app sends gRPC only, which needs HTTP/2 that this plain-HTTP/1.1 front door does not
-   speak). `/grafana/` is the `monitoring` group's (studioctl's
+   prefix removed (`/otlp/v1/traces` arrives as `/v1/traces`): OTLP over HTTP on the public origin, for a program that
+   cannot send gRPC, such as a browser or a script (`OTEL_EXPORTER_OTLP_ENDPOINT={origin}/otlp`, `http/protobuf`). It
+   needs no host port of its own. The apps get the gRPC receiver instead: its gRPC port, published on a free loopback
+   port (task 54; a v9 app sends gRPC only, which needs HTTP/2 that this plain-HTTP/1.1 front door does not speak). `/grafana/` is the `monitoring` group's (studioctl's
    `--with monitoring`); so is `otlp` in the 503's group: minimal mode always runs its receiver, so only the default
    stack without the group has none. Paths are passed on unchanged except for the GraphQL and OTLP rewrites.
 7. Anything else: `404` with the text "No app is registered for this path. Start it with studioctl run or an Aspire

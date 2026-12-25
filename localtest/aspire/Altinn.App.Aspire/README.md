@@ -243,6 +243,23 @@ interface. With the tunnel on, nothing is changed. Trade-off: the OTLP port is o
 dashboard's OTLP API key (anyone who can reach the port and has the key can send telemetry; with
 `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true` anyone at all).
 
+**Ports (goal 5, free ports where possible).** The package publishes no port for telemetry: the dashboard is the
+receiver, and its OTLP ports are Aspire's, allocated per run unless `ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL` names one (the
+variables of [Use](#use) fix it at 18889, which any free port can replace; a fixed one keeps the persistent containers,
+whose environment holds the address, from being recreated on every run). Aspire gives each app and container the
+address itself, so nothing outside the stack has to know it. studioctl's receiver is published on a free loopback port
+too, which `env up` picks ([docs/localtest-v2.md](../../studioctl/src/cli/docs/localtest-v2.md#the-apps-telemetry));
+the manifest's `otlpReceiver.published` is read and not used here. `ModelTests.OnlyTheLocaltestContainerPublishesAPort`
+holds that the package publishes nothing else.
+
+**The front door's `/otlp`** (OTLP over HTTP on the public origin, for a browser or a script) answers 503 "not
+running" under the package: no `services__otlp__http__0` is announced, since no receiver container runs. Announcing
+the dashboard's OTLP/HTTP endpoint there is not small: that endpoint exists only when the AppHost sets
+`ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL` (Aspire 13.6 has no default for it), the dashboard refuses an export without
+its `x-otlp-api-key` header unless it runs unsecured (the front door forwards requests unchanged, so it would have to
+add the header from a setting of its own, an image change), a browser needs the dashboard's CORS setting as well, and
+the persistent front door's environment would then hold the port (an allocated one recreates it every run).
+
 **TLS.** With the variables of [Use](#use) the OTLP endpoint is plain HTTP, so nothing needs a certificate. With a
 trusted development certificate the dashboard's OTLP endpoint is https; Aspire 13.6 then appends the development
 certificate to each container's OpenSSL trust (`SSL_CERT_DIR`, its default `Append` scope), which .NET and Go read and

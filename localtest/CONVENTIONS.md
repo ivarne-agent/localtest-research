@@ -119,7 +119,7 @@ so a locally built image given to `Tag` needs a `sha-…` tag, or the pull fails
 | Volumes | `localtest-v2-<id>` for each manifest volume id | `altinn-localtest-<id>`: its own, not studioctl's |
 | Certificate | the certificate mounts below | the same |
 | Start order and health | `dependsOn`; each container's check runs in a short-lived probe container (the Postgres image's bash over `/dev/tcp`) before what depends on it starts | `WaitFor`; the same bash probe through `exec` in the Postgres container |
-| Published ports | only `localtest`'s 8080, as the public port (8000, `--port`) on every interface | the same (`PublicPort`, 0 allocated by Aspire); Postgres on a loopback port only with `PostgresHostPort` |
+| Published ports | `localtest`'s 8080, as the public port (8000, `--port`) on every interface; the running OTLP receiver's gRPC port on a free loopback port ([Host ports](#host-ports)) | the front door alike (`PublicPort`, 0 allocated by Aspire); no receiver (the dashboard's ports are Aspire's); Postgres on a loopback port only with `PostgresHostPort` |
 | Public origin | `--host`, `--port` (0 picks a free port), recorded in the state file | `PublicHost`, `PublicPort` on both option classes |
 | A build from source | `--dev-<container>[=<path>]` | none (`Tag` naming a locally built image, which needs a `sha-…` tag: any other is pulled) |
 | Minimal mode | `--minimal` ([Minimal mode](#minimal-mode)) | `AddAltinnLocaltestMinimal()`, its own resource type |
@@ -360,12 +360,49 @@ OCI images drop it, so the runtimes do the check themselves (see [The runtimes](
 | `postgres` | 5432 | `tcp` |
 | `redis` | 6379 | `tcp` |
 | `victoria-metrics` 8428, `victoria-traces` 10428, `victoria-logs` 9428 (upstream images) | own port | `/health` (default) |
-| `otel-collector`, `otel-files` (upstream image; OTLP receivers, `otlpReceiver`) | 4318 (OTLP/HTTP; gRPC on 4317, published on the host's loopback 4317 for the apps, `hostPort`) | `tcp` |
+| `otel-collector`, `otel-files` (upstream image; OTLP receivers, `otlpReceiver`) | 4318 (OTLP/HTTP; gRPC on 4317, published on a free loopback port for the apps, `published`) | `tcp` |
 | `grafana` (upstream image) | 3000 | `/api/health` |
 
 Each component image moves to 8080 in its own small change and the manifest drops its `port` then (section 7 of
 [`service-discovery.md`](../planned-components/service-discovery.md#7-port-and-health-convention) lists the change per
 image). pdf3 and the workflow engine are not built here and keep their values.
+
+## Host ports
+
+**Rule** (goal 5, the owner on 2026-12-25: "Add a project goal to use free ports when possible. Fixed ports are often
+problematic"). A port the stack binds on the developer's machine is a free one, chosen when the stack starts, unless
+something outside the stack has to know the number in advance, and then it has a default and an option to change it
+in both runners. A new host port:
+
+- is published on loopback (`127.0.0.1`) unless a container has to reach it through the host gateway (the public port);
+- is free when only the runner and what it starts need the number: studioctl picks it with `freePort` when the stack
+  starts and records it in the state file (as `--port 0` and the OTLP receiver's port), so that `app env`, `env status`
+  and a later `env up` read it there and a running container keeps it; the Aspire package leaves it to Aspire
+  (an endpoint without a port), which gives it to the resources that reference it;
+- is shown to whoever needs it (`env status`, the dashboard) rather than documented as a number;
+- when it is fixed, fails with a message that names the port and the option that moves it (studioctl's `errPortTaken`,
+  the package's `PortGuard`), never an obscure container-runtime error;
+- is listed in the table below, and the manifest names no host port number (a container's `published` says only that
+  the runner publishes it).
+
+**Inventory** (2026-12-25), every port either runner binds on the developer's machine:
+
+| Port | studioctl `env up -r localtest-v2` / `run` | Aspire package | Who needs the number | When it is taken |
+| --- | --- | --- | --- | --- |
+| Public port (front door) | 8000 on every interface, `--port`, `--port 0` picks a free one (recorded) | 8000 on every interface, `PublicPort`, 0 allocated by Aspire | the browser, bookmarks and the hosts-based public URLs: fixed by design, changeable | studioctl: `errPortTaken` names the port and `--port 0`; Aspire: `PortGuard` names the port and its holder. Alike |
+| OTLP receiver, gRPC (task 54) | the running receiver's 4317 on a **free** loopback port, picked by `env up`, recorded (`otlpHostPort`), shown by `env status` | none: the dashboard is the receiver | the apps, told by the runner (`AppOTLPEndpoint`; Aspire sets it) | free: cannot clash; a race between picking and binding names the port and says `env up` again picks another (was fixed 4317 until 2026-12-25, and a taken 4317 was reported as the public port) |
+| Aspire dashboard (UI, OTLP gRPC/HTTP, resource service) | none | Aspire's: allocated, unless the AppHost's variables fix them (the README's Linux setup: 18888, 18889, 18887); with the container tunnel off the OTLP endpoints listen on every interface | the browser (the AppHost prints the link), the containers and apps (Aspire tells them) | Aspire's own error |
+| The app (`studioctl run` native, `AddAltinnApp`) | free by default (`--random-host-port`, Kestrel port 0); 127.0.0.1, every interface while localtest-v2 runs (the front door reaches it through the host gateway); `--random-host-port=false` fixes 5005 | free (an unproxied endpoint Aspire allocates), every interface | the front door: studioctl-server and the package register it | free: cannot clash; fixed 5005: the app exits and the run says only that it exited before it was reachable |
+| The app, container mode (`--mode container`) | free on 127.0.0.1 by default, 5005 with `--random-host-port=false` | none | studioctl-server reads it back; the front door uses the alias on the network | the container runtime's error |
+| Postgres | none | only with `PostgresHostPort`, a fixed loopback port | the developer's `psql` | not checked (DCP's error) |
+| Frontend dev server (`--dev-frontend`, `WithFrontendDevServer`) | 8080, fixed in code, bound by the developer's own dev server | 8080, a parameter | the front door's route; the developer starts the server on it | nothing checks it: the route points at whatever answers |
+| studioctl-server | a unix socket, no port | none | the CLI | |
+| `/otlp` (OTLP over HTTP) | no host port: a route on the public origin, to the running receiver | no host port: answers 503 (no receiver announced) | a browser or a script | |
+| studioctl's login callback (`studioctl auth`) | a free loopback port | none | the browser redirect | |
+
+**Open** (not small in both runners): the frontend dev server's 8080 cannot be changed under studioctl (a
+`--dev-frontend` port option; Aspire has its parameter); `PostgresHostPort` has no free-port form and studioctl no
+Postgres port at all; a fixed app port (`--random-host-port=false`) fails without naming the port.
 
 ## The certificate
 
@@ -458,8 +495,9 @@ The platform values both setups get:
   CDN's logo, help illustration and postal codes);
 - OpenTelemetry only while a receiver runs (altinn-studio#21524), over OTLP/gRPC, the protocol a v9 app's contract fixes
   and app-lib 8's default (task 54): against localtest-v2 its OTLP receiver, the monitoring group's `otel-collector` or
-  minimal mode's `otel-files` (`localtestv2.State.AppOTLPEndpoint`): `http://127.0.0.1:4317` for an app on the host (the
-  receiver's gRPC port, published on loopback by its manifest `hostPort`, the same at any origin) and
+  minimal mode's `otel-files` (`localtestv2.State.AppOTLPEndpoint`): `http://127.0.0.1:<port>` for an app on the host (the
+  receiver's gRPC port, published on a free loopback port that `env up` picks and records, its manifest `published`,
+  the same at any origin) and
   `http://<receiver>:4317` for an app container on the stack's network; against the localtest runtime its collector;
   in the Aspire package Aspire's dashboard, which Aspire sets on every project. With it a v8 app gets
   `AppSettings__UseOpenTelemetry(Collector)=true` and `OTEL_METRIC_EXPORT_INTERVAL=15000` (a v9 app the contract's

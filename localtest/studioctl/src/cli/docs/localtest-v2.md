@@ -95,10 +95,12 @@ The data lives in the containers and goes with `env down`.
 While the stack runs an OTLP receiver (the monitoring group's collector, or minimal mode's `otel-files`), `studioctl run`
 and `app env` point the app at it over OTLP/gRPC, the protocol a v9 app's runtime version fixes and app-lib 8's default:
 
-- an app on the host: `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317`, the receiver's gRPC port, which the stack
-  publishes on loopback only (the manifest's `otlpReceiver.hostPort`). It is the same with `--host` and `--port`: it is
-  no public origin, and nothing in a browser reaches it. Another program that listens on port 4317 on the host stops
-  `env up` with that receiver;
+- an app on the host: `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:<port>`, the receiver's gRPC port, which the stack
+  publishes on loopback only, on a free port `env up` picks when the receiver starts and records in the state file
+  (the manifest's `otlpReceiver.published`). A running receiver keeps its port across `env up`; after `env down` it
+  may get another, and an app started before then learns it when it restarts. `env status`
+  shows it, for another program to point at. It is the same with `--host` and `--port`: it is no public origin, and
+  nothing in a browser reaches it. A collector of your own on 4317 does not get in the way;
 - an app container (`--mode container`): the receiver on the stack's network, `http://otel-collector:4317` or
   `http://otel-files:4317`;
 - a v9 app also gets its runtime version's `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, service name and resource attributes; a
@@ -106,8 +108,9 @@ and `app env` point the app at it over OTLP/gRPC, the protocol a v9 app's runtim
   `OTEL_METRIC_EXPORT_INTERVAL=15000`.
 
 Without a receiver (the default stack without `monitoring`) none of these are set, as against the localtest runtime
-without its collector. An endpoint in the shell wins. The front door's `/otlp` still forwards OTLP over HTTP to the
-running receiver, for a program that sends that.
+without its collector. An endpoint in the shell wins. The front door's `/otlp` forwards OTLP over HTTP on the public
+origin to the running receiver, for a program that cannot send gRPC, such as a browser or a script
+(`OTEL_EXPORTER_OTLP_ENDPOINT=http://local.altinn.cloud:8000/otlp` with `http/protobuf`); the apps get the gRPC receiver.
 
 app-lib starts a trace of its own for each request it receives (it ignores the caller's `traceparent`, by design), so an
 app's request shows as two traces: the front door's span that forwarded it, and the app's trace with its own spans, the

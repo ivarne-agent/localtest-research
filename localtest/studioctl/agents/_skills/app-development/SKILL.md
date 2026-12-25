@@ -249,8 +249,8 @@ Altinn Studio platform components.
   It writes the stack's traces, logs and metrics to JSON Lines files for debugging a failed test:
   `<studioctl home>/data/infra/localtest-v2/telemetry/<service>/{traces,logs,metrics}.jsonl` (home: `$STUDIOCTL_HOME`,
   default `~/.config/altinn-studio` on Linux), emptied by `env up` and deleted by `env down`. `studioctl run` and
-  `app env` point the app (v8 or v9) at it over OTLP/gRPC, `http://127.0.0.1:4317` (a container: the collector on the
-  stack's network), so the app's own telemetry is in the files too. With `--with monitoring` they point it at the
+  `app env` point the app (v8 or v9) at it over OTLP/gRPC, `http://127.0.0.1:<port>` on a free loopback port that
+  `env up` picks and `env status` shows (a container: the collector on the stack's network), so the app's own telemetry is in the files too. With `--with monitoring` they point it at the
   monitoring group's collector the same way, and Grafana shows it. See "Telemetry files in minimal mode" below.
 - Against `localtest-v2`, `studioctl run` and `app env` give a v9 app its platform APIs at its own route through the
   platform proxy, `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/`, which adds the platform access token
