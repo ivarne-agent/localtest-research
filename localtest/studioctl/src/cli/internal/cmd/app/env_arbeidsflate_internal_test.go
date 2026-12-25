@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -178,5 +180,46 @@ func TestALocaltestV2RunLinksLogoutToThePlatformLogout(t *testing.T) {
 		if got != (signing != nil) {
 			t.Fatalf("signing %+v: logout link set %v, want %v", signing, got, signing != nil)
 		}
+	}
+}
+
+// app-lib 8 concatenates the parent of its working directory, the App/ folder as the operating system gives it with
+// every symbolic link resolved, and the KeysFolder: an app checkout and a studioctl home reached through symbolic links
+// must still lead from there to the certificate.
+func TestTheKeysFolderClimbsFromThePhysicalAppRoot(t *testing.T) {
+	t.Parallel()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificateDir := filepath.Join(base, "real", "home", "certs")
+	appRoot := filepath.Join(base, "deep", "checkout", "apps", "testapp")
+	for _, dir := range []string{certificateDir, appRoot} {
+		if mkdirErr := os.MkdirAll(dir, 0o700); mkdirErr != nil {
+			t.Fatal(mkdirErr)
+		}
+	}
+	homeLink, appLink := filepath.Join(base, "home-link"), filepath.Join(base, "app-link")
+	if linkErr := os.Symlink(filepath.Join(base, "real", "home"), homeLink); linkErr != nil {
+		t.Skipf("no symlinks here: %v", linkErr)
+	}
+	if linkErr := os.Symlink(appRoot, appLink); linkErr != nil {
+		t.Fatal(linkErr)
+	}
+	cfg := &config.Config{Home: t.TempDir(), DataDir: t.TempDir()}
+	state := localtestv2.State{CertificateDir: filepath.Join(homeLink, "certs")}
+	if stateErr := localtestv2.WriteState(cfg, state); stateErr != nil {
+		t.Fatal(stateErr)
+	}
+
+	run, err := NewService(cfg, WithContainerClient(localtestV2Containers(true))).nativeStackRun(t.Context(), appLink)
+	if err != nil || run == nil {
+		t.Fatalf("nativeStackRun() = %+v, %v", run, err)
+	}
+	if got := filepath.Clean(appRoot + run.signing.KeysFolder); got != certificateDir {
+		t.Fatalf("app root + KeysFolder %q = %s, want %s", run.signing.KeysFolder, got, certificateDir)
+	}
+	if want := filepath.Join(certificateDir, localtestv2.CertificateFileName); run.signing.FullPath != want {
+		t.Fatalf("FullPath = %s, want %s", run.signing.FullPath, want)
 	}
 }

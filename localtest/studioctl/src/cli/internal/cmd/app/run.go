@@ -262,7 +262,9 @@ func (s *Service) runEnv(
 
 // nativeStackRun is what a process run against the running localtest-v2 environment adds, or nil when that runtime
 // does not run. The signing certificate's KeysFolder is a traversal from the app root (the parent of the App/
-// working directory) to the certificate directory, which is what app-lib 8's client resolves.
+// working directory) to the certificate directory, which is what app-lib 8's client resolves. Both ends are
+// resolved through symbolic links, as the app's working directory is: a path through a symlinked studioctl home or
+// app checkout would otherwise climb out of the wrong directory.
 func (s *Service) nativeStackRun(ctx context.Context, appPath string) (*stackRun, error) {
 	v2, err := localtestv2.Current(ctx, s.cfg, s.containers)
 	if err != nil {
@@ -272,19 +274,40 @@ func (s *Service) nativeStackRun(ctx context.Context, appPath string) (*stackRun
 		return nil, nil //nolint:nilnil // nil is "no localtest-v2", not a failure.
 	}
 	state := v2.State
-	appRoot, err := filepath.Abs(appPath)
+	appRoot, err := physicalPath(appPath)
 	if err != nil {
 		return nil, fmt.Errorf("resolve app path: %w", err)
 	}
-	rel, err := filepath.Rel(appRoot, state.CertificateDir)
+	certificateDir, err := physicalPath(state.CertificateDir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve the certificate directory: %w", err)
+	}
+	rel, err := filepath.Rel(appRoot, certificateDir)
 	if err != nil {
 		return nil, fmt.Errorf("relate certificate directory to app: %w", err)
 	}
 	return newStackRun(state, accessTokenSigning{
-		FullPath:   state.CertificatePath(),
+		FullPath:   filepath.Join(certificateDir, localtestv2.CertificateFileName),
 		KeysFolder: "/" + filepath.ToSlash(rel) + "/",
 		FileName:   localtestv2.CertificateFileName,
 	}), nil
+}
+
+// physicalPath is the absolute path with every symbolic link resolved, as the operating system gives a process its
+// working directory. A path that does not exist yet stays as it is.
+func physicalPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("absolute path of %s: %w", path, err)
+	}
+	resolved, err := filepath.EvalSymlinks(abs)
+	if errors.Is(err, os.ErrNotExist) {
+		return abs, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("resolve %s: %w", abs, err)
+	}
+	return resolved, nil
 }
 
 // newStackRun is what the running environment adds to an app's configuration: its optional groups, and for app-lib 8
