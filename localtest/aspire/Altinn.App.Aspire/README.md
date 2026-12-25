@@ -406,8 +406,9 @@ dashboard's variables where the development certificate is not trusted.
   `<data>/apps/<org>/<app>/runtime`, written before each start with the allocated port: `runtime-config/10-common.json`
   and `20-environment.json` hold the same platform values a v8 app gets in its environment, below
   (`AppRuntimeDirectory`, from the contract studioctl reads, `src/common/app-contract/runtime-versions/9.json`, embedded;
-  compared with every `runtimeVersionCases` entry of studioctl's golden file). With `WithPlatformProxy()` its nine
-  platform API endpoints are its route `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/`. An app without a
+  compared with every `runtimeVersionCases` entry of studioctl's golden file). Its nine platform API endpoints are its
+  route `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/` (the platform proxy, `WithPlatformProxy()` until
+  it is in the default group). An app without a
   runtime version (v8) gets the environment:
 - **studioctl run's environment** (`AppEnvironment.Build`, compared with every case of studioctl's
   `app-environment.golden.json`): `ASPNETCORE_ENVIRONMENT=Development`, `STUDIOCTL_APP_RUN=1`, the platform endpoints on

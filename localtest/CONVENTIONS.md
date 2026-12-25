@@ -473,10 +473,11 @@ The platform values both setups get:
 **v9 apps and the platform proxy** (task 71). A v9 app (altinn-studio#22656 and later) sends no platform access token,
 so against this stack's production Register and Profile its nine `PlatformSettings__Api*Endpoint`s (the ones a runtime
 cluster points at its platform proxy) go to its route on the front door,
-`{{origin}}/platform-proxy/<org>/<app>/<api>/api/v1/`, while the running stack has the `platform-proxy` container
-(`localtestv2.State.Runs`; `WithPlatformProxy()` in Aspire). One function decides it, `platformAPIBase` in studioctl's
-`env.go` (`AppEnvironment.PlatformApiBase` in Aspire). Without the group a v9 app gets `403` from Register and Profile
-on the default stack; minimal mode's emulation checks no token.
+`{{origin}}/platform-proxy/<org>/<app>/<api>/api/v1/`, whenever it runs against localtest-v2, in full and minimal mode
+(the owner, 2026-12-25: "Make it default once the image is pinned, and remove the fallback code"). One function decides
+it, `platformAPIBase` in studioctl's `env.go` (`AppEnvironment.PlatformApiBase` in Aspire). Until the proxy is in the
+default group and minimal mode's front door answers the route, a v9 app needs `--with platform-proxy`
+(`WithPlatformProxy()`).
 
 **v8 compatibility.** The runtime is the same for v8 and v9 apps (goal 3). Code that exists only so that app-lib 8 apps
 work carries the comment `v8 compatibility: <what and why>` (`// v8 compatibility:` in Go and C#), so that

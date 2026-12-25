@@ -110,8 +110,8 @@ app signs its own token and works on either address: through the proxy its token
 **Set by the runners** (since the studioctl re-baseline onto altinn-studio `c4e645bea2`, 2026-12-25). v9 apps of the
 monorepo's main take those endpoints from a runtime directory (`runtime-config/20-environment.json`,
 altinn-studio#22365, #22373) and refuse to start without one. `studioctl run`, `studioctl app env` and the Aspire
-package write it, and while the stack has the `platform-proxy` container (`localtestv2.State.Runs`, `WithPlatformProxy()`)
-the app's nine platform API endpoints are its route here (`platformAPIBase` in studioctl's `internal/cmd/app/env.go`,
+package write it, and against the stack the app's nine platform API endpoints are always its route here (the owner,
+2026-12-25: the proxy goes into the default group once its image is pinned) (`platformAPIBase` in studioctl's `internal/cmd/app/env.go`,
 `AppEnvironment.PlatformApiBase` in the package). The proof below predates that and wrote the runtime directory by
 hand. One runtime serves
 v8 and v9 apps; if v8 apps are kept on direct addresses, that line is marked `// v8 compatibility: …` (the owner,

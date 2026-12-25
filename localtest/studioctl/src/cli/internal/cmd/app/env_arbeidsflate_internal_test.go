@@ -74,7 +74,7 @@ func TestTheArbeidsflateLinksFollowTheArbeidsflateGroup(t *testing.T) {
 	}
 }
 
-// The stack run carries the arbeidsflate, access-management and platform-proxy groups from the state.
+// The stack run carries the arbeidsflate and access-management groups from the state.
 func TestTheStackRunCarriesTheGroupsFromTheState(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -82,15 +82,12 @@ func TestTheStackRunCarriesTheGroupsFromTheState(t *testing.T) {
 		minimal              bool
 		want                 bool
 		wantAccessManagement bool
-		wantPlatformProxy    bool
 	}{
 		{groups: nil, minimal: false},
 		{groups: nil, minimal: true},
 		{groups: []string{"dialogporten", "receipt"}, minimal: false},
 		{groups: []string{"arbeidsflate", "dialogporten"}, minimal: false, want: true},
 		{groups: []string{"access-management"}, minimal: false, wantAccessManagement: true},
-		{groups: []string{"platform-proxy"}, minimal: false, wantPlatformProxy: true},
-		{groups: []string{"platform-proxy"}, minimal: true},
 	} {
 		cfg := &config.Config{Home: t.TempDir(), DataDir: t.TempDir()}
 		if err := localtestv2.WriteState(cfg, localtestv2.State{
@@ -107,16 +104,14 @@ func TestTheStackRunCarriesTheGroupsFromTheState(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if signing == nil || signing.arbeidsflate != tc.want || signing.accessManagement != tc.wantAccessManagement ||
-			signing.platformProxy != tc.wantPlatformProxy {
+		if signing == nil || signing.arbeidsflate != tc.want || signing.accessManagement != tc.wantAccessManagement {
 			t.Fatalf(
-				"groups %v, minimal %v: stack run %+v, want arbeidsflate %v, accessManagement %v, platformProxy %v",
+				"groups %v, minimal %v: stack run %+v, want arbeidsflate %v, accessManagement %v",
 				tc.groups,
 				tc.minimal,
 				signing,
 				tc.want,
 				tc.wantAccessManagement,
-				tc.wantPlatformProxy,
 			)
 		}
 	}

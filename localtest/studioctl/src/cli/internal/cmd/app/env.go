@@ -32,9 +32,6 @@ type stackRun struct {
 	// accessManagement is set while localtest-v2 runs the access-management group, the Access Management GUI (am.ui)
 	// the party switch and the access management link go to.
 	accessManagement bool
-	// platformProxy is set while localtest-v2 runs the platform-proxy group, which adds the platform access token
-	// that the platform's APIs require and the v9 app libraries no longer send (altinn-studio#22656).
-	platformProxy bool
 }
 
 // v8 compatibility: accessTokenSigning is the certificate an app-lib 8 app signs its platform access tokens with;
@@ -108,9 +105,9 @@ func (e appEnv) addV8Defaults(secretsDir string, stack *stackRun) {
 
 // localPlatformValues is the value of each key of runtime configuration that studioctl gives a local run, by the name
 // of the environment variable that sets it in the setup v8 apps have, such as PlatformSettings__ApiStorageEndpoint.
-// A variable from the shell wins, as it does for a v8 app. stack is set while localtest-v2 runs; while it runs the
-// platform proxy, the app's platform APIs are its own route on the front door, as in a runtime cluster the proxy
-// stands between the app and the platform.
+// A variable from the shell wins, as it does for a v8 app. stack is set while localtest-v2 runs; the app's platform
+// APIs are then its own route on the front door, through the platform proxy, as in a runtime cluster the proxy stands
+// between the app and the platform.
 func localPlatformValues(
 	current []string,
 	topology envtopology.Local,
@@ -128,10 +125,11 @@ func localPlatformValues(
 const platformProxyPath = "/platform-proxy/"
 
 // platformAPIBase is where an app on a runtime version calls the platform's APIs: through the platform proxy, at the
-// app's own route, while localtest-v2 runs it, and "" (the platform's public base) otherwise. This is the one place
+// app's own route, whenever it runs against localtest-v2 (the owner, 2026-12-25: the proxy is part of the stack, in
+// full and minimal mode), and "" (the platform's public base) against the localtest runtime. This is the one place
 // that decides it.
 func platformAPIBase(topology envtopology.Local, stack *stackRun, appID string) string {
-	if stack == nil || !stack.platformProxy || appID == "" {
+	if stack == nil || appID == "" {
 		return ""
 	}
 	return topology.PublicBaseURL(envtopology.ComponentPlatform) + platformProxyPath + appID

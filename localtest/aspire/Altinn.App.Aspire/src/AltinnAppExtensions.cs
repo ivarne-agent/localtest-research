@@ -270,16 +270,9 @@ public static class AltinnAppExtensions
     /// </summary>
     private const string KestrelUrlPlaceholder = "allocated";
 
-    /// <summary>The optional group that runs the platform proxy, which a v9 app's platform APIs go through.</summary>
-    internal const string PlatformProxyGroup = "platform-proxy";
-
     /// <summary>What the stack adds to an app's configuration: its optional groups.</summary>
     internal static StackRun StackRunOf(LocaltestStack stack) =>
-        new(
-            stack.EnabledGroups.Contains(ArbeidsflateGroup),
-            stack.EnabledGroups.Contains(AccessManagementGroup),
-            stack.EnabledGroups.Contains(PlatformProxyGroup)
-        );
+        new(stack.EnabledGroups.Contains(ArbeidsflateGroup), stack.EnabledGroups.Contains(AccessManagementGroup));
 
     private static OriginValue? FrontendOf(LocaltestStack stack) =>
         stack.FrontendDevServerPort is null ? null : stack.Origin.SubdomainUrl(Topology.FrontendDevServerSubdomain);

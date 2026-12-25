@@ -51,8 +51,8 @@ GUI. `--with platform-proxy` runs the platform proxy, which adds the platform ac
 apps on the v9 app libraries no longer send, at each registered app's own route,
 `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/<api>/`. A v9 app whose platform endpoints go there gets
 its calls to production Register and Profile accepted; one whose endpoints go to the platform directly gets `403`.
-While the group runs, `studioctl run` and `studioctl app env` write a v9 app's platform endpoints there, in its runtime
-directory; a v8 app signs its own token and calls the platform directly either way. A request to a service whose group is off answers `503` with the `env up` command that starts it.
+`studioctl run` and `studioctl app env` write a v9 app's platform endpoints there, in its runtime directory, whenever
+it runs against localtest-v2; a v8 app signs its own token and calls the platform directly. A request to a service whose group is off answers `503` with the `env up` command that starts it.
 
 ## Minimal mode
 

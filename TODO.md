@@ -355,10 +355,10 @@ design and the numbers.
 **Open.**
 
 - **The runners: done with the studioctl re-baseline (2026-12-25, branch `studioctl-rebaseline`).** Both runners write a
-  v9 app's runtime directory (`runtime-config/20-environment.json`), and while the stack has the `platform-proxy`
-  container (`State.Runs`, `WithPlatformProxy()`) its nine `PlatformSettings` API endpoints are its route
-  `{origin}/platform-proxy/<org>/<app>/` (`platformAPIBase` in studioctl, `AppEnvironment.PlatformApiBase` in the
-  package; golden `runtimeVersionCases`). v8 apps keep their direct addresses, marked `// v8 compatibility:` (the proxy
+  v9 app's runtime directory (`runtime-config/20-environment.json`), and against localtest-v2 its nine `PlatformSettings`
+  API endpoints are always its route `{origin}/platform-proxy/<org>/<app>/` (`platformAPIBase` in studioctl,
+  `AppEnvironment.PlatformApiBase` in the package; golden `runtimeVersionCases`), as the owner decided the proxy goes
+  into the default group; until that flip lands, a v9 app needs `--with platform-proxy`. v8 apps keep their direct addresses, marked `// v8 compatibility:` (the proxy
   signs for `ttd` only, so a v8 app of another org that works today would get 403 through it). Everything through the
   proxy stays the owner's option (the proxy replaces a v8 app's own token, `access_token: replaced`; not tested with
   app-lib 8). On the stack: see the re-baseline bullet under "Open follow-ups".

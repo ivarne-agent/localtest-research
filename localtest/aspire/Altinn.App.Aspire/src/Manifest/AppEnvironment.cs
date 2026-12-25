@@ -55,13 +55,12 @@ internal sealed record AppCertificate(string FullPath, string KeysFolder, string
 }
 
 /// <summary>
-/// What the stack an app runs against adds to its configuration: the optional groups the app frontend's links and
-/// the platform proxy depend on. studioctl's <c>stackRun</c>.
+/// What the stack an app runs against adds to its configuration: the optional groups the app frontend's links depend
+/// on. studioctl's <c>stackRun</c>.
 /// </summary>
 /// <param name="Arbeidsflate">Whether the stack runs the <c>arbeidsflate</c> group.</param>
 /// <param name="AccessManagement">Whether the stack runs the <c>access-management</c> group.</param>
-/// <param name="PlatformProxy">Whether the stack runs the <c>platform-proxy</c> group.</param>
-internal sealed record StackRun(bool Arbeidsflate, bool AccessManagement, bool PlatformProxy);
+internal sealed record StackRun(bool Arbeidsflate, bool AccessManagement);
 
 /// <summary>
 /// The configuration an app runs with against the stack: a port of studioctl's <c>internal/cmd/app/env.go</c>, held to
@@ -182,10 +181,11 @@ internal static class AppEnvironment
 
     /// <summary>
     /// Where an app on a runtime version calls the platform's APIs: through the platform proxy, at the app's own route,
-    /// while the stack runs it, and null (the platform itself) otherwise.
+    /// whenever it runs against the stack (the proxy is part of the stack, in full and minimal mode), and null (the
+    /// platform itself) otherwise, which only studioctl's localtest runtime is.
     /// </summary>
     public static OriginValue? PlatformApiBase(PublicOrigin origin, StackRun? stack, AppId appId) =>
-        stack is { PlatformProxy: true } ? origin.Url.Then(PlatformProxyPath + appId) : null;
+        stack is not null ? origin.Url.Then(PlatformProxyPath + appId) : null;
 
     private static SortedDictionary<string, OriginValue> Current(IEnumerable<string> current)
     {

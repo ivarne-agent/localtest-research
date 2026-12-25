@@ -453,11 +453,7 @@ public sealed class GoldenComparisonTests
     /// <summary>The case's run against the stack: set exactly when the case has a certificate, as in studioctl.</summary>
     private static StackRun? StackRunOf(JsonElement golden) =>
         golden.GetProperty("signing").GetProperty("FullPath").GetString() is { Length: > 0 }
-            ? new StackRun(
-                Flag(golden, "arbeidsflate"),
-                Flag(golden, "accessManagement"),
-                Flag(golden, "platformProxy")
-            )
+            ? new StackRun(Flag(golden, "arbeidsflate"), Flag(golden, "accessManagement"))
             : null;
 
     /// <summary>Every v8 case of studioctl's app environment snapshot, from the same inputs, byte for byte.</summary>

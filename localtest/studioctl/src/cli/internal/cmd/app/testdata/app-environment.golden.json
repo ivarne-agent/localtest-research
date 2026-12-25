@@ -951,15 +951,15 @@
             "LogoutUrl": "http://local.altinn.cloud:8000/authentication/api/v1/logout"
           },
           "PlatformSettings": {
-            "ApiAccessManagementEndpoint": "http://local.altinn.cloud:8000/accessmanagement/api/v1/",
-            "ApiAuthenticationEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/",
-            "ApiAuthorizationEndpoint": "http://local.altinn.cloud:8000/authorization/api/v1/",
-            "ApiCorrespondenceEndpoint": "http://local.altinn.cloud:8000/correspondence/api/v1/",
-            "ApiEventsEndpoint": "http://local.altinn.cloud:8000/events/api/v1/",
-            "ApiNotificationEndpoint": "http://local.altinn.cloud:8000/notifications/api/v1/",
-            "ApiProfileEndpoint": "http://local.altinn.cloud:8000/profile/api/v1/",
-            "ApiRegisterEndpoint": "http://local.altinn.cloud:8000/register/api/v1/",
-            "ApiStorageEndpoint": "http://local.altinn.cloud:8000/storage/api/v1/"
+            "ApiAccessManagementEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/accessmanagement/api/v1/",
+            "ApiAuthenticationEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/authentication/api/v1/",
+            "ApiAuthorizationEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/authorization/api/v1/",
+            "ApiCorrespondenceEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/correspondence/api/v1/",
+            "ApiEventsEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/events/api/v1/",
+            "ApiNotificationEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/notifications/api/v1/",
+            "ApiProfileEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/profile/api/v1/",
+            "ApiRegisterEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/register/api/v1/",
+            "ApiStorageEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/storage/api/v1/"
           }
         }
       },
@@ -976,81 +976,6 @@
         "FileName": "localtest-accesstoken.pfx"
       },
       "current": null
-    },
-    {
-      "environment": {
-        "ALTINN_APP_VERSION": "local",
-        "ALTINN_ENVIRONMENT": "local",
-        "ALTINN_KEYS_DIRECTORY": "/home/dev/.altinn-studio/apps/ttd/testapp/keys",
-        "ALTINN_RUNTIME_DIRECTORY": "/home/dev/.altinn-studio/apps/ttd/testapp",
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "ASPNETCORE_HTTP_PORTS": "",
-        "Kestrel__EndPoints__Http__Url": "http://0.0.0.0:5005",
-        "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc",
-        "OTEL_METRIC_EXPORT_INTERVAL": "15000",
-        "OTEL_RESOURCE_ATTRIBUTES": "altinn.service_owner=ttd,altinn.app=testapp,service.version=local,altinn.app_runtime.version=9",
-        "OTEL_SERVICE_NAME": "testapp",
-        "STUDIOCTL_APP_RUN": "1"
-      },
-      "runtimeConfiguration": {
-        "10-common.json": {
-          "AppSettings": {
-            "RuntimeCookieName": "AltinnStudioRuntime"
-          },
-          "GeneralSettings": {
-            "AltinnPartyCookieName": "AltinnPartyId",
-            "ExternalAppBaseUrl": "http://local.altinn.cloud:8000/{org}/{app}/"
-          },
-          "PlatformFrontendSettings": {
-            "AltinnLogoUrl": "https://altinncdn.no/img/Altinn-logo-blue.svg",
-            "HelpCircleIllustrationUrl": "https://altinncdn.no/img/illustration-help-circle.svg",
-            "PostalCodesUrl": "https://altinncdn.no/postcodes/registry.json"
-          },
-          "PlatformSettings": {
-            "Altinn3LibraryApiEndpoint": "https://studioprodsc.blob.core.windows.net/studioprodsharedcontentcontainer/",
-            "ApiPdf2Endpoint": "http://pdf.local.altinn.cloud:8000/pdf",
-            "ApiWorkflowEngineEndpoint": "http://workflow-engine.local.altinn.cloud:8000/api/v1/"
-          }
-        },
-        "20-environment.json": {
-          "AppSettings": {
-            "OpenIdWellKnownEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/openid/"
-          },
-          "GeneralSettings": {
-            "HostName": "local.altinn.cloud"
-          },
-          "PlatformFrontendSettings": {
-            "ArbeidsflateInboxUrl": "http://local.altinn.cloud:8000/",
-            "LoginUrl": "http://local.altinn.cloud:8000/authentication/api/v1/authentication?goto={goTo}",
-            "LogoutUrl": "http://local.altinn.cloud:8000/authentication/api/v1/logout"
-          },
-          "PlatformSettings": {
-            "ApiAccessManagementEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/accessmanagement/api/v1/",
-            "ApiAuthenticationEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/authentication/api/v1/",
-            "ApiAuthorizationEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/authorization/api/v1/",
-            "ApiCorrespondenceEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/correspondence/api/v1/",
-            "ApiEventsEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/events/api/v1/",
-            "ApiNotificationEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/notifications/api/v1/",
-            "ApiProfileEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/profile/api/v1/",
-            "ApiRegisterEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/register/api/v1/",
-            "ApiStorageEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/storage/api/v1/"
-          }
-        }
-      },
-      "name": "native-localtest-v2-platform-proxy",
-      "kestrelUrl": "http://0.0.0.0:5005",
-      "ingressPort": "8000",
-      "appFrontendAssetBaseUrl": "",
-      "secretsDir": "/home/dev/.altinn-studio/apps/ttd/testapp/secrets",
-      "keysDir": "/home/dev/.altinn-studio/apps/ttd/testapp/keys",
-      "runtimeDir": "/home/dev/.altinn-studio/apps/ttd/testapp",
-      "signing": {
-        "FullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
-        "KeysFolder": "/../../.altinn-studio/localtest-v2/certs/",
-        "FileName": "localtest-accesstoken.pfx"
-      },
-      "current": null,
-      "platformProxy": true
     },
     {
       "environment": {
@@ -1112,7 +1037,7 @@
           }
         }
       },
-      "name": "native-localtest-v2-custom-origin-platform-proxy",
+      "name": "native-localtest-v2-custom-origin",
       "kestrelUrl": "http://0.0.0.0:5005",
       "ingressPort": "18000",
       "publicHost": "origin.test",
@@ -1125,8 +1050,7 @@
         "KeysFolder": "/../../.altinn-studio/localtest-v2/certs/",
         "FileName": "localtest-accesstoken.pfx"
       },
-      "current": null,
-      "platformProxy": true
+      "current": null
     },
     {
       "environment": {
@@ -1181,15 +1105,15 @@
             "LogoutUrl": "http://local.altinn.cloud:8000/authentication/api/v1/logout"
           },
           "PlatformSettings": {
-            "ApiAccessManagementEndpoint": "http://local.altinn.cloud:8000/accessmanagement/api/v1/",
-            "ApiAuthenticationEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/",
-            "ApiAuthorizationEndpoint": "http://local.altinn.cloud:8000/authorization/api/v1/",
-            "ApiCorrespondenceEndpoint": "http://local.altinn.cloud:8000/correspondence/api/v1/",
-            "ApiEventsEndpoint": "http://local.altinn.cloud:8000/events/api/v1/",
-            "ApiNotificationEndpoint": "http://local.altinn.cloud:8000/notifications/api/v1/",
-            "ApiProfileEndpoint": "http://local.altinn.cloud:8000/profile/api/v1/",
-            "ApiRegisterEndpoint": "http://local.altinn.cloud:8000/register/api/v1/",
-            "ApiStorageEndpoint": "http://local.altinn.cloud:8000/storage/api/v1/"
+            "ApiAccessManagementEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/accessmanagement/api/v1/",
+            "ApiAuthenticationEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/authentication/api/v1/",
+            "ApiAuthorizationEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/authorization/api/v1/",
+            "ApiCorrespondenceEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/correspondence/api/v1/",
+            "ApiEventsEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/events/api/v1/",
+            "ApiNotificationEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/notifications/api/v1/",
+            "ApiProfileEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/profile/api/v1/",
+            "ApiRegisterEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/register/api/v1/",
+            "ApiStorageEndpoint": "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/storage/api/v1/"
           }
         }
       },
@@ -1289,82 +1213,7 @@
         "PlatformSettings__ApiStorageEndpoint=http://storage.example/api/v1/",
         "OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4317",
         "PlatformFrontendSettings__ArbeidsflateInboxUrl="
-      ],
-      "platformProxy": true
-    },
-    {
-      "environment": {
-        "ALTINN_APP_VERSION": "local",
-        "ALTINN_ENVIRONMENT": "local",
-        "ALTINN_KEYS_DIRECTORY": "/mnt/keys",
-        "ALTINN_RUNTIME_DIRECTORY": "/mnt/altinn-runtime",
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "ASPNETCORE_HTTP_PORTS": "",
-        "Kestrel__EndPoints__Http__Url": "http://0.0.0.0:5005",
-        "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc",
-        "OTEL_METRIC_EXPORT_INTERVAL": "15000",
-        "OTEL_RESOURCE_ATTRIBUTES": "altinn.service_owner=ttd,altinn.app=testapp,service.version=local,altinn.app_runtime.version=9",
-        "OTEL_SERVICE_NAME": "testapp",
-        "STUDIOCTL_APP_RUN": "1"
-      },
-      "runtimeConfiguration": {
-        "10-common.json": {
-          "AppSettings": {
-            "RuntimeCookieName": "AltinnStudioRuntime"
-          },
-          "GeneralSettings": {
-            "AltinnPartyCookieName": "AltinnPartyId",
-            "ExternalAppBaseUrl": "http://local.altinn.cloud:8000/{org}/{app}/"
-          },
-          "PlatformFrontendSettings": {
-            "AltinnLogoUrl": "https://altinncdn.no/img/Altinn-logo-blue.svg",
-            "HelpCircleIllustrationUrl": "https://altinncdn.no/img/illustration-help-circle.svg",
-            "PostalCodesUrl": "https://altinncdn.no/postcodes/registry.json"
-          },
-          "PlatformSettings": {
-            "Altinn3LibraryApiEndpoint": "https://studioprodsc.blob.core.windows.net/studioprodsharedcontentcontainer/",
-            "ApiPdf2Endpoint": "http://pdf.local.altinn.cloud:8000/pdf",
-            "ApiWorkflowEngineEndpoint": "http://workflow-engine.local.altinn.cloud:8000/api/v1/"
-          }
-        },
-        "20-environment.json": {
-          "AppSettings": {
-            "OpenIdWellKnownEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/openid/"
-          },
-          "GeneralSettings": {
-            "HostName": "local.altinn.cloud"
-          },
-          "PlatformFrontendSettings": {
-            "ArbeidsflateInboxUrl": "http://local.altinn.cloud:8000/",
-            "LoginUrl": "http://local.altinn.cloud:8000/authentication/api/v1/authentication?goto={goTo}",
-            "LogoutUrl": "http://local.altinn.cloud:8000/authentication/api/v1/logout"
-          },
-          "PlatformSettings": {
-            "ApiAccessManagementEndpoint": "http://local.altinn.cloud:8000/accessmanagement/api/v1/",
-            "ApiAuthenticationEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/",
-            "ApiAuthorizationEndpoint": "http://local.altinn.cloud:8000/authorization/api/v1/",
-            "ApiCorrespondenceEndpoint": "http://local.altinn.cloud:8000/correspondence/api/v1/",
-            "ApiEventsEndpoint": "http://local.altinn.cloud:8000/events/api/v1/",
-            "ApiNotificationEndpoint": "http://local.altinn.cloud:8000/notifications/api/v1/",
-            "ApiProfileEndpoint": "http://local.altinn.cloud:8000/profile/api/v1/",
-            "ApiRegisterEndpoint": "http://local.altinn.cloud:8000/register/api/v1/",
-            "ApiStorageEndpoint": "http://local.altinn.cloud:8000/storage/api/v1/"
-          }
-        }
-      },
-      "name": "container-localtest-v2",
-      "kestrelUrl": "http://0.0.0.0:5005",
-      "ingressPort": "8000",
-      "appFrontendAssetBaseUrl": "",
-      "secretsDir": "/mnt/app-secrets",
-      "keysDir": "/mnt/keys",
-      "runtimeDir": "/mnt/altinn-runtime",
-      "signing": {
-        "FullPath": "/certs/localtest-accesstoken.pfx",
-        "KeysFolder": "/certs/",
-        "FileName": "localtest-accesstoken.pfx"
-      },
-      "current": null
+      ]
     },
     {
       "environment": {
@@ -1426,7 +1275,7 @@
           }
         }
       },
-      "name": "container-localtest-v2-platform-proxy",
+      "name": "container-localtest-v2",
       "kestrelUrl": "http://0.0.0.0:5005",
       "ingressPort": "8000",
       "appFrontendAssetBaseUrl": "",
@@ -1438,8 +1287,7 @@
         "KeysFolder": "/certs/",
         "FileName": "localtest-accesstoken.pfx"
       },
-      "current": null,
-      "platformProxy": true
+      "current": null
     }
   ]
 }

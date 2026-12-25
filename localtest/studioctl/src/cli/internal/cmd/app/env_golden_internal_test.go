@@ -48,8 +48,6 @@ type goldenAppEnvCase struct {
 	Arbeidsflate bool `json:"arbeidsflate,omitempty"`
 	// AccessManagement is set when localtest-v2 runs the access-management group (the Access Management GUI).
 	AccessManagement bool `json:"accessManagement,omitempty"`
-	// PlatformProxy is set when localtest-v2 runs the platform-proxy group.
-	PlatformProxy bool `json:"platformProxy,omitempty"`
 }
 
 // goldenSigning is a case's certificate, as the runner finds it. Empty for a run without localtest-v2.
@@ -73,7 +71,6 @@ func (c goldenAppEnvCase) stackRun() *stackRun {
 		},
 		arbeidsflate:     c.Arbeidsflate,
 		accessManagement: c.AccessManagement,
-		platformProxy:    c.PlatformProxy,
 	}
 }
 
@@ -130,20 +127,17 @@ func goldenRuntimeVersionCases() []goldenAppEnvCase {
 		native(goldenAppEnvCase{Name: "native"}),
 		native(goldenAppEnvCase{Name: "native-inherited", Current: inherited}),
 		onStack(goldenAppEnvCase{Name: "native-localtest-v2"}),
-		onStack(goldenAppEnvCase{Name: "native-localtest-v2-platform-proxy", PlatformProxy: true}),
 		onStack(goldenAppEnvCase{
-			Name: "native-localtest-v2-custom-origin-platform-proxy", IngressPort: "18000", PublicHost: "origin.test",
-			PlatformProxy: true,
+			Name: "native-localtest-v2-custom-origin", IngressPort: "18000", PublicHost: "origin.test",
 		}),
 		onStack(goldenAppEnvCase{
 			Name: "native-localtest-v2-access-management", Arbeidsflate: true, AccessManagement: true,
 		}),
 		onStack(goldenAppEnvCase{
 			Name: "native-localtest-v2-frontend-option", AppFrontendAssetBaseURL: "http://localhost:8080/",
-			Current: inherited, PlatformProxy: true,
+			Current: inherited,
 		}),
 		container(goldenAppEnvCase{Name: "container-localtest-v2"}),
-		container(goldenAppEnvCase{Name: "container-localtest-v2-platform-proxy", PlatformProxy: true}),
 	}
 }
 

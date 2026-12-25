@@ -64,10 +64,9 @@ and a container may share a name.
 `src/Runtime/platform-proxy`, built with a `localtest` tag that gives it its Kubernetes objects without Kubernetes. It
 adds a v9 app's platform access token and subscription key, which the v9 app libraries no longer send. A v9 app reaches
 it at its own route on the front door, `{{origin}}/platform-proxy/<org>/<app>/<api>/`, which names the app to the
-proxy. While the running stack has the `platform-proxy` container (`State.Runs`), the app runner writes a v9 app's
-platform API endpoints there, in its runtime directory (`platformAPIBase` in `internal/cmd/app/env.go`); it decides
-from the container, not from the group's name, so moving the container into `default` stays a change to `groups`
-alone. A v8 app keeps calling the platform directly.
+proxy. The app runner writes a v9 app's platform API endpoints there, in its runtime directory, whenever it runs
+against localtest-v2 (`platformAPIBase` in `internal/cmd/app/env.go`), so the proxy belongs in every stack. A v8 app
+keeps calling the platform directly.
 
 One group implying another is a dependency, not a group rule: `--with correspondence` starts Dialogporten's WebApi,
 Service host and Redis because Correspondence depends on them (it creates its dialogs through the WebApi, and the

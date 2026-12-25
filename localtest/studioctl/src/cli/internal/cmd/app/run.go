@@ -318,7 +318,6 @@ func newStackRun(state localtestv2.State, signing accessTokenSigning) *stackRun 
 		signing:          signing,
 		arbeidsflate:     arbeidsflateUp(state),
 		accessManagement: accessManagementUp(state),
-		platformProxy:    state.Runs(localtestv2.PlatformProxyContainer),
 	}
 }
 

@@ -36,7 +36,7 @@ public sealed class AppTests
             "/data-directory/apps/ttd/testapp/runtime/provisioned-secrets",
             "",
             AppCertificate.ForProcess(appRoot, "/data-directory/certs"),
-            new StackRun(Arbeidsflate: false, AccessManagement: false, PlatformProxy: false)
+            new StackRun(Arbeidsflate: false, AccessManagement: false)
         );
 
         foreach (
@@ -263,7 +263,7 @@ public sealed class AppTests
     /// <summary>
     /// A v9 app (runtime version 9) gets the contract's environment, which points it at its runtime directory, and none
     /// of the platform values or v8 settings a v8 app gets in its environment; those go into the runtime directory.
-    /// While the stack runs the platform proxy, its platform APIs are its route on the front door.
+    /// Its platform APIs are its route on the front door, through the platform proxy.
     /// </summary>
     [Fact]
     public async Task AV9AppGetsTheRuntimeDirectoryInsteadOfThePlatformEnvironment()
@@ -284,14 +284,6 @@ public sealed class AppTests
             new AppId("ttd", "testapp")
         );
         var platform = (SortedDictionary<string, object>)files["20-environment.json"]["PlatformSettings"];
-        Assert.Equal(
-            "http://local.altinn.cloud:8000/storage/api/v1/",
-            ((OriginValue)platform["ApiStorageEndpoint"]).Text
-        );
-
-        model.Localtest.WithPlatformProxy();
-        files = AltinnAppExtensions.RuntimeConfigurationOf(model.Localtest.Resource.Stack, new AppId("ttd", "testapp"));
-        platform = (SortedDictionary<string, object>)files["20-environment.json"]["PlatformSettings"];
         Assert.Equal(
             "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/storage/api/v1/",
             ((OriginValue)platform["ApiStorageEndpoint"]).Text
