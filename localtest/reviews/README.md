@@ -26,6 +26,7 @@ dated note at the top of each review says what was removed and what later tasks 
 | [`2026-10-23-app-maskinporten.md`](2026-10-23-app-maskinporten.md) | Task 43: how the apps' Maskinporten clients decide, and the switch to the proper fakes (TODO.md task 67) |
 | [`2026-10-23-egress-domains.md`](2026-10-23-egress-domains.md) | Task 44: static inventory per process (monorepo app, browser as a CSP, pdf3, workflow engine, components), enforcement options, capture scripts in `../tools/egress/`; phase 2 (observed on the stack) done 2026-10-24, captures in [`egress/`](egress/). Input to egress control (tasks 45, 46) |
 | [`2026-10-24-maskinporten-pr92.md`](2026-10-24-maskinporten-pr92.md) | Task 47: altinn-apiclient-maskinporten#92 against our change; #92 merged and released in 10.2.0 |
+| [`2026-12-25-goal-alignment.md`](2026-12-25-goal-alignment.md) | Misalignments with the two goals (the same containers as production with different config; studioctl and Aspire as equivalent options): 24 findings and 6 on the runners, each with how far it was checked, and the decisions for the owner |
 
 ## Across components
 
