@@ -275,7 +275,12 @@ namespace AltinnCore.Authentication.JwtCookie
                 configurationManager = new ConfigurationManager<OpenIdConnectConfiguration>(
                    wellKnownEndpoint,
                    new OpenIdConnectConfigurationRetriever(),
+#if !LOCALTEST
                    new HttpDocumentRetriever());
+#else
+                   // localtest: the provider's metadata under the handler's own RequireHttpsMetadata (false in Development), as JwtCookiePostConfigureOptions does for MetadataAddress
+                   new HttpDocumentRetriever { RequireHttps = Options.RequireHttpsMetadata });
+#endif
                 ConfigurationMangerUtil.Instance.ConfigManagers[configKey] = configurationManager;
             }
 

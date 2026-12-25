@@ -38,7 +38,9 @@ public static class LocaltestAuthenticationExtensions
         // platform endpoint; calls this service makes to another service use its service name (http://<service>/<prefix>/…,
         // resolved from services__<service>__http__0; fakes/ServiceDiscovery).
         // The fake ID-porten in the localtest app (localtest/localtest/IdPorten/); its issuer is the public URL, and the
-        // token endpoint and the metadata (whose issuer is checked against the configured one) are called by name.
+        // token endpoint and the exchange's metadata are called by name. The provider's metadata (whose issuer is checked
+        // against the configured one) is public: the JwtCookie handler fetches it outside the factory too, for a bearer
+        // token with the fake's issuer (exchange/id-porten), and its jwks_uri is public anyway.
         var idporten = platform + "localtest/api/idporten";
         var internalIdporten = "http://localtest/localtest/api/idporten";
 
@@ -72,7 +74,7 @@ public static class LocaltestAuthenticationExtensions
                 // RP-initiated logout: openid/logout sends the browser here, and the fake sends it back to
                 // logout/handleloggedout.
                 ["OidcProviders:idporten:LogoutEndpoint"] = idporten + "/endsession",
-                ["OidcProviders:idporten:WellKnownConfigEndpoint"] = internalIdporten + "/.well-known/openid-configuration",
+                ["OidcProviders:idporten:WellKnownConfigEndpoint"] = idporten + "/.well-known/openid-configuration",
                 ["OidcProviders:idporten:ClientId"] = "localtest",
                 ["OidcProviders:idporten:Scope"] = "openid",
                 ["OidcProviders:idporten:DefaultAuthenticationMethod"] = "NotDefined",

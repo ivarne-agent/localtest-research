@@ -74,10 +74,11 @@
 | `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/Controllers/AuthenticationController.cs` | 460-464   | replacement | `if (IsValidIssuer(issOriginal, trustedWellKnown, trustedWellKnown))`                       |
 | `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/Controllers/AuthenticationController.cs` | 491-496   | replacement | `if (OrgIsDigDirAndTestIsTrue(org, test \|\| (originalPrincipal.FindFirstValue(...`         |
 | `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/Controllers/AuthenticationController.cs` | 1073-1086 | replacement | `if (!string.Equals(target.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)` |
+| `src/pkgs/JWTCookieAuthentication/src/Altinn.Common.Authentication/JwtCookie/JwtCookieHandler.cs`           | 278-283   | replacement | `new HttpDocumentRetriever { RequireHttps = Options.RequireHttpsMetadata });`               |
 
 <!-- vendor-sync:end sites -->
 
-Two site files, under `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/`:
+Three site files, two under `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/`:
 
 - `AuthenticationHost.cs`: a pure addition, `AddLocaltestAuthentication(builder)` right before `AddPersistanceLayer()`.
 - `Controllers/AuthenticationController.cs`: `IsSafeSameOrSubdomainHttps`, whose `#else` also accepts http (the stack
@@ -85,6 +86,12 @@ Two site files, under `src/apps/Altinn.Authentication/src/Altinn.Platform.Authen
   the manifest's trusted Maskinporten instances, whose keys alone validate it, the issuer check against that instance,
   and an app's local client (`<org>-localtest`) acting as `ttd` as with `test=true` (the component README, "Directive
   sites").
+
+and one in the shared library `src/pkgs/JWTCookieAuthentication/`:
+
+- `JwtCookie/JwtCookieHandler.cs`, `GetOidcConfiguration`: the provider metadata's `HttpDocumentRetriever` takes
+  `RequireHttps` from the handler's `RequireHttpsMetadata` (false in Development, as the image runs), so a bearer
+  token with the fake ID-porten's issuer reaches `exchange/id-porten` instead of a 500.
 
 ## Syncing
 
