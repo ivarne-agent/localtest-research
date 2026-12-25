@@ -4,7 +4,7 @@
 # client_secret_basic and PKCE, refresh rotation, logout through the fake ID-porten's end-session endpoint), mostly through
 # the localtest app's headless code-flow helper (localtest/api/authentication/). The last two checks, Dialogporten's
 # end-user API with the cookie JWT (refused) and with the code-flow access token, run only when the dialogporten group is
-# up (`--with dialogporten`): 41 checks with the group, 39 without (seven for the Maskinporten exchange, task 67); one more, Authentication's server span in
+# up (`--with dialogporten`): 45 checks with the group, 43 without (seven for the Maskinporten exchange, task 67, four for the ID-porten exchange); one more, Authentication's server span in
 # VictoriaTraces (task 53), when the monitoring group is up (`--with monitoring`). The cookie checks (task 21b) also call
 # Authentication directly: at AUTHENTICATION_URL when set (a host port you publish yourself; neither runtime publishes one, see localtest/CONVENTIONS.mdge),
 # else by name from inside the stack's network (../../smoke/lib/containers.sh).
@@ -145,6 +145,21 @@ check "test Maskinporten's issuer with a key of our own: refused" "401" "$(excha
 check "production Maskinporten's issuer with a key of our own: refused" "401" "$(exchange "$(forged "$LOCAL_CLIENT" https://maskinporten.no/)")"
 check "an issuer that is not trusted: refused" "401" "$(exchange "$(forged "$LOCAL_CLIENT" https://maskinporten.example/)")"
 check "the fake's tokens still exchange after those" "200 ttd" "$(exchange "$LOCAL_CLIENT")"
+
+echo "== ID-porten exchange: a fake ID-porten token for user 1337 with a scope of our choice"
+# The picker straight to a code (redirect_uri on the platform, no PKCE) and the fake's token endpoint: an access token
+# whose scope is the one requested. Production exchange/id-porten validates it against the fake's keys and needs an
+# altinn: scope; the JwtCookie handler in front of it fetches the fake's metadata over plain http (vendor site in
+# JwtCookieHandler.cs), which answered 500 before.
+idp_token() { local loc; loc=$(curl -s -o /dev/null -w '%{redirect_url}' -X POST "$BASE/localtest/api/idporten/authorize" -d client_id=localtest-smoke -d state=x --data-urlencode "redirect_uri=$BASE/" --data-urlencode "scope=$1" -d UserSelect=1337 -d AuthenticationLevel=3); curl -s -X POST "$BASE/localtest/api/idporten/token" -d grant_type=authorization_code --data-urlencode "code=$(qp "$loc" code)" --data-urlencode "redirect_uri=$BASE/" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("access_token",""))'; }
+IDP_SCOPE="openid altinn:instances.write"
+IDP_TOKEN=$(idp_token "$IDP_SCOPE")
+check "the fake ID-porten's access token carries the requested scope" "$IDP_SCOPE" "$(claim "$IDP_TOKEN" scope)"
+STATUS=$(curl -s -o "$T/idx" -w '%{http_code}' -H "Authorization: Bearer $IDP_TOKEN" "$AUTHN/exchange/id-porten")
+XT=$([[ $STATUS == 200 ]] && cat "$T/idx")
+check "exchange/id-porten: 200, iss, userid, partyid, authlevel, pid, scope" "200 $(field "$T/disco.json" issuer) 1337 501337 3 $PID_1337 $IDP_SCOPE" "$STATUS $(claim "$XT" iss) $(claim "$XT" urn:altinn:userid) $(claim "$XT" urn:altinn:partyid) $(claim "$XT" urn:altinn:authlevel) $(claim "$XT" pid) $(claim "$XT" scope)"
+check "exchange/id-porten without an altinn: scope: 403 (production's scope rule)" "403" "$(code -H "Authorization: Bearer $(idp_token openid)" "$AUTHN/exchange/id-porten")"
+check "exchange/id-porten, the fake's issuer with a key of our own: refused" "401" "$(code -H "Authorization: Bearer $(forged "$IDP_TOKEN" "$BASE/localtest/api/idporten")" "$AUTHN/exchange/id-porten")"
 
 echo "== Dialogporten's end-user API with the code-flow access token"
 if [[ "$(code "$BASE/dialogporten/health/readiness")" == 200 ]]; then

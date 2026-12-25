@@ -39,6 +39,16 @@ an entry fails at once, a real host (the public origin, altinncdn.no, a client's
      clients of 991825827 (Dialogporten, the adapter, Correspondence, the shared fake's smoke test) keep production's
      `digdir`. Production supports two endpoints only (a third needs code), and a decorator of `IOrganisationsService`
      answering `ttd` for 991825827 would have turned those components into `ttd` too.
+4. `JwtCookieHandler.cs` (the shared `src/pkgs/JWTCookieAuthentication/`), `GetOidcConfiguration`: the provider
+   metadata's `HttpDocumentRetriever` takes `RequireHttps` from the handler's `RequireHttpsMetadata`, which
+   `AuthenticationHost` sets to false in Development (the image runs in Development) and production leaves true, as
+   `JwtCookiePostConfigureOptions` already does for its own `MetadataAddress`. The handler runs on every request and
+   reads a bearer token too: one whose `iss` is a configured OIDC provider's (the fake ID-porten's) makes it fetch that
+   provider's metadata with its own `HttpDocumentRetriever`, outside `ISigningKeysRetriever`, and production's
+   `RequireHttps = true` threw `IDX20108` there, rethrown from the authentication middleware as a 500 before
+   `exchange/id-porten` ran (2026-12-02 to 2026-12-25). The handler caches that document (production's
+   `ConfigurationManager`); after a restart of the localtest app its keys are stale, the handler's validation fails
+   without throwing and the exchange still validates the token itself with the uncached retriever (checked).
 
 **Cookies without `Secure` (task 21b): no site, reported here first.** Production hard-codes `Secure = true` on every
 cookie it writes: `AltinnPartyId`, `AltinnPartyUuid`, `AltinnStudioRuntime` and `altinnsession` at sign-in and on
@@ -64,10 +74,18 @@ ASP.NET Core's cookie policy middleware in front of the host's pipeline through 
 
 Everything else is configuration (`fakes/LocaltestAuthenticationExtensions.cs`):
 
-- The `idporten` OIDC provider points at the localtest app's fake ID-porten (`localtest/api/idporten/`): issuer and
-  authorize on the public origin, token and metadata (and the exchange's ID-porten metadata) by service name,
-  `http://localtest/localtest/api/idporten/…` (task 40; the callback's issuer is checked against the configured one). The level table `OidcProviders:idporten:AuthLevels` comes from
+- The `idporten` OIDC provider points at the localtest app's fake ID-porten (`localtest/api/idporten/`): issuer,
+  authorize and metadata on the public origin, token (and the exchange's `IdPortenWellKnownConfigEndpoint`) by service
+  name, `http://localtest/localtest/api/idporten/…` (task 40; the callback's issuer is checked against the configured
+  one). The provider's metadata is public because the JwtCookie handler fetches it with its own `HttpDocumentRetriever`,
+  outside the factory and so without service discovery (site 4); the fake's `jwks_uri` was public already. The level table `OidcProviders:idporten:AuthLevels` comes from
   `Login/LocaltestAuthLevels.cs`; the localtest app's picker has the same table (`IdPorten/AuthLevels.cs`).
+- `exchange/id-porten` takes a token from the fake ID-porten (validated by production: signature against the fake's
+  keys and lifetime; production checks neither issuer nor audience here) with an `altinn:` scope, and copies its claims,
+  `scope` included, into the Altinn token. The fake issues an access token with the `scope` of the `authorize` request
+  (`openid` when none), so a user token with any scope comes from the picker's form post, the fake's `token`, and the
+  exchange (the smoke test's `idp_token`). The browser sign-in still gets `DefaultPortalScopes`: Authentication asks the
+  fake for `openid` only.
 - `exchange/maskinporten` trusts the instances in `Localtest:Authentication:MaskinportenWellKnownEndpoints`, which the
   manifest sets to the fake Maskinporten on the public origin
   (`{{origin}}/localtest/api/maskinporten/.well-known/oauth-authorization-server`; the exchange accepts a token when
@@ -231,13 +249,22 @@ access token (the cookie JWT, without `pid`, is refused with 403). Also the sign
 Authentication (`authentication:5101`, from inside the stack's network): its four cookies without `Secure`, and the same
 attributes through the front door. Seven more for the Maskinporten exchange: an app's local client (`ttd-localtest`) exchanges to `ttd` without `test=true`, another client of
 991825827 to `digdir`; a token signed by a key of our own is refused under the fake's, test Maskinporten's and
-production Maskinporten's issuer and under an untrusted one; the fake's tokens still exchange afterwards. That is 41
-checks with the group and 39 without it, where the two Dialogporten checks are skipped.
+production Maskinporten's issuer and under an untrusted one; the fake's tokens still exchange afterwards. Four for the
+ID-porten exchange: the fake's access token carries the requested scope (`openid altinn:instances.write`); the
+exchange answers 200 with Authentication's `iss`, user 1337's `urn:altinn:userid`, `urn:altinn:partyid`,
+`urn:altinn:authlevel` 3, `pid` and that scope; a token with `openid` alone is refused with 403 (production's scope
+rule); the fake's issuer signed by a key of our own with 401. That is 45 checks with the group and 43 without it, where
+the two Dialogporten checks are skipped.
 
 2026-10-30 (task 67, `--dev-authentication`, default stack and `--host local.altinn.test --port 18000`): 39 ok at both
 origins. Authentication's log shows each refusal tried against its own issuer's keys: the fake's key, test
 Maskinporten's (`kid` `Cz39ByeN…`) and production's (`LBkn0bwa…`, both the live JWKS's on that day), and no keys for the
 untrusted issuer. A real test or production token was not available: its acceptance is unverified.
+
+2026-12-25 (`exchange/id-porten`, `--dev-authentication --dev-localtest`, default stack): on the pinned images 39 ok and
+the four new checks failing (each exchange 500 with `IDX20108` from `JwtCookieHandler.GetOidcConfiguration`); with the
+change 43 ok, exit 0; root smoke test 29 ok, `localtest/smoke-test.sh` 86 ok and its known `/app-frontend/` failure.
+After a restart of the localtest container (new ID-porten keys) the exchange still answered 200.
 
 ## Run a changed component
 
