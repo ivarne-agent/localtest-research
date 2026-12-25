@@ -432,9 +432,14 @@ dashboard's variables where the development certificate is not trusted.
   (`PlatformFrontendSettings__AccessManagementChangeAndRedirectUrl`, the GUI's `reportee/changeandredirect` on
   `http://am.ui.local.altinn.cloud:8000`) and `…AccessManagementUrl` (the GUI), unset without it; and the logout link on the platform's logout (`…/authentication/api/v1/logout`) (the monorepo frontend shows
   a platform link only when it is configured; read only by the monorepo backend and frontend, see "What the app runner
-  pushes" in `localtest/README.md`), and `AppSettings__AppFrontendAssetBaseUrl` with `WithFrontendDevServer`. Aspire
-  sets `OTEL_EXPORTER_OTLP_ENDPOINT` to its dashboard; for a v8 app `AppSettings__UseOpenTelemetry=true` unless turned
-  off (a v9 app always exports over OTLP).
+  pushes" in `localtest/README.md`), and `AppSettings__AppFrontendAssetBaseUrl` with `WithFrontendDevServer`. The
+  telemetry receiver is the dashboard, where studioctl's runner has the stack's OTLP receiver (task 54): Aspire sets
+  `OTEL_EXPORTER_OTLP_ENDPOINT` (the dashboard's OTLP/gRPC endpoint) and `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` on the
+  app, which is what a v9 app's contract fixes and app-lib 8's default; the package drops the contract's `OTEL_`
+  values for Aspire's. A v8 app also gets studioctl's settings beside a receiver, `AppSettings__UseOpenTelemetry=true`,
+  `AppSettings__UseOpenTelemetryCollector=true` and `OTEL_METRIC_EXPORT_INTERVAL=15000`, unless
+  `AltinnAppOptions.OpenTelemetry` is off (`AppEnvironment.Build`'s receiver argument; the golden comparison feeds it
+  the cases' `otlpEndpoint`). Held by `AppTests.TheAppSendsOtlpOverGrpcToTheDashboard`; no AppHost was run for it.
 
 ### The app's setup
 

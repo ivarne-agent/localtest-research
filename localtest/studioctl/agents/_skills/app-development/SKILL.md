@@ -248,11 +248,10 @@ Altinn Studio platform components.
   tests, not to test authorization. It takes no `--with`.
   It writes the stack's traces, logs and metrics to JSON Lines files for debugging a failed test:
   `<studioctl home>/data/infra/localtest-v2/telemetry/<service>/{traces,logs,metrics}.jsonl` (home: `$STUDIOCTL_HOME`,
-  default `~/.config/altinn-studio` on Linux), emptied by `env up` and deleted by `env down`. A v8 app sends to it when
-  run with `OTEL_EXPORTER_OTLP_ENDPOINT=http://local.altinn.cloud:8000/otlp`,
-  `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and `AppSettings__UseOpenTelemetry=true` in the environment of
-  `studioctl run`. A v9 app exports over gRPC, which the front door's `/otlp` does not take, so its own telemetry is
-  not in the files. See "Telemetry files in minimal mode" below.
+  default `~/.config/altinn-studio` on Linux), emptied by `env up` and deleted by `env down`. `studioctl run` and
+  `app env` point the app (v8 or v9) at it over OTLP/gRPC, `http://127.0.0.1:4317` (a container: the collector on the
+  stack's network), so the app's own telemetry is in the files too. With `--with monitoring` they point it at the
+  monitoring group's collector the same way, and Grafana shows it. See "Telemetry files in minimal mode" below.
 - Against `localtest-v2`, `studioctl run` and `app env` give a v9 app its platform APIs at its own route through the
   platform proxy, `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/`, which adds the platform access token
   that the platform's APIs require and v9 app libraries no longer send. The proxy signs for `ttd` only.

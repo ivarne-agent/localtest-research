@@ -118,7 +118,7 @@ A map from the container's name to:
 | `envs`         | Environment variables, literal strings but for the public origin's [placeholders](#the-placeholders) (`{{origin}}/`); the data stores by name and port (`Host=postgres;Port=5432`, `redis://redis:6379/2`), another service by its name (`http://authorization/authorization/api/v1/`, see [Service names](#service-names)), the certificate as `/certs/localtest-accesstoken.pfx`                                                                             |
 | `dependsOn`    | Containers that start, and are healthy, before this one                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `volumes`      | Volume id to path in the container. An id is lower-case letters and digits in hyphen-separated words (`storage-blobs`) and names one volume for the whole manifest: containers naming the same id share it (`policy-store`: the PDP, Access Management, the Resource Registry). Each runtime names the volume by its own prefix and the id: studioctl `localtest-v2-<id>`, Aspire `altinn-localtest-<id>`; each runtime's reset deletes its own                |
-| `otlpReceiver` | Marks the stack's OpenTelemetry receiver, see [OTLP receivers](#otlp-receivers): `{"grpcPort": 4317}`, the OTLP/gRPC port the containers send to (its `port` is the OTLP/HTTP one), and optionally `"output": "/telemetry"`, a path in the container where studioctl mounts a folder on the host read-write for the files it writes                                                                                                                            |
+| `otlpReceiver` | Marks the stack's OpenTelemetry receiver, see [OTLP receivers](#otlp-receivers): `{"grpcPort": 4317}`, the OTLP/gRPC port the containers send to (its `port` is the OTLP/HTTP one); optionally `"hostPort": 4317`, the port on the host's loopback where studioctl publishes the gRPC port for the apps on the host, and `"output": "/telemetry"`, a path in the container where studioctl mounts a folder on the host read-write for the files it writes |
 | `files`        | Path in the container to a file or folder that ships with the manifest, relative to the manifest's directory and inside a folder beside it (`"/etc/otelcol-contrib/config.yaml": "monitoring/otel-collector.yaml"`); mounted read-only, see [Files](#files). The container path is absolute and clean, named once and not a volume's path too; the source is a clean relative path without `..` that ships with the manifest (a file, or a folder holding one) |
 | `caBundle`     | `true` for a container that trusts the host's CA bundle: when the host has one (`STUDIO_CA_BUNDLE`), the runner mounts a copy read-only at `/tmp/studio-ca-bundle.pem` and sets `STUDIO_CA_BUNDLE` to that path, see [What the runner adds](#what-the-runner-adds). For images that import the variable themselves (pdf3); the container's `envs` must not set it                                                                                              |
 | `port`         | The container's HTTP (or TCP) port; default 8080                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -219,6 +219,13 @@ provider expands the file's text, comments included), so the attributes are the 
 receiver runs at a time: `Parse` refuses a manifest in which the `minimal` group, or the other groups together, start
 two. The Aspire package starts no receiver: its dashboard receives the telemetry.
 
+Both publish their gRPC port on the host's loopback at `hostPort` 4317 (task 54, the owner on 2026-12-25: "We need a grpc
+receiver to support v9"): an app on the host sends there, since a v9 app's runtime version fixes OTLP over gRPC, which
+the front door's `/otlp` (HTTP only) does not take, and app-lib 8 sends gRPC by default. An app container on the stack's
+network sends to `http://<receiver>:4317`, as the components do. One function decides an app's endpoint,
+`localtestv2.State.AppOTLPEndpoint`. The port is loopback only and the same at any `--host`/`--port`: it is no public
+origin. A program of the developer's on port 4317 stops `env up` with that receiver.
+
 ## Tags
 
 Every image built by the [research repository](https://github.com/ivarne-agent/localtest-research) carries the same `sha-<commit>` pin; pdf3 and
@@ -313,7 +320,9 @@ Every container gets, besides its `envs`:
   mount of the host besides the certificate and the files is `otel-files`'s telemetry folder (its `output`, read-write,
   run as the developer), which `env down` deletes.
 
-Only the `localtest` container publishes a port: the public port (8000, or `--port`) onto its 8080. The app's environment is not
+Only the `localtest` container publishes a port to the network: the public port (8000, or `--port`) onto its 8080. The
+running OTLP receiver publishes its gRPC port on loopback only (its `hostPort`, see [OTLP receivers](#otlp-receivers)).
+The app's environment is not
 in the manifest: it is runner code (`internal/cmd/app/env.go`), held by `internal/cmd/app/testdata/app-environment.golden.json`,
 and so is the local Maskinporten client the runner writes into the app's secrets directory against localtest-v2
 (`internal/appsecrets/localclient.go`, held by `internal/appsecrets/testdata/local-maskinporten.golden.json`; the

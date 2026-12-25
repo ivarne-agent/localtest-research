@@ -35,7 +35,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 28 | [Browser-visible links across the stack](#28-browser-visible-links-across-the-stack) | unapproved: the full link inventory, narrowed by the owner 2026-10-22; "back to inbox" is done (2026-10-23) and the platform links come from the settings since [altinn-studio#21481](https://github.com/Altinn/altinn-studio/pull/21481); the released v4 frontend's and Receipt's host rule are upstream PRs, not tasked | small | yes |
 | 45 | [Egress control: declared hosts enforced on localtest](#45-egress-control-declared-hosts-enforced-on-localtest) | plan written (owner 2026-10-23: "block any domain not declared in applicationmetadata"; "a rather big feature, create a new folder for the planning"): `planned-components/egress-control/README.md`; open questions with the owner before phase 1 is briefed | large | yes |
 | 46 | [Egress inventory (egress control phase 1)](#46-egress-inventory-egress-control-phase-1) | brief drafted (owner 2026-10-23: "draft the brief for phase 1 of egress control"), awaiting dispatch | large | yes (phase B) |
-| 54 | [Apps and the front door on the same OTLP variable](#54-apps-and-the-front-door-on-the-same-otlp-variable) | in progress (2026-10-26); front-door half done (2026-10-26); apps half: upstream's rule taken with the re-baseline (2026-12-25), localtest-v2's receivers not offered (v9's gRPC, see section 54) | small | yes |
+| 54 | [Apps and the front door on the same OTLP variable](#54-apps-and-the-front-door-on-the-same-otlp-variable) | in progress (2026-10-26); front-door half done (2026-10-26); apps half done (2026-12-25, the owner: "We need a grpc receiver to support v9": the receivers' gRPC port on loopback, branch `task54-otlp-grpc`); open: the owner's decisions in section 54 | small | yes |
 | 59 | [Upstreaming the localtest modifications](#59-upstreaming-the-localtest-modifications) | in progress (the owner opens the PRs, tracked in `localtest/upstreaming/`; on 2026-12-25 merged: [altinn-storage#1174](https://github.com/Altinn/altinn-storage/pull/1174) (2026-11-20), [#1175](https://github.com/Altinn/altinn-storage/pull/1175) (2026-11-25, taken in by the Storage sync to `d8a1b59`) and [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) (2026-12-11, not synced yet); still open: [altinn-storage#1173](https://github.com/Altinn/altinn-storage/pull/1173) and [#1178](https://github.com/Altinn/altinn-storage/pull/1178); [altinn-accesstoken#280](https://github.com/Altinn/altinn-accesstoken/pull/280), another contributor's, relates to the signing-key items, open) | small each | no |
 | 66 | [A test-tool token generator mock in the front door](#66-a-test-tool-token-generator-mock-in-the-front-door) | in progress: the mock is done (2026-10-29, pinned `sha-8023057`); the upstream follow-up waits on [altinn-auth#4764](https://github.com/Altinn/altinn-auth/pull/4764) (open); see section 66 | small | yes |
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"); 67a done (2026-10-30, pinned `sha-d3bbf4a`); 67b opened as [altinn-studio#21647](https://github.com/Altinn/altinn-studio/pull/21647) and closed 2026-11-11 unmerged; 67c pushed to the app-lib-dotnet fork for the owner to open; see section 67 | medium | yes |
@@ -231,14 +231,74 @@ monorepo app with a browser instantiate, task 44's capture as the cross-check, t
 - Open: the apps half above (`app env`); a minimal-mode trace on a stack.
 
 **The apps half after the re-baseline (2026-12-25).** altinn-studio#21524 took the first half of the goal upstream:
-`app env` sets the OTLP settings only while the localtest runtime's collector runs (`OTEL_EXPORTER_OTLP_ENDPOINT`, and
-for v8 apps `OTEL_METRIC_EXPORT_INTERVAL`, `AppSettings__UseOpenTelemetry(Collector)`), and none otherwise; the
-vendored studioctl now does exactly that, so against localtest-v2 apps get no OTLP settings (no more
-`http://otel.<host>:4317` with nothing behind it). Not done: offering localtest-v2's receivers (`otel-files`, the
-monitoring group's collector) to apps. The obstacle is v9: runtime version 9's contract fixes
-`OTEL_EXPORTER_OTLP_PROTOCOL=grpc` for a local run, and the front door's `/otlp` takes OTLP over HTTP only, and the
-receivers publish no host port. Options for the owner: publish the receiver's gRPC port on loopback (a manifest
-change for both runners), or offer `{origin}/otlp` with `http/protobuf` to v8 apps only (a `v8 compatibility:` site).
+`app env` sets the OTLP settings only while a collector runs, and none otherwise. The vendored studioctl took that rule
+in place of the `{{origin}}/otlp` default above, which left a v9 app against localtest-v2 with nowhere to send.
+
+**The owner, 2026-12-25: "We need a grpc receiver to support v9".** Done (branch `task54-otlp-grpc`):
+
+- What the apps do (app-lib on altinn-studio `c4e645bea2`, app-lib 8 at `fa6bf9f8` = v8.12.19+8): a v9 app always
+  runs OpenTelemetry and adds the three OTLP exporters (traces, metrics, logs) only when `OTEL_EXPORTER_OTLP_ENDPOINT`
+  is set (`src/common/dotnet/Altinn.Studio.Common.Telemetry/src/AltinnStudioOpenTelemetry.cs:120,169,180,186`); the
+  SDK (1.22) reads the endpoint and `OTEL_EXPORTER_OTLP_PROTOCOL` from configuration, so the protocol would work, but
+  runtime version 9's contract fixes it, `"localRun": {"value": "grpc"}` (`src/common/app-contract/runtime-versions/9.json:53-56`),
+  and studioctl lets a contract value override the shell (the endpoint alone is the shell's: `setup.go`). The endpoint is
+  a startup value (environment), not runtime-directory configuration. An app-lib 8 app uses OpenTelemetry only with
+  `AppSettings:UseOpenTelemetry` (`src/Altinn.App.Api/Extensions/ServiceCollectionExtensions.cs:104`), then OTLP for all
+  three signals unless an Application Insights connection string wins (`:237-239`, `AddOtlpExporter()` at `:287,307,322`),
+  with the SDK's (1.19) default protocol, gRPC.
+- Design: the receivers' gRPC port published on the host's loopback (`otlpReceiver.hostPort` 4317 on `otel-collector`
+  and `otel-files`), and the apps given `http://127.0.0.1:4317` on the host or `http://<receiver>:4317` in a container
+  on the stack's network (`localtestv2.State.AppOTLPEndpoint`, `stackRun.otlpEndpoint`), nothing without a receiver.
+  v8 and v9 apps get the same endpoint (one path; no v8-only protocol); a v9 app adds its contract's `grpc`. Aspire:
+  the dashboard is the receiver and Aspire already sets its OTLP/gRPC endpoint on every project; a v8 app now gets
+  studioctl's settings beside it too (`AppEnvironment.Build`'s receiver argument).
+- Rejected: OTLP/gRPC through the front door. Kestrel takes HTTP/2 without TLS only with prior knowledge on an
+  endpoint that speaks HTTP/2 alone, so it would be a second front-door port anyway (published, like this one), plus an
+  image change, YARP routes for gRPC with `RequestVersionExact` 2.0 and gRPC-shaped "not running" answers; it would
+  gain nothing over publishing the receiver's own port. The loopback port is no public origin (no host name, nothing a
+  browser reaches) and does not move with `--host`/`--port`.
+- The trace: app-lib roots every incoming request's span on purpose, "so callers cannot control app trace size"
+  (`ConfigureRootRequestPropagation`, `src/App/backend/src/Altinn.App.Api/Extensions/ServiceCollectionExtensions.cs:271-291`
+  on main; in app-lib 8 since v8.12.2, #1782), except for requests with `X-Altinn-IsPdf`. So the front door's span that
+  forwards a request to the app stays in the caller's trace, and the app's trace holds the app's spans, the front door's
+  spans of the app's platform calls and the platform services' spans. That is app-lib's, not ours: not worked around.
+- Tests: golden cases with a receiver (`native-localtest-v2-receiver`, `…-custom-origin-receiver`, `…-receiver-inherited`,
+  `container-receiver`; v9 `native-localtest-v2-receiver`, `…-receiver-inherited`, `container-localtest-v2-receiver`),
+  compared by the Aspire package too; `TestBuildRunSpecs_GiveTheStacksOTLPReceiver` (v8 and v9, default, monitoring,
+  another origin, minimal, container); the runner's port test (`TestOnlyTheFrontDoorAndTheReceiversPublishAPort`); the
+  manifest's `hostPort` check; Aspire `TheAppSendsOtlpOverGrpcToTheDashboard`; `smoke/app-telemetry.sh` on the stack.
+
+**Proof on the stack (2026-12-25, pinned images `sha-199462a`, isolated studioctl home, under the lock).**
+- `--with monitoring`: `otel-collector` publishes `127.0.0.1:4317->4317`. The v9 app `src/test/apps/expression-validation-test`
+  (monorepo `c4e645bea2`, `run -d --runtime-version 9`; `app env`: `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317`,
+  `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`): `smoke/app-telemetry.sh` 3 of 3; its instance-creation trace
+  `8462b1cbb4b01125897ee4727dd07c4a` holds 140 spans from ten services (the app 26, `localtest` 48, `storage` 10,
+  `platform-proxy` 7, `access-management` 16, `authentication` 8, `profile` 8, `authorization` 6, `register` 6,
+  `workflow-engine` 5); a workflow-engine callback's trace `e770a4ec8bb7041e02f113ed43eb3093` runs app → front door →
+  platform proxy → front door → Storage. In 30 minutes: 68 of the app's spans, 128 log records in VictoriaLogs and 463
+  metric series in VictoriaMetrics. The caller's trace (`a35ae71fca79ed9ab3a7bb8981b351a5`) held the front door's two
+  spans only (app-lib's root spans). The v8 sample (`ttd/testapp`, app-lib 8.12.15, no protocol set): 3 of 3, trace
+  `33f7de40c14e2c727e4b73774c98eb7d` (testapp 63, localtest 20, storage 19, authorization 10, access-management 12,
+  profile 6, register 4, authentication 2). Root smoke test 30 of 30; the front door's 88 of 89 (the known
+  `FRONTEND_DIST` check). A container on `localtest-v2_network` reached `otel-collector:4317`.
+- Minimal mode (`--dev-localtest`: the pinned front door exits 139 on main since task 71's default flip, "platform-proxy,
+  which the front door cannot emulate", until the next images build): `otel-files` publishes `127.0.0.1:4317`; the v9
+  app 3 of 3 (trace `88d2e184321a712c2756f03db92f6656`: the app 8, localtest 5, storage 4; `traces`, `logs` and
+  `metrics.jsonl` in `telemetry/expression-validation-test/`), the v8 sample 3 of 3 (`ecf55621b72e141033f20bd3061c6e38`).
+- The default stack without `monitoring`: no published 4317, and neither app gets `OTEL_EXPORTER_OTLP_ENDPOINT`.
+- Not run: an app in `--mode container` on the stack (golden and unit tests, and the TCP check above); an Aspire AppHost
+  (unit and golden level only: `dotnet test` 228 of 228).
+
+**Open, for the owner.**
+- The trace stays split at the app's door (app-lib's `ConfigureRootRequestPropagation`, by design upstream). Joining it
+  is an app-lib change (for example honouring the caller's context, or a span link, when a local setting says so), not
+  a localtest one: decide whether to ask for it.
+- `/otlp` (OTLP over HTTP through the front door) is no longer what any runner gives an app; keep it for programs that
+  send HTTP, or remove it from the front door (an image change).
+- Under Aspire a v9 app's `OTEL_` values are Aspire's (service name the resource's name, Aspire's resource attributes),
+  not the contract's `altinn.service_owner`/`altinn.app` attributes that studioctl gives it.
+- The fixed host port 4317 clashes with a developer's own collector (Jaeger and the like) on the host; `env up` with a
+  receiver then fails. A free-port fallback like the front door's `--port 0` was not built.
 
 ## 59. Upstreaming the localtest modifications
 

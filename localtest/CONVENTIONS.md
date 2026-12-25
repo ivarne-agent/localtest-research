@@ -357,7 +357,7 @@ OCI images drop it, so the runtimes do the check themselves (see [The runtimes](
 | `postgres` | 5432 | `tcp` |
 | `redis` | 6379 | `tcp` |
 | `victoria-metrics` 8428, `victoria-traces` 10428, `victoria-logs` 9428 (upstream images) | own port | `/health` (default) |
-| `otel-collector`, `otel-files` (upstream image; OTLP receivers, `otlpReceiver`) | 4318 (OTLP/HTTP; gRPC on 4317) | `tcp` |
+| `otel-collector`, `otel-files` (upstream image; OTLP receivers, `otlpReceiver`) | 4318 (OTLP/HTTP; gRPC on 4317, published on the host's loopback 4317 for the apps, `hostPort`) | `tcp` |
 | `grafana` (upstream image) | 3000 | `/api/health` |
 
 Each component image moves to 8080 in its own small change and the manifest drops its `port` then (section 7 of
@@ -453,8 +453,14 @@ The platform values both setups get:
   `GeneralSettings__ExternalAppBaseUrl`, `GeneralSettings__HostName`, `PlatformFrontendSettings__LoginUrl`, and the
   values that are the same in every environment (`PlatformSettings__Altinn3LibraryApiEndpoint`, the cookie names, the
   CDN's logo, help illustration and postal codes);
-- OpenTelemetry only while a collector runs (altinn-studio#21524): the localtest runtime's collector for studioctl;
-  Aspire's dashboard for the package. localtest-v2's own receivers are not offered to apps yet (TODO.md task 54);
+- OpenTelemetry only while a receiver runs (altinn-studio#21524), over OTLP/gRPC, the protocol a v9 app's contract fixes
+  and app-lib 8's default (task 54): against localtest-v2 its OTLP receiver, the monitoring group's `otel-collector` or
+  minimal mode's `otel-files` (`localtestv2.State.AppOTLPEndpoint`): `http://127.0.0.1:4317` for an app on the host (the
+  receiver's gRPC port, published on loopback by its manifest `hostPort`, the same at any origin) and
+  `http://<receiver>:4317` for an app container on the stack's network; against the localtest runtime its collector;
+  in the Aspire package Aspire's dashboard, which Aspire sets on every project. With it a v8 app gets
+  `AppSettings__UseOpenTelemetry(Collector)=true` and `OTEL_METRIC_EXPORT_INTERVAL=15000` (a v9 app the contract's
+  values); without a receiver none of it. An endpoint from the shell wins;
 - the secrets contract `RUNTIME_APP_SECRETS_DIR`, `RUNTIME_APP_SECRETS_MASKINPORTEN_FILENAME`,
   `RUNTIME_APP_SECRETS_APPCODES_FILENAME` for a v8 app (a v9 app reads the runtime directory's
   `provisioned-secrets/`), and the local Maskinporten client written into that directory against localtest-v2;
@@ -494,8 +500,9 @@ work carries the comment `v8 compatibility: <what and why>` (`// v8 compatibilit
 shared certificate app-lib 8 signs its own platform access token with; its AccessTokenClient 1.1.5 appends `KeysFolder`
 to the parent of its working directory, so the runner computes a traversal from the physical app root);
 `AppSettings__RuntimeSecretsDirectory` (where app-lib 8 reads its Maskinporten client); a v8 app's direct platform
-addresses while the platform proxy runs (it signs its own token, and the proxy signs for `ttd` only); in Aspire,
-`AppSettings__UseOpenTelemetry` for a v8 app.
+addresses while the platform proxy runs (it signs its own token, and the proxy signs for `ttd` only);
+`AppSettings__UseOpenTelemetry` and `AppSettings__UseOpenTelemetryCollector` for a v8 app beside a receiver (studioctl's
+`addOTLPDefaults`, Aspire's `AppEnvironment.Build`).
 
 The Arbeidsflate links are read only by the monorepo backend (`src/App/backend`, app-lib's `PlatformFrontendSettings`)
 and the monorepo frontend, which shows a platform link only when its URL is configured and never derives one from the

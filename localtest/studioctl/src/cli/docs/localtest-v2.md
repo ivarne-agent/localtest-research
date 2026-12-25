@@ -74,11 +74,8 @@ Use it for quick work and an app's own tests, not to test authorization:
 ### Telemetry files
 
 Minimal mode also runs `otel-files`, an OpenTelemetry collector that writes what the stack sends to JSON Lines files on
-the host. A failed test can then be debugged without starting anything else. The containers always send to it. An app
-started with `studioctl run` on the v8 app libraries sends to it when its environment has
-`OTEL_EXPORTER_OTLP_ENDPOINT` set to `http://local.altinn.cloud:8000/otlp`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`
-and `AppSettings__UseOpenTelemetry=true`. A v9 app exports over gRPC, as its runtime version says, which the front
-door's `/otlp` does not take, so its own telemetry is not in the files.
+the host. A failed test can then be debugged without starting anything else. The containers always send to it, and so
+does an app started with `studioctl run` or from an IDE (`app env`), v8 or v9: see [The app's telemetry](#the-apps-telemetry).
 
 The files are under `<studioctl home>/data/infra/localtest-v2/telemetry/`, with a folder per service name and a file
 per signal. `env up` in minimal mode empties the folder, and `env down` deletes it. The files rotate, so metrics,
@@ -90,8 +87,31 @@ which every container sends every 5 seconds, keep about the last hour. The bundl
 
 `--with monitoring` starts an OpenTelemetry collector, VictoriaMetrics, VictoriaTraces, VictoriaLogs and Grafana at
 `http://local.altinn.cloud:8000/grafana/`, with the Altinn Studio dashboards. Every other container then exports
-OpenTelemetry under its container's name. A v8 app on the host can send OTLP over HTTP to
-`http://local.altinn.cloud:8000/otlp`; studioctl does not point apps there by itself. The data lives in the containers and goes with `env down`.
+OpenTelemetry under its container's name, and the apps send theirs there too ([The app's telemetry](#the-apps-telemetry)).
+The data lives in the containers and goes with `env down`.
+
+### The app's telemetry
+
+While the stack runs an OTLP receiver (the monitoring group's collector, or minimal mode's `otel-files`), `studioctl run`
+and `app env` point the app at it over OTLP/gRPC, the protocol a v9 app's runtime version fixes and app-lib 8's default:
+
+- an app on the host: `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317`, the receiver's gRPC port, which the stack
+  publishes on loopback only (the manifest's `otlpReceiver.hostPort`). It is the same with `--host` and `--port`: it is
+  no public origin, and nothing in a browser reaches it. Another program that listens on port 4317 on the host stops
+  `env up` with that receiver;
+- an app container (`--mode container`): the receiver on the stack's network, `http://otel-collector:4317` or
+  `http://otel-files:4317`;
+- a v9 app also gets its runtime version's `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, service name and resource attributes; a
+  v8 app `AppSettings__UseOpenTelemetry=true` and `AppSettings__UseOpenTelemetryCollector=true`, and both
+  `OTEL_METRIC_EXPORT_INTERVAL=15000`.
+
+Without a receiver (the default stack without `monitoring`) none of these are set, as against the localtest runtime
+without its collector. An endpoint in the shell wins. The front door's `/otlp` still forwards OTLP over HTTP to the
+running receiver, for a program that sends that.
+
+app-lib starts a trace of its own for each request it receives (it ignores the caller's `traceparent`, by design), so an
+app's request shows as two traces: the front door's span that forwarded it, and the app's trace with its own spans, the
+front door's spans of the app's calls to the platform, and the platform services' spans.
 
 ## Another address
 

@@ -355,7 +355,7 @@ if memory is short. `--with everything --with monitoring` was 27 containers with
 | `--with receipt`                   | `components/receipt/smoke-test.sh`                                                                                                                                                                                                                                     | 27                                                                                                                                                                                                     |
 | `--with arbeidsflate`              | `components/arbeidsflate/smoke-test.sh`                                                                                                                                                                                                                                | 59 (task 68, 2026-10-30, with `--with everything`)                                                                                                                                                     |
 | `--with access-management`         | `components/access-management-ui/smoke-test.sh`                                                                                                                                                                                                                        | 40 (task 68, 2026-10-30: `--with access-management` alone and `--with everything`)                                                                                                                     |
-| `--with monitoring`                | every suite above adds one OTLP span check; root 30                                                                                                                                                                                                                    | task 53, 2026-10-26 (counts in task 53)                                                                                                                                                     |
+| `--with monitoring`                | every suite above adds one OTLP span check; root 30; with an app running (4.4), `smoke/app-telemetry.sh <org>/<app> [user party]` (the app's spans in one trace with the front door's and Storage's) | root 30 (2026-12-25, task 54); `app-telemetry.sh` 3 of 3 for the v9 app and the v8 sample (task 54) |
 
 Counts are from 2026-10-21 to 2026-11-04 (README "Tests" and tasks 21, 27, 53, 65, 68 and 69); they grow when a suite
 gains a check, so a different count is a reason to read the suite's history, a `FAIL` is a failure. Run Events before
@@ -415,6 +415,22 @@ source needs the flag), then `ls -R "$STUDIOCTL_HOME/apps/<org>/<app>/runtime"` 
 platform proxy its first platform call (Register `partylist`) fails, and the instance answers 404 "Unknown party";
 with the proxy (in the default stack since task 71) the instance answers 201, and the app's log shows every platform
 call through its proxy route answered 200 or 201. In minimal mode the front door answers the route: 201 as well.
+
+**The app's telemetry** (task 54). While the stack has an OTLP receiver (`--with monitoring`, or minimal mode), an app
+started with `run` sends its traces, metrics and logs to it over gRPC (`"$S" app env` shows
+`OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317`). With the app running, from `$L`:
+
+```sh
+smoke/app-telemetry.sh ttd/expression-validation-test 2>&1 | tee "$EV/app-telemetry.txt"   # a v9 app, user 1337
+smoke/app-telemetry.sh ttd/testapp 20001 520001 2>&1 | tee "$EV/app-telemetry-v8.txt"       # the v8 sample
+```
+
+**Expected** (2026-12-25): `receiver: monitoring` (or `files` in minimal mode, read from
+`$STUDIOCTL_HOME/data/infra/localtest-v2/telemetry`), three `ok` (the instance 201, a server span of the app, one trace
+with the app's, `localtest`'s and `storage`'s spans, its id and span counts printed), within about 30 s with the
+monitoring group, and an `info` line showing that the caller's own trace holds only the front door's spans: app-lib
+starts a trace of its own for each request it receives, so that is expected, not a failure. Stop the app before the
+smoke suites (6.6).
 
 ### 4.5 The platform regression (Cypress)
 
