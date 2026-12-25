@@ -39,11 +39,12 @@ public sealed class ManifestTests
                 "correspondence",
                 "arbeidsflate",
                 "access-management",
+                "platform-proxy",
                 "monitoring",
             ],
             manifest.GroupNames
         );
-        Assert.Equal(29, manifest.Names.Count);
+        Assert.Equal(30, manifest.Names.Count);
         Assert.Equal("postgres", manifest.Names[0]);
         var localtest = manifest.Containers["localtest"];
         Assert.Equal((8080, "/health", true), (localtest.HttpPort, localtest.HealthCheck, localtest.IsHttp));

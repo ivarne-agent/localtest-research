@@ -328,6 +328,10 @@ internal sealed partial class LocaltestManifest
         {
             throw Invalid(Fault($"port {c.Port}"));
         }
+        if (c.HealthPort is < 0 or > MaxPort || (c.HealthPort != 0 && c.Health == HealthTcp))
+        {
+            throw Invalid(Fault($"healthPort {c.HealthPort} (an HTTP health's port, not a tcp one's)"));
+        }
         if (c.Health is { Length: > 0 } health && health != HealthTcp && !health.StartsWith('/'))
         {
             throw Invalid(Fault($"health \"{health}\" is neither a path nor \"{HealthTcp}\""));
@@ -558,6 +562,12 @@ internal sealed record ManifestContainer
     public int Port { get; set; }
 
     /// <summary>
+    /// The port of an HTTP health check the image answers on another port than <see cref="Port" /> (the platform
+    /// proxy's probes); zero is the container's port. The <c>services__</c> variable keeps the container's port.
+    /// </summary>
+    public int HealthPort { get; set; }
+
+    /// <summary>
     /// Whether the container trusts the host's CA bundle (<see cref="LocaltestManifest.CaBundleVariable" />) when the
     /// host has one: the runner mounts it at <see cref="LocaltestManifest.CaBundlePath" /> and sets the variable there.
     /// For images that read the variable themselves (pdf3's Chromium, whose NSS store ignores the system's).
@@ -574,6 +584,10 @@ internal sealed record ManifestContainer
     /// <summary>The port with the default applied.</summary>
     [JsonIgnore]
     public int HttpPort => Port == 0 ? LocaltestManifest.DefaultPort : Port;
+
+    /// <summary>The health check's port: <see cref="HealthPort" />, or the container's port.</summary>
+    [JsonIgnore]
+    public int HealthCheckPort => HealthPort == 0 ? HttpPort : HealthPort;
 
     /// <summary>The health with the default applied: an HTTP path, or <c>tcp</c>.</summary>
     [JsonIgnore]

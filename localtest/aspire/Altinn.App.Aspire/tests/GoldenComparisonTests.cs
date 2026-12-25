@@ -189,7 +189,7 @@ public sealed class GoldenComparisonTests
             selection switch
             {
                 "default" => 13,
-                "everything" => 23,
+                "everything" => 24,
                 "minimal" => 4,
                 _ => 13,
             },

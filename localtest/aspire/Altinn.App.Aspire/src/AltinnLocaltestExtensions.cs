@@ -180,6 +180,17 @@ public static class AltinnLocaltestExtensions
         this IResourceBuilder<AltinnLocaltestResource> builder
     ) => builder.WithGroup(AltinnAppExtensions.AccessManagementGroup);
 
+    /// <summary>
+    /// Enables the <c>platform-proxy</c> group: the runtime clusters' platform proxy (altinn-studio's Go code, built for
+    /// a stack without Kubernetes), which adds the platform access token and subscription key that v9 apps no longer send,
+    /// at each registered app's own route on the front door, <c>/platform-proxy/{org}/{app}/{api}/</c>.
+    /// </summary>
+    /// <param name="builder">The localtest resource.</param>
+    /// <returns>The same builder.</returns>
+    public static IResourceBuilder<AltinnLocaltestResource> WithPlatformProxy(
+        this IResourceBuilder<AltinnLocaltestResource> builder
+    ) => builder.WithGroup("platform-proxy");
+
     /// <summary>Enables every optional group.</summary>
     /// <param name="builder">The localtest resource.</param>
     /// <returns>The same builder.</returns>

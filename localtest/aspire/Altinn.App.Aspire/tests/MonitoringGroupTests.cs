@@ -52,14 +52,14 @@ public sealed class MonitoringGroupTests
         Assert.Contains(LocaltestManifest.MonitoringGroup, localtest.Resource.Stack.Manifest.GroupNames);
         Assert.DoesNotContain(LocaltestManifest.MonitoringGroup, localtest.Resource.Stack.OptionalGroups);
         Assert.Equal(
-            ["dialogporten", "receipt", "correspondence", "arbeidsflate", "access-management"],
+            ["dialogporten", "receipt", "correspondence", "arbeidsflate", "access-management", "platform-proxy"],
             localtest.Resource.Stack.OptionalGroups
         );
 
         localtest.WithEverything();
 
         Assert.Equal(
-            ["access-management", "arbeidsflate", "correspondence", "dialogporten", "receipt"],
+            ["access-management", "arbeidsflate", "correspondence", "dialogporten", "platform-proxy", "receipt"],
             localtest.Resource.Groups
         );
         Assert.Empty(builder.Resources.Select(r => r.Name).Intersect(_containers));
@@ -89,7 +89,10 @@ public sealed class MonitoringGroupTests
         var required = GroupMethodsTests.RequiredGroups(LocaltestManifest.Default);
 
         Assert.DoesNotContain(LocaltestManifest.MonitoringGroup, required);
-        Assert.Equal(["dialogporten", "receipt", "correspondence", "arbeidsflate", "access-management"], required);
+        Assert.Equal(
+            ["dialogporten", "receipt", "correspondence", "arbeidsflate", "access-management", "platform-proxy"],
+            required
+        );
     }
 
     [Fact]

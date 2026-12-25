@@ -385,7 +385,7 @@ internal static class StackSpec
             environment,
             mounts,
             c.HttpPort,
-            new HealthTarget(name, c.HttpPort, c.IsHttp ? c.HealthCheck : null),
+            new HealthTarget(name, c.HealthCheckPort, c.IsHttp ? c.HealthCheck : null),
             c.DependsOn,
             extraHosts,
             name == Topology.FrontDoor

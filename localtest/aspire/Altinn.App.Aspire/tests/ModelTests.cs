@@ -68,7 +68,7 @@ public sealed class ModelTests
             model.Containers.Select(c => c.Name).Order(StringComparer.Ordinal)
         );
         Assert.Equal(
-            ["access-management", "arbeidsflate", "correspondence", "dialogporten", "receipt"],
+            ["access-management", "arbeidsflate", "correspondence", "dialogporten", "platform-proxy", "receipt"],
             model.Localtest.Resource.Groups
         );
     }
