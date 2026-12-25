@@ -1,0 +1,42 @@
+localtest: the two listen addresses move, unchanged, out of main.go's constants into a new file built without the
+localtest tag (upstream's ports in production builds). The component's fakes/cmd/platform-proxy/addresses_localtest.go
+reads them from PLATFORM_PROXY_LOCAL_LISTEN_ADDRESS and PLATFORM_PROXY_LOCAL_HEALTH_ADDRESS (defaults :5040 and :5041),
+so that the localtest supervisor can run one proxy per service owner in one container, each on ports of its own, as a
+runtime cluster runs one proxy for its one service owner.
+Against Altinn/altinn-studio dfec4d2e217249ae2a7a65aadbbc4f1abbb8b88b. The Dockerfile's source stage applies every patch (git apply).
+
+diff --git a/src/Runtime/platform-proxy/cmd/platform-proxy/addresses.go b/src/Runtime/platform-proxy/cmd/platform-proxy/addresses.go
+new file mode 100644
+index 0000000..1b5cf59
+--- /dev/null
++++ b/src/Runtime/platform-proxy/cmd/platform-proxy/addresses.go
+@@ -0,0 +1,10 @@
++//go:build !localtest
++
++package main
++
++const (
++	// listenAddress serves apps' requests. Only the apps' namespace may reach it.
++	listenAddress = ":5040"
++	// healthAddress serves the probes and the runtime gateway's check, and forwards nothing.
++	healthAddress = ":5041"
++)
+diff --git a/src/Runtime/platform-proxy/cmd/platform-proxy/main.go b/src/Runtime/platform-proxy/cmd/platform-proxy/main.go
+index e9be307..8c0fdf1 100644
+--- a/src/Runtime/platform-proxy/cmd/platform-proxy/main.go
++++ b/src/Runtime/platform-proxy/cmd/platform-proxy/main.go
+@@ -31,12 +31,8 @@ import (
+ )
+ 
+ const (
+-	// listenAddress serves apps' requests. Only the apps' namespace may reach it.
+-	listenAddress = ":5040"
+-	// healthAddress serves the probes and the runtime gateway's check, and forwards nothing.
+-	healthAddress = ":5041"
+-	livePath      = "/health/live"
+-	readyPath     = "/health/ready"
++	livePath  = "/health/live"
++	readyPath = "/health/ready"
+ 	// platformPath answers whether the platform answers through the proxy, for the runtime gateway.
+ 	platformPath = "/health/platform"
+ 	// readinessDrainDelay is how long the proxy keeps serving after it is told to stop and reports itself not

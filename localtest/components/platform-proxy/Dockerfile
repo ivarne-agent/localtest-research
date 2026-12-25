@@ -39,14 +39,19 @@ ARG SERVICE_VERSION=dev
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -tags localtest \
     -ldflags "-X altinn.studio/platform-proxy/internal/telemetry.serviceVersion=${SERVICE_VERSION}" \
     -o /app/platform-proxy ./cmd/platform-proxy
+# localtest: the supervisor (fakes/cmd/localtest-supervisor), the entrypoint: one unmodified proxy per service owner the
+# front door has registered apps for, each on loopback ports of its own (patch 0003).
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -tags localtest \
+    -o /app/localtest-supervisor ./cmd/localtest-supervisor
 
 FROM scratch
 
 WORKDIR /app
 
-COPY --from=builder /app/platform-proxy .
+COPY --from=builder /app/platform-proxy /app/localtest-supervisor ./
 
-# localtest: the apps' port; the probes are on 5041 (the manifest's healthPort).
+# localtest: the apps' port, the supervisor's, which sends each request to its org's proxy; the probes are on 5041 (the
+# manifest's healthPort), the supervisor's, live while every proxy it runs is.
 EXPOSE 5040
 
 COPY --from=builder /etc/passwd /etc/passwd
@@ -54,4 +59,5 @@ COPY --from=builder /etc/passwd /etc/passwd
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 USER nobody
 
-ENTRYPOINT ["./platform-proxy"]
+# localtest: the supervisor, which starts ./platform-proxy per service owner.
+ENTRYPOINT ["./localtest-supervisor"]

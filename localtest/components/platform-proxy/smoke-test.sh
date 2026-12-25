@@ -11,12 +11,14 @@
 # token and no PlatformAccessToken answer 200, while the same calls straight to the platform answer 401/403, so the
 # proxy's token made the difference; a forged PlatformAccessToken and an l5d-client-id naming another app, sent through
 # the route, still get 200 (the front door replaces the identity, the proxy the token), while the forged token alone is
-# refused by the platform; a path naming no registered app is a 404. Then the token as it leaves the proxy: a second
+# refused by the platform; a path naming no registered app is a 404. An app of a second org (ORG2, default digdir) gets
+# 200 through its own route (the supervisor's proxy for that org) while ttd still works, and an org with no registered
+# app is a 404. Then the token as it leaves the proxy: a second
 # instance of the same image, on the stack's network with the same mounts, forwards to a capture server on this host;
 # a request with the front door's identity header, a forged token and a forged subscription key comes out with exactly
 # one PlatformAccessToken, whose header (RS256, kid the certificate's SHA-1 thumbprint in hex, x5t) is the one the front
 # door's mockporten (as Altinn.Common.AccessTokenClient) writes, and whose claims name ttd as issuer and the app in
-# urn:altinn:app, with the local subscription key and no l5d- header.
+# urn:altinn:app, with the local subscription key and no l5d- header; the second org's app's token names that org.
 #
 # Leaves behind: nothing (the probe app is deregistered, the capture container and server stopped). Needs podman or
 # docker and python3 for the capture part (skipped without them).
@@ -30,6 +32,9 @@ BASE=${1:-${LOCALTEST_ORIGIN:-http://local.altinn.cloud:8000}}
 ORG=ttd
 APP=${APP:-proxy-smoke}
 ROUTE="$BASE/platform-proxy/$ORG/$APP"
+# A second service owner (one proxy per org, the supervisor): an app of it gets its own proxy, which signs as it.
+ORG2=${ORG2:-digdir}
+ROUTE2="$BASE/platform-proxy/$ORG2/$APP"
 USER_ID=1337
 PARTY_ID=501337
 FAIL=0
@@ -40,6 +45,7 @@ CAPTURE_PID=
 CAPTURE_CONTAINER=localtest-v2-platform-proxy-capture
 cleanup() {
   curl -s -o /dev/null -X DELETE "$BASE/localtest/api/apps/$ORG/$APP"
+  curl -s -o /dev/null -X DELETE "$BASE/localtest/api/apps/$ORG2/$APP"
   [[ -n "$CAPTURE_PID" ]] && kill "$CAPTURE_PID" 2>/dev/null
   if RT=$(localtest_runtime 2>/dev/null); then "$RT" rm -f "$CAPTURE_CONTAINER" >/dev/null 2>&1; fi
   rm -rf "$T"
@@ -113,6 +119,18 @@ expect_in "direct: the forged token alone is refused" "401 403" \
 expect "a route naming no registered app is a 404" 404 \
   "$(code "${user[@]}" "$BASE/platform-proxy/$ORG/not-registered/profile/api/v1/users/$USER_ID")"
 
+# --- an app of a second service owner: its own proxy
+reg=$(code -X PUT "${json[@]}" "$BASE/localtest/api/apps/$ORG2/$APP" -d '{"url":"http://host.docker.internal:1"}')
+expect_in "an app of a second org, $ORG2/$APP, is registered" "200 502" "$reg"
+for _ in $(seq 1 20); do
+  [[ $(code "${user[@]}" "$ROUTE2/profile/api/v1/users/$USER_ID") == 200 ]] && break
+  sleep 0.5
+done
+expect "via the proxy for $ORG2: profile users/$USER_ID, no PlatformAccessToken" 200 "$(code "${user[@]}" "$ROUTE2/profile/api/v1/users/$USER_ID")"
+expect "via the proxy for $ORG2: register parties/partylist" 200 "$(partylist "${user[@]}" "$ROUTE2/register/api/v1/parties/partylist")"
+expect "$ORG still works beside it" 200 "$(code "${user[@]}" "$ROUTE/profile/api/v1/users/$USER_ID")"
+expect "an org with no registered app is a 404" 404 "$(code "${user[@]}" "$BASE/platform-proxy/skd/$APP/profile/api/v1/users/$USER_ID")"
+
 # --- the token as it leaves the proxy
 capture() {
   local rt proxy image network port
@@ -144,7 +162,7 @@ PY
   if ! "$rt" run -d --name "$CAPTURE_CONTAINER" --network "$network" --volumes-from "$proxy" \
     --add-host host.docker.internal:host-gateway \
     -e PLATFORM_PROXY_UPSTREAM_URL="http://host.docker.internal:$port" -e PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM=true \
-    -e PLATFORM_PROXY_SERVICEOWNER=$ORG -e POD_NAMESPACE=platform-proxy \
+    -e POD_NAMESPACE=platform-proxy \
     -e PLATFORM_PROXY_LOCAL_APPS_URL=http://localtest:8080/localtest/api/apps "$image" >/dev/null 2>"$T/err"; then
     fail "the capture instance of $image did not start: $(cat "$T/err")"
     return
@@ -177,6 +195,20 @@ PY
       "d['proxy']['alg'] == 'RS256' and d['proxy']['kid'] == d['mockporten']['kid'] and d['proxy']['x5t'] == d['mockporten']['x5t'] and len(d['proxy']['kid']) == 40 and d['proxy']['kid'] == d['proxy']['kid'].upper()"
   expect "the minted token, sent straight to Profile, is accepted" 200 \
     "$(code "${user[@]}" -H "PlatformAccessToken: $token" "$BASE/profile/api/v1/users/$USER_ID")"
+  # The second org's app: the capture instance's proxy for that org signs as it.
+  rm -f "$T/captured.json"
+  local id2="$ORG2-$APP-deployment.default.serviceaccount.identity.linkerd.cluster.local"
+  for _ in $(seq 1 30); do
+    status=$(localtest_stack_code "http://$CAPTURE_CONTAINER:5040/register/api/v1/parties?x=2" "l5d-client-id: $id2")
+    [[ $status == 200 && -s "$T/captured.json" ]] && break
+    sleep 0.5
+  done
+  if [[ ! -s "$T/captured.json" ]]; then
+    fail "nothing of $ORG2's app reached the capture server"
+    return
+  fi
+  token=$(python3 -c 'import json,sys; print(next(v for k, v in json.load(open(sys.argv[1]))["headers"] if k.lower() == "platformaccesstoken"))' "$T/captured.json")
+  jwt_part "$token" 1 | check "$ORG2's app: its token's iss is $ORG2, urn:altinn:app $APP" "d['iss'] == '$ORG2' and d['urn:altinn:app'] == '$APP'"
 }
 capture
 
