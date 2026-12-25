@@ -189,10 +189,10 @@ public sealed class GoldenComparisonTests
         Assert.Equal(
             selection switch
             {
-                "default" => 13,
+                "default" => 14,
                 "everything" => 24,
                 "minimal" => 4,
-                _ => 13,
+                _ => 14,
             },
             golden.Count
         );

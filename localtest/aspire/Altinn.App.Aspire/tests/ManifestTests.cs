@@ -39,7 +39,6 @@ public sealed class ManifestTests
                 "correspondence",
                 "arbeidsflate",
                 "access-management",
-                "platform-proxy",
                 "monitoring",
             ],
             manifest.GroupNames

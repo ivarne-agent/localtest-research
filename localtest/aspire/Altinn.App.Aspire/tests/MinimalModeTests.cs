@@ -48,6 +48,7 @@ public sealed class MinimalModeTests
                 "events",
                 "resource-registry",
                 "notifications",
+                "platform-proxy",
                 "pdf3",
                 "access-management",
             ],

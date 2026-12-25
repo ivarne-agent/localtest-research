@@ -18,6 +18,7 @@ public sealed class ModelTests
         "resource-registry",
         "notifications",
         "localtest",
+        "platform-proxy",
         "pdf3",
         "workflow-engine",
         "access-management",
@@ -68,7 +69,7 @@ public sealed class ModelTests
             model.Containers.Select(c => c.Name).Order(StringComparer.Ordinal)
         );
         Assert.Equal(
-            ["access-management", "arbeidsflate", "correspondence", "dialogporten", "platform-proxy", "receipt"],
+            ["access-management", "arbeidsflate", "correspondence", "dialogporten", "receipt"],
             model.Localtest.Resource.Groups
         );
     }
