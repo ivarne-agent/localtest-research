@@ -1,36 +1,41 @@
 # Storage: upstreaming
 
 - Upstream: [Altinn/altinn-storage](https://github.com/Altinn/altinn-storage)
-- Pin: `9e72a9f` (main, 2026-10-19), [`../components/storage/vendor/UPSTREAM.md`](../components/storage/vendor/UPSTREAM.md)
+- Pin: `2db1d2d` (main, 2026-12-04), [`../components/storage/vendor/UPSTREAM.md`](../components/storage/vendor/UPSTREAM.md)
 - Group: none
 - Reminders: none.
-- Open pull requests from localtest: #1175, #1173 and #1178 (items below), and
-  [altinn-storage#1174](https://github.com/Altinn/altinn-storage/pull/1174) (2026-10-27, from the fork branch
-  `agents-nullable`: `#nullable` guidance in the repository's agent instructions; it removes nothing here, so it has no
-  item).
-- Localtest modifications: 5 directive sites (4 in `src/Storage/Program.cs`, 1 in
+- Open pull requests from localtest: #1173 and #1178 (items below). Merged: #1175 (2026-11-25, the OTLP item below)
+  and [altinn-storage#1174](https://github.com/Altinn/altinn-storage/pull/1174) (2026-11-20, from the fork branch
+  `agents-nullable`: `#nullable` guidance in the repository's agent instructions; it removed nothing here, so it has no
+  item). Checked 2026-12-25.
+- Localtest modifications: 4 directive sites (3 in `src/Storage/Program.cs`, 1 in
   `src/Storage/Controllers/InstancesController.cs`), the fakes `Auth/`, `Blobs/`, `Dialogporten/`, `FileScan/`, the
   composition `LocaltestStorageExtensions.cs` and `LocaltestStorageOptions.cs`, the shared copy `ServiceDiscovery/`
-  (the OTLP helper's copy was inlined into the site in task 63), two build overrides, the Postgres init script `postgres-init/10-storage.sh`, and the `localtest:`
-  deviations in `Dockerfile` and `.dockerignore`.
+  (the OTLP site went with the sync to `d8a1b59`, which took in altinn-storage#1175), two build overrides, the
+  Postgres init script `postgres-init/10-storage.sh`, and the `localtest:` deviations in `Dockerfile` and
+  `.dockerignore`.
 
 Site lines are those of the site table in `UPSTREAM.md`; paths in "Removes" are relative to
 `../components/storage/` (sites relative to its `vendor/`).
 
 ## Phase 1: easy fixes
 
-- [ ] **Export over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.** Add `OpenTelemetry.Exporter.OpenTelemetryProtocol`
-      (at the host's OpenTelemetry version, 1.19.1) to `Altinn.Platform.Storage.csproj` and call `UseOtlpExporter()` in
+- [x] **Export over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.** Merged upstream in
+      [altinn-storage#1175](https://github.com/Altinn/altinn-storage/pull/1175) (2026-11-25) and taken in by the sync to
+      `d8a1b59` (2026-12-02): the site and the OTLP `PackageReference` are gone, upstream's `Program.cs` has
+      `UseOtlpExporter()` and the environment detector after `AddAttributes`, and the stack's spans keep the name
+      `storage` (the root suite's span check with the monitoring group, 2026-12-25). Nothing left. What was asked:
+      add `OpenTelemetry.Exporter.OpenTelemetryProtocol` (at the host's OpenTelemetry version, 1.19.1) to `Altinn.Platform.Storage.csproj` and call `UseOtlpExporter()` in
       `ConfigureServices` when the variable is set, next to the Azure Monitor block; add the environment resource
       detector after `AddAttributes` so `OTEL_SERVICE_NAME` wins over `platform-storage`.
   - Why: without it, Storage sends telemetry only to Azure Monitor with a connection string read from Key Vault, so a
     local run exports nothing.
-  - Size: trivial.
-  - Removes: site `src/Storage/Program.cs:248-264` (the OTLP rule, inlined there since task 63) and the OTLP `PackageReference` in
-    `localtest.build.targets`. The `CS8321` `NoWarn` in `localtest.build.props` also covers the Key Vault function
-    under site `Program.cs:142-146`, so it goes with the image item below.
-  - Upstream: open pull request [altinn-storage#1175](https://github.com/Altinn/altinn-storage/pull/1175) (2026-10-27,
-    from the fork branch `storage-otlp-exporter`). altinn-storage#1148 (merged before our pin) stopped the Azure Monitor
+  - Size: trivial (done).
+  - Removed: the site in `src/Storage/Program.cs` (the OTLP rule, inlined there since task 63) and the OTLP
+    `PackageReference` in `localtest.build.targets`. The `CS8321` `NoWarn` in `localtest.build.props` also covers the
+    Key Vault function under site `Program.cs:138-142`, so it stays and goes with the image item below.
+  - Upstream: [altinn-storage#1175](https://github.com/Altinn/altinn-storage/pull/1175) (opened 2026-10-27 from the
+    fork branch `storage-otlp-exporter`, merged 2026-11-25). altinn-storage#1148 (merged before our pin) stopped the Azure Monitor
     exporter from sampling; it does not add OTLP.
   - Detail: [`../reviews/otel/storage.md`](../reviews/otel/storage.md). Carry the sampler note from
     [`../reviews/otel/README.md`](../reviews/otel/README.md) into the PR.
@@ -42,7 +47,7 @@ Site lines are those of the site table in `UPSTREAM.md`; paths in "Removes" are 
   - Why: apps follow `next` when a party has more than one page of instances; locally there is no `platform.` host and
     no TLS, so the link does not resolve.
   - Size: small.
-  - Removes: site `src/Storage/Controllers/InstancesController.cs:1465-1471`.
+  - Removes: site `src/Storage/Controllers/InstancesController.cs:1553-1559`.
   - Upstream: open pull request [altinn-storage#1173](https://github.com/Altinn/altinn-storage/pull/1173) (2026-10-27,
     from the fork branch `storage-paging-link-base`). Localtest uses the request's own scheme and host; that depends on
     the production ingress
@@ -96,7 +101,7 @@ Site lines are those of the site table in `UPSTREAM.md`; paths in "Removes" are 
   - Why: the stack injects one `services__<name>__http__0` per container; without service discovery every URL has to be
     a hand-written host name.
   - Size: small in code; needs agreement on the shared pattern.
-  - Removes: site `src/Storage/Program.cs:58-63`, `fakes/ServiceDiscovery/` and the `Microsoft.Extensions.ServiceDiscovery`
+  - Removes: site `src/Storage/Program.cs:66-71`, `fakes/ServiceDiscovery/` and the `Microsoft.Extensions.ServiceDiscovery`
     `PackageReference` in `localtest.build.targets`.
   - Upstream: none found.
   - Detail: [`../../planned-components/service-discovery.md`](../../planned-components/service-discovery.md), "Storage".
@@ -148,8 +153,8 @@ Site lines are those of the site table in `UPSTREAM.md`; paths in "Removes" are 
   - Size: small in the package, then a package bump in each service.
   - Removes: `fakes/Auth/`.
   - Upstream: [altinn-accesstoken#136](https://github.com/Altinn/altinn-accesstoken/issues/136) (open), which names
-    Storage. Events' open [altinn-events#1149](https://github.com/Altinn/altinn-events/pull/1149) shows the other way,
-    an emulated Key Vault (Lowkey Vault) with no code change.
+    Storage. Events' [altinn-events#1149](https://github.com/Altinn/altinn-events/pull/1149) (closed unmerged 2026-12-02)
+    showed the other way, an emulated Key Vault (Lowkey Vault) with no code change.
   - Related: [altinn-accesstoken#280](https://github.com/Altinn/altinn-accesstoken/pull/280) (open, by another contributor,
     2026-10-28) reads the issuers' public certificate from a file (`AccessTokenSettings:PublicSigningCertificatePath`)
     when no Key Vault is configured; released and bumped, it replaces `LocaltestPublicSigningKeyProvider`. It removes
@@ -162,9 +167,9 @@ Site lines are those of the site table in `UPSTREAM.md`; paths in "Removes" are 
   - Why: once the items above are merged, upstream's image runs locally unchanged, but localtest cannot pull it.
   - Size: small in code; a release and ownership decision for the team.
   - Removes: `Dockerfile`, `.dockerignore`, `localtest.build.props` (with the `CS8321` `NoWarn`), `localtest.build.targets`
-    and the vendored copy itself. With the four local-mode items done, site `src/Storage/Program.cs:77-79`,
+    and the vendored copy itself. With the four local-mode items done, site `src/Storage/Program.cs:83-85`,
     `LocaltestStorageExtensions.cs` and `LocaltestStorageOptions.cs` have nothing left to register, and site
-    `Program.cs:142-146` goes: upstream already skips Key Vault when `kvSetting:SecretUri` is empty, so its
+    `Program.cs:138-142` goes: upstream already skips Key Vault when `kvSetting:SecretUri` is empty, so its
     configuration defaults (endpoints, `Hostname`, cache times, Wolverine delays, `DisableA2Endpoints`) become
     environment variables in the manifest.
   - Upstream: none found.
@@ -185,7 +190,7 @@ Site lines are those of the site table in `UPSTREAM.md`; paths in "Removes" are 
   `infra/postgres_init.sql` does), with the passwords from the runner's password file, named in the manifest: users and databases are set up by localtest
   (task 60), as a deployment does outside the image.
 
-Coverage: 5 sites, 7 fakes (`Auth/`, `Blobs/`, `Dialogporten/`, `FileScan/`, `ServiceDiscovery/`,
+Coverage: 4 sites, 7 fakes (`Auth/`, `Blobs/`, `Dialogporten/`, `FileScan/`, `ServiceDiscovery/`,
 `LocaltestStorageExtensions.cs`, `LocaltestStorageOptions.cs`), 2 build overrides, 4 Dockerfile and 1 `.dockerignore`
 deviations (the fourth Dockerfile block split between the blob item and "Stays local"), 1 Postgres init script: all
 accounted for.
