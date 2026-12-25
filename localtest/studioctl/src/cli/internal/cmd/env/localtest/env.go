@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,18 +15,28 @@ import (
 	containertypes "altinn.studio/devenv/pkg/container/types"
 	"altinn.studio/devenv/pkg/resource"
 	"altinn.studio/devenv/pkg/resource/executor"
+	containerbackend "altinn.studio/devenv/pkg/resource/executor/container"
 	envtypes "altinn.studio/studioctl/internal/cmd/env"
 	"altinn.studio/studioctl/internal/cmd/env/localtest/components"
-	"altinn.studio/studioctl/internal/cmd/env/stack"
 	"altinn.studio/studioctl/internal/config"
 	repocontext "altinn.studio/studioctl/internal/context"
 	"altinn.studio/studioctl/internal/envtopology"
 	"altinn.studio/studioctl/internal/osutil"
 	"altinn.studio/studioctl/internal/ui"
+	"altinn.studio/studioctl/internal/ui/resourcegraph"
 )
 
 // Sentinel errors for the localtest package.
 var (
+	// ErrUnknownComponent is returned when an unknown component is specified for logs.
+	ErrUnknownComponent = errors.New("unknown component")
+
+	// ErrNotRunning is returned when localtest is not running.
+	ErrNotRunning = errors.New("localtest not running")
+
+	// ErrLegacyLocaltestRunning is returned when legacy localtest containers are detected.
+	ErrLegacyLocaltestRunning = errors.New("legacy localtest is running (started outside this CLI)")
+
 	errResetTargetOutsideDataDir = errors.New("reset target outside data directory")
 	errResetCleanupFailed        = errors.New("workflow-engine data cleanup helper failed")
 	errResetTargetSymlink        = errors.New("reset target must not be a symlink")
@@ -38,49 +49,39 @@ const cleanupHelperLogTail = "100"
 
 const stoppingEnvironmentMessage = "Stopping localtest environment..."
 
-// graphID scopes devenv ownership labels to studioctl's localtest graph. Every runtime's graph ID starts with
-// "studioctl-", which the legacy-localtest check relies on.
+// graphID scopes devenv ownership labels to studioctl's localtest graph.
 const graphID = "studioctl-localtest"
 
 // Env implements envtypes.Env for the localtest runtime.
 type Env struct {
-	client container.ContainerClient
 	cfg    *config.Config
 	out    *ui.Output
-	stack  *stack.Stack
+	client container.ContainerClient
 	paths  components.Paths
-	flags  UpOptions
 }
 
-// NewEnv creates a new localtest environment manager, with the default env up options.
+func newResourceExecutor(client container.ContainerClient) (*executor.Executor, error) {
+	exec := executor.New()
+	if err := exec.RegisterBackend(containerbackend.New(client)); err != nil {
+		return nil, fmt.Errorf("register container backend: %w", err)
+	}
+	return exec, nil
+}
+
+// NewEnv creates a new localtest environment manager.
 func NewEnv(cfg *config.Config, out *ui.Output, client container.ContainerClient) *Env {
-	return newEnv(cfg, out, client, defaultUpOptions())
-}
-
-// newEnv creates a localtest environment manager that starts with flags.
-func newEnv(cfg *config.Config, out *ui.Output, client container.ContainerClient, flags UpOptions) *Env {
-	return &Env{
+	env := &Env{
 		cfg:    cfg,
 		out:    out,
 		client: client,
-		stack:  stack.New(client, out, graphID, cfg.Verbose),
-		flags:  flags,
 		paths:  components.NewPaths(cfg.DataDir),
 	}
-}
-
-// Active reports whether any localtest container is running.
-func (e *Env) Active(ctx context.Context) (bool, error) {
-	active, err := e.stack.Active(ctx)
-	if err != nil {
-		return false, fmt.Errorf("check localtest containers: %w", err)
-	}
-	return active, nil
+	return env
 }
 
 // Name returns the runtime name.
 func (e *Env) Name() string {
-	return Name
+	return "localtest"
 }
 
 // OnInstall prepares localtest-owned filesystem state after bundled resources are installed.
@@ -91,44 +92,29 @@ func (e *Env) OnInstall(_ context.Context) error {
 	return nil
 }
 
-// Up checks the prerequisites and starts the environment with the bound flags, unless it already runs with the
-// containers they ask for.
-func (e *Env) Up(ctx context.Context, common envtypes.UpOptions) (envtypes.UpResult, error) {
-	opts := e.flags
-	opts.Detach = common.Detach
-	opts.OpenBrowser = common.OpenBrowser
-	if err := e.Preflight(ctx, opts); err != nil {
-		return envtypes.UpResult{AlreadyRunning: false}, fmt.Errorf("preflight check: %w", err)
-	}
-	status, err := e.StatusForUp(ctx, opts)
-	if err != nil {
-		return envtypes.UpResult{AlreadyRunning: false}, fmt.Errorf("get status: %w", err)
-	}
-	// A host-bound workflow engine is re-routed on every up.
-	if status.Running && !opts.DevWorkflowEngine {
-		return envtypes.UpResult{AlreadyRunning: true}, nil
-	}
-	if err := e.Start(ctx, opts); err != nil {
-		return envtypes.UpResult{AlreadyRunning: false}, err
-	}
-	return envtypes.UpResult{AlreadyRunning: false}, nil
-}
-
 // Preflight validates prerequisites before startup.
-func (e *Env) Preflight(ctx context.Context, _ UpOptions) error {
+func (e *Env) Preflight(ctx context.Context, _ envtypes.UpOptions) error {
+	if err := e.forgetPortOfAGoneEnvironment(ctx); err != nil {
+		return err
+	}
 	if err := e.applyScheduledWorkflowEngineDataReset(ctx); err != nil {
 		return err
 	}
-	return e.checkForLegacyLocaltest(ctx)
+	return CheckForLegacyLocaltest(ctx, e.client)
 }
 
-// Start starts the localtest environment.
-func (e *Env) Start(ctx context.Context, opts UpOptions) error {
+// Up starts the localtest environment.
+func (e *Env) Up(ctx context.Context, opts envtypes.UpOptions) error {
 	toolchain := e.client.Toolchain()
 	e.out.Verbosef("Using container toolchain: %s via %s", toolchain.Platform, toolchain.AccessMode)
 
-	runtimeUser, runtimeUsernsMode, relabelBinds := stack.RuntimeUser(toolchain)
-	topology := envtopology.NewLocal(envtopology.DefaultIngressPortString())
+	runtimeUser, runtimeUsernsMode, relabelBinds := components.RuntimeUser(ctx, e.client)
+	recorded, hasRecord, err := ReadState(e.cfg)
+	if err != nil {
+		return err
+	}
+	state := startState(opts.Port, recorded, hasRecord)
+	topology := state.Topology()
 
 	buildOpts, err := e.buildResourceOptions(ctx, runtimeUser, runtimeUsernsMode, relabelBinds, topology, opts)
 	if err != nil {
@@ -137,6 +123,14 @@ func (e *Env) Start(ctx context.Context, opts UpOptions) error {
 	e.out.Verbosef("Image mode: %s", buildOpts.ImageMode)
 
 	manifest := components.NewManifest(buildOpts)
+	if err := e.checkPort(ctx, manifest.Resources, topology.IngressPort()); err != nil {
+		return fmt.Errorf("%w; choose another --port", err)
+	}
+	// Recorded before anything starts, so that a start that fails half-way leaves every other command pointing at
+	// the containers it did create.
+	if err := WriteState(e.cfg, state); err != nil {
+		return err
+	}
 	if err := envtypes.EnsureBoundTopology(ctx, e.cfg, topology, manifest.Bindings); err != nil {
 		return fmt.Errorf("ensure bound topology: %w", err)
 	}
@@ -181,12 +175,18 @@ func (e *Env) Down(ctx context.Context) error {
 		return err
 	}
 	if !hasResources {
+		if err := RemoveState(e.cfg); err != nil {
+			return err
+		}
 		return envtypes.ErrAlreadyStopped
 	}
 
 	destroyManifest := components.NewManifest(e.buildDestroyOptions())
 	if err := e.destroyResources(ctx, destroyManifest.Resources, stoppingEnvironmentMessage); err != nil {
 		return fmt.Errorf("stop environment: %w", err)
+	}
+	if err := RemoveState(e.cfg); err != nil {
+		return err
 	}
 
 	e.out.Success("Environment stopped")
@@ -198,7 +198,7 @@ func (e *Env) Reset(ctx context.Context) error {
 	toolchain := e.client.Toolchain()
 	e.out.Verbosef("Using container toolchain: %s via %s", toolchain.Platform, toolchain.AccessMode)
 
-	if err := e.checkForLegacyLocaltest(ctx); err != nil {
+	if err := CheckForLegacyLocaltest(ctx, e.client); err != nil {
 		return err
 	}
 
@@ -217,6 +217,9 @@ func (e *Env) Reset(ctx context.Context) error {
 	if err := e.deletePersistedData(ctx); err != nil {
 		return err
 	}
+	if err := RemoveState(e.cfg); err != nil {
+		return err
+	}
 
 	e.out.Success("Environment data reset")
 	return nil
@@ -228,7 +231,7 @@ func (e *Env) ResetWorkflowEngineData(ctx context.Context) error {
 	toolchain := e.client.Toolchain()
 	e.out.Verbosef("Using container toolchain: %s via %s", toolchain.Platform, toolchain.AccessMode)
 
-	if err := e.checkForLegacyLocaltest(ctx); err != nil {
+	if err := CheckForLegacyLocaltest(ctx, e.client); err != nil {
 		return err
 	}
 
@@ -256,7 +259,7 @@ func (e *Env) ResetWorkflowEngineData(ctx context.Context) error {
 }
 
 // Status returns the localtest environment status.
-func (e *Env) Status(ctx context.Context) (*envtypes.Status, error) {
+func (e *Env) Status(ctx context.Context) (*Status, error) {
 	return e.status(ctx, statusOptions{
 		DevWorkflowEngine: e.devWorkflowEngineFromEnvironmentTopology(),
 		IncludeMonitoring: false,
@@ -266,7 +269,7 @@ func (e *Env) Status(ctx context.Context) (*envtypes.Status, error) {
 }
 
 // StatusForUp returns status for the containers requested by env up.
-func (e *Env) StatusForUp(ctx context.Context, opts UpOptions) (*envtypes.Status, error) {
+func (e *Env) StatusForUp(ctx context.Context, opts envtypes.UpOptions) (*Status, error) {
 	return e.status(ctx, statusOptions{
 		DevWorkflowEngine: opts.DevWorkflowEngine,
 		IncludeMonitoring: opts.Monitoring,
@@ -277,10 +280,7 @@ func (e *Env) StatusForUp(ctx context.Context, opts UpOptions) (*envtypes.Status
 
 // Logs streams localtest environment logs.
 func (e *Env) Logs(ctx context.Context, opts envtypes.LogsOptions) error {
-	if err := e.logStreamer().Stream(ctx, opts.Component, opts.Follow, opts.JSON); err != nil {
-		return fmt.Errorf("stream localtest logs: %w", err)
-	}
-	return nil
+	return e.logStreamer().Stream(ctx, opts.Component, opts.Follow, opts.JSON)
 }
 
 type statusOptions struct {
@@ -290,7 +290,7 @@ type statusOptions struct {
 	RequireDesired    bool
 }
 
-func (e *Env) status(ctx context.Context, opts statusOptions) (*envtypes.Status, error) {
+func (e *Env) status(ctx context.Context, opts statusOptions) (*Status, error) {
 	resourceOpts := e.releaseOptions(
 		opts.IncludeMonitoring,
 		opts.IncludePgAdmin,
@@ -298,17 +298,83 @@ func (e *Env) status(ctx context.Context, opts statusOptions) (*envtypes.Status,
 	)
 
 	manifest := components.NewManifest(resourceOpts)
-	graph, snapshot, err := e.stack.Observe(ctx, manifest.Resources)
+	graph, err := buildResourceGraph(manifest.Resources)
 	if err != nil {
-		return nil, fmt.Errorf("observe localtest: %w", err)
+		return nil, fmt.Errorf("build resource graph: %w", err)
 	}
 
-	return localtestStatus(
+	exec, err := newResourceExecutor(e.client)
+	if err != nil {
+		return nil, fmt.Errorf("create resource executor: %w", err)
+	}
+	snapshot, err := exec.Status(ctx, graph, executor.SkipResource(isImageResource))
+	if err != nil {
+		return nil, fmt.Errorf("get resource status: %w", err)
+	}
+
+	status := localtestStatus(
 		graph.All(),
 		snapshot,
-		e.stack.ContainerImages(ctx, graph.All(), snapshot, containerImageRef),
+		e.containerImages(ctx, graph.All(), snapshot),
 		opts.RequireDesired,
-	), nil
+	)
+	if localtestServes(status) {
+		status.URL = resourceOpts.Topology.LocaltestURL()
+	}
+	return status, nil
+}
+
+// localtestServes reports whether the localtest container runs, so that the environment's URL answers.
+func localtestServes(status *Status) bool {
+	return slices.ContainsFunc(status.Containers, func(container ContainerStatus) bool {
+		return container.Name == components.ContainerLocaltest &&
+			container.Status == localtestStatusString(executor.StatusReady)
+	})
+}
+
+// containerImages resolves the image behind each container that exists, keyed by container
+// name. It reads the container rather than the configured reference because a moving tag no
+// longer identifies a build: a container keeps the one it was created from until the
+// environment is recreated, which is as true of a stopped container as a running one. The
+// image is read from the snapshot the status pass already collected.
+func (e *Env) containerImages(
+	ctx context.Context,
+	resources []resource.Resource,
+	snapshot executor.Snapshot,
+) map[string]ContainerImage {
+	images := make(map[string]ContainerImage)
+	for _, res := range resources {
+		containerResource, ok := res.(*resource.Container)
+		if !ok {
+			continue
+		}
+		observed, found := snapshot.Resources[containerResource.ID()]
+		if !found || observed.ImageID == "" {
+			continue
+		}
+		images[containerResource.Name] = e.resolveContainerImage(
+			ctx,
+			observed.ImageID,
+			containerImageRef(containerResource),
+		)
+	}
+	return images
+}
+
+// resolveContainerImage pairs an image with the reference it came from, and keeps the
+// reference only when it still resolves to that image. A reference this command builds can
+// name something the environment never ran - a tag that has moved since, or a component the
+// environment was started with differently - and reporting it would then misdescribe the
+// container.
+func (e *Env) resolveContainerImage(ctx context.Context, imageID, ref string) ContainerImage {
+	if ref == "" {
+		return ContainerImage{Ref: "", ImageID: imageID}
+	}
+	info, err := e.client.ImageInspect(ctx, ref)
+	if err != nil || info.ID != imageID {
+		return ContainerImage{Ref: "", ImageID: imageID}
+	}
+	return ContainerImage{Ref: ref, ImageID: imageID}
 }
 
 func (e *Env) devWorkflowEngineFromEnvironmentTopology() bool {
@@ -327,13 +393,47 @@ func (e *Env) devWorkflowEngineFromEnvironmentTopology() bool {
 	return false
 }
 
+// forgetPortOfAGoneEnvironment forgets the recorded port when the environment is gone without env down, after a
+// machine reset or a container prune, so that env up starts a new one. It runs before the scheduled workflow-engine
+// data reset, which removes the containers of an environment that keeps its port.
+func (e *Env) forgetPortOfAGoneEnvironment(ctx context.Context) error {
+	if _, hasRecord, err := ReadState(e.cfg); err != nil || !hasRecord {
+		return err
+	}
+	exists, err := e.hasManagedResources(ctx)
+	if err != nil || exists {
+		return err
+	}
+	return RemoveState(e.cfg)
+}
+
 func (e *Env) hasManagedResources(ctx context.Context) (bool, error) {
 	manifest := components.NewManifest(e.buildDestroyOptions())
-	has, err := e.stack.HasManagedResources(ctx, manifest.Resources)
+	graph, err := buildResourceGraph(manifest.Resources)
 	if err != nil {
-		return false, fmt.Errorf("observe localtest: %w", err)
+		return false, fmt.Errorf("build resource graph: %w", err)
 	}
-	return has, nil
+
+	exec, err := newResourceExecutor(e.client)
+	if err != nil {
+		return false, fmt.Errorf("create resource executor: %w", err)
+	}
+	snapshot, err := exec.Status(ctx, graph, executor.SkipResource(isImageResource))
+	if err != nil {
+		return false, fmt.Errorf("get resource status: %w", err)
+	}
+
+	for _, observed := range snapshot.Resources {
+		if !observed.Managed || observed.Status == executor.StatusDestroyed {
+			continue
+		}
+		if observed.Resource != nil && !isRuntimeResource(observed.Resource) {
+			continue
+		}
+		return true, nil
+	}
+
+	return false, nil
 }
 
 func (e *Env) runForeground(
@@ -345,7 +445,7 @@ func (e *Env) runForeground(
 	e.out.Println("Localtest is running. Press Ctrl+C to stop.")
 	e.out.Printlnf("Access the platform at: %s", localtestURL)
 
-	streamer := stack.NewLogStreamer(e.client, e.out, components.EnabledContainerNames(resources))
+	streamer := newLogStreamer(e.client, e.out, components.EnabledContainerNames(resources))
 	if err := streamer.Stream(ctx, "", true, false); err != nil {
 		e.out.Verbosef("log streaming ended: %v", err)
 	}
@@ -363,45 +463,165 @@ func (e *Env) runForeground(
 		e.out.Warningf("Failed to stop environment cleanly: %v", err)
 		return err
 	}
+	if err := RemoveState(e.cfg); err != nil {
+		return err
+	}
 	e.out.Println("Environment stopped.")
 	return nil
 }
 
-func (e *Env) logStreamer() *stack.LogStreamer {
+func (e *Env) logStreamer() *logStreamer {
 	manifest := components.NewManifest(e.releaseOptions(true, true, e.devWorkflowEngineFromEnvironmentTopology()))
-	return stack.NewLogStreamer(e.client, e.out, components.EnabledContainerNames(manifest.Resources))
+	return newLogStreamer(e.client, e.out, components.EnabledContainerNames(manifest.Resources))
 }
 
 func (e *Env) applyResources(ctx context.Context, resources []resource.Resource, imageMode components.ImageMode) error {
+	graph, err := buildResourceGraph(resources)
+	if err != nil {
+		return err
+	}
+
+	exec, err := newResourceExecutor(e.client)
+	if err != nil {
+		return fmt.Errorf("create resource executor: %w", err)
+	}
 	spinnerMsg := "Starting localtest environment..."
 	if imageMode == components.DevMode {
 		spinnerMsg = "Building and starting localtest environment (dev mode)..."
 	}
-	if err := e.stack.Apply(ctx, resources, spinnerMsg); err != nil {
-		return fmt.Errorf("apply localtest: %w", err)
+
+	var renderer resourcegraph.Renderer
+	outputs, err := exec.Apply(ctx, graph, executor.WithApplyPlan(func(plan executor.ApplyPlan) error {
+		e.startRenderer(
+			exec,
+			&renderer,
+			applyPlannedResources(plan),
+			resourcegraph.OperationApply,
+			plan.Snapshot.Statuses(),
+			spinnerMsg,
+		)
+		return nil
+	}))
+	if err != nil {
+		if renderer != nil {
+			renderer.FailAll(err.Error())
+			renderer.Stop()
+		}
+		return fmt.Errorf("start environment: %w", err)
 	}
+
+	if renderer != nil {
+		renderer.Stop()
+	}
+	e.warnAboutStaleImages(resources, outputs)
 	e.out.Success("Environment started")
 	return nil
 }
 
+// warnAboutStaleImages reports images the registry could not be reached for. The environment
+// then runs whatever copy is on the machine, which can be any age, and the progress line
+// saying so is gone by the time the run finishes.
+func (e *Env) warnAboutStaleImages(resources []resource.Resource, outputs executor.Outputs) {
+	for _, res := range resources {
+		image, ok := res.(*resource.PulledImage)
+		if !ok {
+			continue
+		}
+		if output, found := outputs.Image(image.ID()); found && output.Stale {
+			e.out.Warningf("Could not reach the registry for %s; using the copy already on this machine.", image.Ref)
+		}
+	}
+}
+
 func (e *Env) destroyResources(ctx context.Context, resources []resource.Resource, logStartMessage string) error {
-	if err := e.stack.Destroy(ctx, resources, logStartMessage); err != nil {
-		return fmt.Errorf("destroy localtest: %w", err)
+	graph, err := buildResourceGraph(resources)
+	if err != nil {
+		return err
+	}
+
+	var renderer resourcegraph.Renderer
+	exec, err := newResourceExecutor(e.client)
+	if err != nil {
+		return fmt.Errorf("create resource executor: %w", err)
+	}
+	if err := exec.Destroy(ctx, graph, executor.WithDestroyPlan(func(plan executor.DestroyPlan) error {
+		e.startRenderer(
+			exec,
+			&renderer,
+			plan.Destroy,
+			resourcegraph.OperationDestroy,
+			plan.Snapshot.Statuses(),
+			logStartMessage,
+		)
+		return nil
+	})); err != nil {
+		if renderer != nil {
+			renderer.FailAll(err.Error())
+			renderer.Stop()
+		}
+		return fmt.Errorf("destroy resources: %w", err)
+	}
+
+	if renderer != nil {
+		renderer.Stop()
 	}
 	return nil
+}
+
+func (e *Env) startRenderer(
+	exec *executor.Executor,
+	renderer *resourcegraph.Renderer,
+	resources []executor.PlannedResource,
+	operation resourcegraph.Operation,
+	statuses map[resource.ResourceID]executor.Status,
+	logStartMessage string,
+) {
+	switch resourcegraph.DetectMode(e.out, e.cfg.Verbose) {
+	case resourcegraph.ModeTable:
+		*renderer = resourcegraph.NewTableWithPlan(
+			e.out,
+			resources,
+			operation,
+			statuses,
+		)
+	case resourcegraph.ModeCompact:
+		*renderer = resourcegraph.NewCompactWithPlan(
+			e.out,
+			resources,
+			operation,
+			statuses,
+		)
+	case resourcegraph.ModeLog:
+		*renderer = resourcegraph.NewLogWithPlan(
+			e.out,
+			resources,
+			operation,
+			statuses,
+			logStartMessage,
+		)
+	default:
+		*renderer = resourcegraph.NewLogWithPlan(e.out, resources, operation, statuses, logStartMessage)
+	}
+	(*renderer).Start()
+	exec.SetObserver(*renderer)
+}
+
+func applyPlannedResources(plan executor.ApplyPlan) []executor.PlannedResource {
+	resources := make([]executor.PlannedResource, 0, len(plan.Destroy)+len(plan.Reconcile))
+	resources = append(resources, plan.Destroy...)
+	resources = append(resources, plan.Reconcile...)
+	return resources
 }
 
 func localtestStatus(
 	resources []resource.Resource,
 	snapshot executor.Snapshot,
-	images map[string]envtypes.ContainerImage,
+	images map[string]ContainerImage,
 	requireDesired bool,
-) *envtypes.Status {
-	status := envtypes.Status{
-		Origin:     "",
-		Mode:       "",
-		Emulated:   nil,
-		Containers: []envtypes.ContainerStatus{},
+) *Status {
+	status := Status{
+		Containers: []ContainerStatus{},
+		URL:        "",
 		Running:    false,
 		AnyRunning: false,
 	}
@@ -414,17 +634,17 @@ func localtestStatus(
 			continue
 		}
 
-		resourceStatus := stack.ManagedStatus(snapshot, containerResource.ID())
+		resourceStatus := managedResourceStatus(snapshot, containerResource.ID())
 		if !resource.IsEnabled(containerResource) && resourceStatus == executor.StatusDestroyed {
 			continue
 		}
 		status.Containers = append(
 			status.Containers,
-			envtypes.ContainerStatus{
+			ContainerStatus{
 				Name:    containerResource.Name,
 				Image:   images[containerResource.Name].Ref,
 				ImageID: images[containerResource.Name].ImageID,
-				Status:  stack.StatusString(resourceStatus),
+				Status:  localtestStatusString(resourceStatus),
 			},
 		)
 		containerCount++
@@ -451,6 +671,18 @@ func containerImageRef(containerResource *resource.Container) string {
 	return pulled.Ref
 }
 
+func managedResourceStatus(snapshot executor.Snapshot, id resource.ResourceID) executor.Status {
+	if !managedResourcePresent(snapshot, id) {
+		return executor.StatusDestroyed
+	}
+	return snapshot.Resources[id].Status
+}
+
+func managedResourcePresent(snapshot executor.Snapshot, id resource.ResourceID) bool {
+	observed, ok := snapshot.Resources[id]
+	return ok && observed.Managed && observed.Status != executor.StatusDestroyed
+}
+
 func containerConverged(containerResource *resource.Container, status executor.Status, requireDesired bool) bool {
 	if resource.IsEnabled(containerResource) {
 		return status.IsHealthy()
@@ -459,6 +691,41 @@ func containerConverged(containerResource *resource.Container, status executor.S
 		return status.IsHealthy()
 	}
 	return status == executor.StatusDestroyed
+}
+
+func localtestStatusString(status executor.Status) string {
+	if status == executor.StatusDestroyed {
+		return "not found"
+	}
+	if status == executor.StatusReady {
+		return "running"
+	}
+	return status.String()
+}
+
+func isRuntimeResource(res resource.Resource) bool {
+	switch res.(type) {
+	case *resource.Container, *resource.Network:
+		return true
+	default:
+		return false
+	}
+}
+
+func isImageResource(res resource.Resource) bool {
+	_, ok := res.(resource.ImageResource)
+	return ok
+}
+
+// recordedTopology is the topology the environment was last started with. Status, logs and teardown find containers
+// by name, so an unreadable state file only costs them the recorded port: they fall back to the default.
+func (e *Env) recordedTopology() envtopology.Local {
+	topology, err := RecordedTopology(e.cfg)
+	if err != nil {
+		e.out.Verbosef("Using the default port: %v", err)
+		return envtopology.NewLocal(envtopology.DefaultIngressPortString())
+	}
+	return topology
 }
 
 func (e *Env) buildDestroyOptions() *components.Options {
@@ -474,7 +741,7 @@ func (e *Env) releaseOptions(includeMonitoring, includePgAdmin, devWorkflowEngin
 		RuntimeUser:       "",
 		RuntimeUsernsMode: "",
 		RelabelBinds:      false,
-		Topology:          envtopology.NewLocal(envtopology.DefaultIngressPortString()),
+		Topology:          e.recordedTopology(),
 		ImageMode:         components.ReleaseMode,
 		PrebuiltDevImages: false,
 		DevWorkflowEngine: devWorkflowEngine,
@@ -522,7 +789,7 @@ func (e *Env) removeWorkflowEngineDbVolume(ctx context.Context) error {
 func (e *Env) cleanupWorkflowEngineDbData(ctx context.Context, targetAbs string) error {
 	helperName := fmt.Sprintf("studioctl-reset-workflow-engine-db-%d", time.Now().UnixNano())
 	relabel := containertypes.SELinuxRelabelNone
-	if e.client.Toolchain().Platform == containertypes.PlatformPodman && e.client.Toolchain().SELinux {
+	if _, _, relabelBinds := components.RuntimeUser(ctx, e.client); relabelBinds {
 		relabel = containertypes.SELinuxRelabelShared
 	}
 	containerCfg := containertypes.ContainerConfig{
@@ -540,7 +807,6 @@ func (e *Env) cleanupWorkflowEngineDbData(ctx context.Context, targetAbs string)
 			ContainerPath:  "/cleanup",
 			Type:           containertypes.VolumeMountTypeBind,
 			SELinuxRelabel: relabel,
-			Options:        "",
 			ReadOnly:       false,
 		}},
 		Networks: nil,
@@ -654,13 +920,26 @@ func resetTargetPath(dataDir, target string) (string, bool, error) {
 	return targetAbs, true, nil
 }
 
+func buildResourceGraph(resources []resource.Resource) (*resource.Graph, error) {
+	graph := resource.NewGraph(resource.GraphID(graphID))
+	for _, res := range resources {
+		if err := graph.Add(res); err != nil {
+			return nil, fmt.Errorf("add resource %q to graph: %w", res.ID(), err)
+		}
+	}
+	if err := graph.Validate(); err != nil {
+		return nil, fmt.Errorf("validate resource graph: %w", err)
+	}
+	return graph, nil
+}
+
 func (e *Env) buildResourceOptions(
 	ctx context.Context,
 	runtimeUser string,
 	runtimeUsernsMode string,
 	relabelBinds bool,
 	topology envtopology.Local,
-	upOpts UpOptions,
+	upOpts envtypes.UpOptions,
 ) (*components.Options, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -678,7 +957,7 @@ func (e *Env) buildResourceOptions(
 
 	return &components.Options{
 		Paths:             e.paths,
-		CABundle:          stack.LoadCABundle(e.out, e.paths.InfraDir),
+		CABundle:          components.LoadCABundle(e.out, e.paths.InfraDir),
 		RuntimeUser:       runtimeUser,
 		RuntimeUsernsMode: runtimeUsernsMode,
 		RelabelBinds:      relabelBinds,
@@ -719,11 +998,4 @@ func resolveDevImageMode(studioRoot string) (components.ImageMode, *components.D
 	}
 
 	return components.DevMode, &devCfg, ""
-}
-
-func (e *Env) checkForLegacyLocaltest(ctx context.Context) error {
-	if err := stack.CheckForLegacyLocaltest(ctx, e.client); err != nil {
-		return fmt.Errorf("check for legacy localtest: %w", err)
-	}
-	return nil
 }

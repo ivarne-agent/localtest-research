@@ -2,26 +2,20 @@ package app_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
-	"altinn.studio/devenv/pkg/container"
-	"altinn.studio/devenv/pkg/container/mock"
+	containermock "altinn.studio/devenv/pkg/container/mock"
 	"altinn.studio/devenv/pkg/container/types"
-	containerbackend "altinn.studio/devenv/pkg/resource/executor/container"
-	"altinn.studio/studioctl/internal/appcontainers"
 	"altinn.studio/studioctl/internal/appsecrets"
 	appsvc "altinn.studio/studioctl/internal/cmd/app"
 	"altinn.studio/studioctl/internal/config"
 	repocontext "altinn.studio/studioctl/internal/context"
 	"altinn.studio/studioctl/internal/envtopology"
-	"altinn.studio/studioctl/internal/localtestv2"
 )
 
 func defaultTopology() envtopology.Local {
@@ -50,111 +44,6 @@ func assertIsDir(t *testing.T, dir string) {
 	}
 }
 
-func TestBuildDockerRunSpec_AddsDockerLocaltestEnv(t *testing.T) {
-	t.Parallel()
-
-	appPath := t.TempDir()
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-
-	spec, err := testRunService(t).BuildDockerRunSpec(t.Context(), repocontext.Detection{
-		AppRoot:   appPath,
-		InAppRepo: true,
-	}, nil, defaultTopology(), appsvc.DockerRunOptions{})
-	if err != nil {
-		t.Fatalf("BuildDockerRunSpec() error = %v", err)
-	}
-
-	assertEnvContainsAll(t, spec.Config.Env, []string{
-		"AppSettings__OpenIdWellKnownEndpoint=http://local.altinn.cloud:8000/authentication/api/v1/openid/",
-		"GeneralSettings__ExternalAppBaseUrl=http://local.altinn.cloud:8000/{org}/{app}/",
-		"GeneralSettings__HostName=local.altinn.cloud",
-		"OTEL_EXPORTER_OTLP_ENDPOINT=http://otel.local.altinn.cloud:4317",
-		"PlatformSettings__ApiStorageEndpoint=http://local.altinn.cloud:8000/storage/api/v1/",
-		"PlatformSettings__ApiPdf2Endpoint=http://pdf.local.altinn.cloud:8000/pdf",
-		"PlatformSettings__ApiWorkflowEngineEndpoint=http://workflow-engine.local.altinn.cloud:8000/api/v1/",
-		"PlatformFrontendSettings__ArbeidsflateInboxUrl=http://local.altinn.cloud:8000/",
-		"PlatformFrontendSettings__LogoutUrl=http://local.altinn.cloud:8000/",
-	})
-}
-
-// The app frontend no longer falls back to localtest's start page from the page's host: the run sets the inbox and
-// logout links to it (http://<host>/, without the port on port 80), and leaves the other Arbeidsflate links unset.
-func TestBuildDotnetRunSpec_LinksTheInboxAndLogoutToTheLocaltestStartPage(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		port string
-		want string
-	}{
-		{port: "8000", want: "http://local.altinn.cloud:8000/"},
-		{port: "80", want: "http://local.altinn.cloud/"},
-	} {
-		appPath := t.TempDir()
-		writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-		writeAppProject(t, appPath)
-		spec, err := testRunService(t).BuildDotnetRunSpec(
-			t.Context(),
-			appPath,
-			nil,
-			nil,
-			envtopology.NewLocal(tc.port),
-			appsvc.DotnetRunOptions{},
-		)
-		if err != nil {
-			t.Fatalf("BuildDotnetRunSpec() error = %v", err)
-		}
-
-		assertEnvContainsAll(t, spec.Env, []string{
-			"PlatformFrontendSettings__ArbeidsflateInboxUrl=" + tc.want,
-			"PlatformFrontendSettings__LogoutUrl=" + tc.want,
-		})
-		for _, key := range []string{
-			"PlatformFrontendSettings__ArbeidsflateDialogUrl",
-			"PlatformFrontendSettings__ArbeidsflateProfileUrl",
-			"PlatformFrontendSettings__ArbeidsflatePartiesUrl",
-		} {
-			assertEnvMissing(t, spec.Env, key)
-		}
-	}
-}
-
-func TestBuildDockerRunSpec_DoesNotAddAppFrontendAssetBaseUrlByDefault(t *testing.T) {
-	t.Parallel()
-
-	appPath := t.TempDir()
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-
-	spec, err := testRunService(t).BuildDockerRunSpec(t.Context(), repocontext.Detection{
-		AppRoot:   appPath,
-		InAppRepo: true,
-	}, nil, defaultTopology(), appsvc.DockerRunOptions{})
-	if err != nil {
-		t.Fatalf("BuildDockerRunSpec() error = %v", err)
-	}
-
-	assertEnvMissing(t, spec.Config.Env, "AppSettings__AppFrontendAssetBaseUrl")
-}
-
-func TestBuildDockerRunSpec_UsesAppFrontendAssetBaseUrlOverride(t *testing.T) {
-	t.Parallel()
-
-	appPath := t.TempDir()
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-	want := "http://app-frontend.local.altinn.cloud:8000"
-
-	spec, err := testRunService(t).BuildDockerRunSpec(t.Context(), repocontext.Detection{
-		AppRoot:   appPath,
-		InAppRepo: true,
-	}, nil, defaultTopology(), appsvc.DockerRunOptions{AppFrontendAssetBaseUrl: want})
-	if err != nil {
-		t.Fatalf("BuildDockerRunSpec() error = %v", err)
-	}
-
-	if got := envValue(t, spec.Config.Env, "AppSettings__AppFrontendAssetBaseUrl"); got != want {
-		t.Fatalf("AppSettings__AppFrontendAssetBaseUrl = %q, want app frontend asset base URL override", got)
-	}
-}
-
 func TestBuildDockerRunSpec_UsesImageTagOverride(t *testing.T) {
 	t.Parallel()
 
@@ -163,7 +52,7 @@ func TestBuildDockerRunSpec_UsesImageTagOverride(t *testing.T) {
 	appPath := t.TempDir()
 	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
 
-	spec, err := testRunService(t).BuildDockerRunSpec(t.Context(), repocontext.Detection{
+	spec, err := testRunService(t).BuildDockerRunSpec(repocontext.Detection{
 		AppRoot:   appPath,
 		InAppRepo: true,
 	}, nil, defaultTopology(), appsvc.DockerRunOptions{ImageTag: want})
@@ -194,19 +83,6 @@ func TestBuildDotnetRunSpec_BindsNativeAppPort(t *testing.T) {
 		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
 	}
 
-	assertEnvContainsAll(t, spec.Env, []string{
-		"Kestrel__EndPoints__Http__Url=http://127.0.0.1:5005",
-		"PlatformSettings__ApiStorageEndpoint=http://local.altinn.cloud:8000/storage/api/v1/",
-		"PlatformSettings__ApiPdf2Endpoint=http://pdf.local.altinn.cloud:8000/pdf",
-		"PlatformSettings__ApiWorkflowEngineEndpoint=http://workflow-engine.local.altinn.cloud:8000/api/v1/",
-	})
-	// The app's callback verification codes are provisioned as a file, the way a deployed app gets them, and
-	// are not configuration the app run hands over.
-	for _, entry := range spec.Env {
-		if strings.HasPrefix(entry, "AppCodes__") {
-			t.Fatalf("env carries %q, want the app codes provisioned as a file instead", entry)
-		}
-	}
 	if spec.ProjectPath != projectPath {
 		t.Fatalf("ProjectPath = %q, want %q", spec.ProjectPath, projectPath)
 	}
@@ -224,110 +100,6 @@ func TestBuildDotnetRunSpec_BindsNativeAppPort(t *testing.T) {
 	}
 	if spec.Port != 5005 {
 		t.Fatalf("Port = %d, want 5005", spec.Port)
-	}
-}
-
-func TestBuildDotnetRunSpec_DoesNotAddAppFrontendAssetBaseUrlByDefault(t *testing.T) {
-	t.Parallel()
-
-	appPath := t.TempDir()
-	writeAppProject(t, appPath)
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-
-	spec, err := testRunService(t).BuildDotnetRunSpec(
-		t.Context(),
-		appPath,
-		nil,
-		nil,
-		defaultTopology(),
-		appsvc.DotnetRunOptions{},
-	)
-	if err != nil {
-		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
-	}
-
-	assertEnvMissing(t, spec.Env, "AppSettings__AppFrontendAssetBaseUrl")
-}
-
-func TestBuildDotnetRunSpec_PreservesCurrentEnv(t *testing.T) {
-	t.Parallel()
-
-	appPath := t.TempDir()
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-	writeAppProject(t, appPath)
-	spec, err := testRunService(t).BuildDotnetRunSpec(
-		t.Context(),
-		appPath,
-		nil,
-		[]string{
-			"ASPNETCORE_ENVIRONMENT=Custom",
-			"GeneralSettings__HostName=custom.altinn.example",
-			"PlatformSettings__ApiStorageEndpoint=http://example.test/storage",
-		},
-		defaultTopology(),
-		appsvc.DotnetRunOptions{},
-	)
-	if err != nil {
-		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
-	}
-
-	if got := envValue(t, spec.Env, "ASPNETCORE_ENVIRONMENT"); got != "Custom" {
-		t.Fatalf("ASPNETCORE_ENVIRONMENT = %q, want Custom", got)
-	}
-	if got := envValue(t, spec.Env, "GeneralSettings__HostName"); got != "custom.altinn.example" {
-		t.Fatalf("GeneralSettings__HostName = %q, want current env value", got)
-	}
-	if got := envValue(t, spec.Env, "PlatformSettings__ApiStorageEndpoint"); got != "http://example.test/storage" {
-		t.Fatalf("PlatformSettings__ApiStorageEndpoint = %q, want current env value", got)
-	}
-}
-
-func TestBuildDotnetRunSpec_PreservesAppFrontendAssetBaseUrlOverride(t *testing.T) {
-	t.Parallel()
-
-	appPath := t.TempDir()
-	writeAppProject(t, appPath)
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-
-	spec, err := testRunService(t).BuildDotnetRunSpec(
-		t.Context(),
-		appPath,
-		nil,
-		[]string{"AppSettings__AppFrontendAssetBaseUrl=http://localhost:5173"},
-		defaultTopology(),
-		appsvc.DotnetRunOptions{},
-	)
-	if err != nil {
-		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
-	}
-
-	if got := envValue(t, spec.Env, "AppSettings__AppFrontendAssetBaseUrl"); got != "http://localhost:5173" {
-		t.Fatalf("AppSettings__AppFrontendAssetBaseUrl = %q, want current env value", got)
-	}
-}
-
-func TestBuildDotnetRunSpec_UsesAppFrontendAssetBaseUrlOptionOverCurrentEnv(t *testing.T) {
-	t.Parallel()
-
-	appPath := t.TempDir()
-	writeAppProject(t, appPath)
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-	want := "http://app-frontend.local.altinn.cloud:8000"
-
-	spec, err := testRunService(t).BuildDotnetRunSpec(
-		t.Context(),
-		appPath,
-		nil,
-		[]string{"AppSettings__AppFrontendAssetBaseUrl=http://localhost:5173"},
-		defaultTopology(),
-		appsvc.DotnetRunOptions{AppFrontendAssetBaseUrl: want},
-	)
-	if err != nil {
-		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
-	}
-
-	if got := envValue(t, spec.Env, "AppSettings__AppFrontendAssetBaseUrl"); got != want {
-		t.Fatalf("AppSettings__AppFrontendAssetBaseUrl = %q, want app frontend asset base URL option", got)
 	}
 }
 
@@ -421,30 +193,6 @@ func assertEnvContainsAll(t *testing.T, env, want []string) {
 	}
 }
 
-func envValue(t *testing.T, env []string, key string) string {
-	t.Helper()
-
-	prefix := key + "="
-	for _, entry := range env {
-		if value, ok := strings.CutPrefix(entry, prefix); ok {
-			return value
-		}
-	}
-	t.Fatalf("env missing %q\n%v", key, env)
-	return ""
-}
-
-func assertEnvMissing(t *testing.T, env []string, key string) {
-	t.Helper()
-
-	prefix := key + "="
-	for _, entry := range env {
-		if strings.HasPrefix(entry, prefix) {
-			t.Fatalf("env contains %q\n%v", key, env)
-		}
-	}
-}
-
 func assertEqualStrings(t *testing.T, name string, got, want []string) {
 	t.Helper()
 
@@ -506,18 +254,13 @@ func TestBuildDotnetRunSpec_NamesTheProvisionedSecrets(t *testing.T) {
 		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
 	}
 
-	want := filepath.Join(home, "apps", "ttd", "test-app", "secrets")
+	want := filepath.Join(home, "apps", "ttd", "test-app", "runtime", "provisioned-secrets")
 	if spec.SecretsDir != want {
 		t.Fatalf("SecretsDir = %q, want %q", spec.SecretsDir, want)
 	}
 	// The directory the app is pointed at is there before the app is, whether or not anything has been
 	// stored in it. `studioctl app env` builds this same spec, so an app started from an IDE finds it too.
 	assertIsDir(t, want)
-	// The app is given the whole contract the platform gives a deployed app: where the secrets are, and what
-	// every file in there is called. The app libraries require all three and fall back to nothing.
-	assertProvisionedSecretsEnv(t, spec.Env, want)
-	// A native run keeps its data-protection keys where the app libraries default to: the developer's home.
-	assertEnvMissing(t, spec.Env, "ALTINN_KEYS_DIRECTORY")
 }
 
 func TestBuildDotnetRunSpec_ProvisionsTheDevelopmentAppCodes(t *testing.T) {
@@ -561,7 +304,7 @@ func TestBuildDotnetRunSpec_FailsWhenTheAppCodesCannotBeWritten(t *testing.T) {
 	writeAppProject(t, appPath)
 	home := t.TempDir()
 	// A directory where the app codes file belongs: nothing can replace it with a file.
-	blocked := filepath.Join(home, "apps", "ttd", "test-app", "secrets", "app-codes.json")
+	blocked := filepath.Join(home, "apps", "ttd", "test-app", "runtime", "provisioned-secrets", "app-codes.json")
 	if err := os.MkdirAll(blocked, 0o700); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
@@ -578,35 +321,6 @@ func TestBuildDotnetRunSpec_FailsWhenTheAppCodesCannotBeWritten(t *testing.T) {
 	if err == nil {
 		t.Fatal("BuildDotnetRunSpec() error = nil, want an error provisioning the app secrets")
 	}
-}
-
-func TestBuildDotnetRunSpec_OverridesInheritedProvisionedSecretsVariables(t *testing.T) {
-	t.Parallel()
-
-	appPath := t.TempDir()
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-	writeAppProject(t, appPath)
-	home := t.TempDir()
-	service := appsvc.NewService(&config.Config{Home: home, Version: config.NewVersion("test-version")})
-
-	// The contract is studioctl's to state; stray values in the shell must not redirect the app.
-	spec, err := service.BuildDotnetRunSpec(
-		t.Context(),
-		appPath,
-		nil,
-		[]string{
-			"RUNTIME_APP_SECRETS_DIR=/somewhere/else",
-			"RUNTIME_APP_SECRETS_MASKINPORTEN_FILENAME=something-else.json",
-			"RUNTIME_APP_SECRETS_APPCODES_FILENAME=something-else.json",
-		},
-		defaultTopology(),
-		appsvc.DotnetRunOptions{},
-	)
-	if err != nil {
-		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
-	}
-
-	assertProvisionedSecretsEnv(t, spec.Env, filepath.Join(home, "apps", "ttd", "test-app", "secrets"))
 }
 
 // A run without a secrets directory is not a run studioctl can start: the app would be left without the
@@ -632,7 +346,7 @@ func TestBuildRunSpecs_FailWithoutSomewhereToPlaceTheSecretsDirectory(t *testing
 	if err == nil {
 		t.Fatal("BuildDotnetRunSpec() error = nil, want an error naming the secrets directory")
 	}
-	_, err = testService().BuildDockerRunSpec(t.Context(), repocontext.Detection{
+	_, err = testService().BuildDockerRunSpec(repocontext.Detection{
 		AppRoot:   appPath,
 		InAppRepo: true,
 	}, nil, defaultTopology(), appsvc.DockerRunOptions{})
@@ -659,7 +373,7 @@ func TestBuildRunSpecs_FailWithoutAnAppIDToNameTheSecretsDirectoryAfter(t *testi
 	if err == nil {
 		t.Fatal("BuildDotnetRunSpec() error = nil, want an error reading the app id")
 	}
-	_, err = testRunService(t).BuildDockerRunSpec(t.Context(), repocontext.Detection{
+	_, err = testRunService(t).BuildDockerRunSpec(repocontext.Detection{
 		AppRoot:   appPath,
 		InAppRepo: true,
 	}, nil, defaultTopology(), appsvc.DockerRunOptions{})
@@ -676,7 +390,7 @@ func TestBuildDockerRunSpec_MountsTheSecretsDirectoryWhereADeployedAppFindsIt(t 
 	home := t.TempDir()
 	service := appsvc.NewService(&config.Config{Home: home, Version: config.NewVersion("test-version")})
 
-	spec, err := service.BuildDockerRunSpec(t.Context(), repocontext.Detection{
+	spec, err := service.BuildDockerRunSpec(repocontext.Detection{
 		AppRoot:   appPath,
 		InAppRepo: true,
 	}, nil, defaultTopology(), appsvc.DockerRunOptions{})
@@ -684,7 +398,7 @@ func TestBuildDockerRunSpec_MountsTheSecretsDirectoryWhereADeployedAppFindsIt(t 
 		t.Fatalf("BuildDockerRunSpec() error = %v", err)
 	}
 
-	want := filepath.Join(home, "apps", "ttd", "test-app", "secrets")
+	want := filepath.Join(home, "apps", "ttd", "test-app", "runtime", "provisioned-secrets")
 	if spec.SecretsDir != want {
 		t.Fatalf("SecretsDir = %q, want %q", spec.SecretsDir, want)
 	}
@@ -698,61 +412,53 @@ func TestBuildDockerRunSpec_MountsTheSecretsDirectoryWhereADeployedAppFindsIt(t 
 	if spec.KeysDir != wantKeys {
 		t.Fatalf("KeysDir = %q, want %q", spec.KeysDir, wantKeys)
 	}
-	if len(spec.Config.Volumes) != 2 {
-		t.Fatalf("Volumes = %+v, want the secrets and keys mounts", spec.Config.Volumes)
+	if len(spec.Config.Volumes) != 3 {
+		t.Fatalf("Volumes = %+v, want the runtime directory, secrets and keys mounts", spec.Config.Volumes)
 	}
-	secrets, keys := spec.Config.Volumes[0], spec.Config.Volumes[1]
+	runtimeDir, secrets, keys := spec.Config.Volumes[0], spec.Config.Volumes[1], spec.Config.Volumes[2]
+	if runtimeDir.HostPath != filepath.Dir(want) || runtimeDir.ContainerPath != "/mnt/altinn-runtime" ||
+		!runtimeDir.ReadOnly {
+		t.Fatalf(
+			"runtime directory mount = %+v, want %s read-only at /mnt/altinn-runtime",
+			runtimeDir,
+			filepath.Dir(want),
+		)
+	}
 	if secrets.HostPath != want || secrets.ContainerPath != "/mnt/app-secrets" || !secrets.ReadOnly {
 		t.Fatalf("secrets mount = %+v, want %s read-only at /mnt/app-secrets", secrets, want)
 	}
 	if keys.HostPath != wantKeys || keys.ContainerPath != "/mnt/keys" || keys.ReadOnly {
 		t.Fatalf("keys mount = %+v, want %s writable at /mnt/keys", keys, wantKeys)
 	}
-	// The container is named the mount point, not the host directory, and it is told what every file in
-	// there is called - the app libraries require all three wherever the app runs. Its data-protection keys
-	// are named the same way a deployed app's are.
-	assertProvisionedSecretsEnv(t, spec.Config.Env, "/mnt/app-secrets")
-	if got := envValue(t, spec.Config.Env, "ALTINN_KEYS_DIRECTORY"); got != "/mnt/keys" {
-		t.Fatalf("ALTINN_KEYS_DIRECTORY = %q, want /mnt/keys", got)
-	}
-}
-
-// assertProvisionedSecretsEnv checks the contract the app libraries require: the secrets directory, and the
-// name of every file in it. These are the variables the platform's configuration map sets for a deployed app.
-func assertProvisionedSecretsEnv(t *testing.T, env []string, wantDir string) {
-	t.Helper()
-
-	for key, want := range map[string]string{
-		"RUNTIME_APP_SECRETS_DIR":                   wantDir,
-		"RUNTIME_APP_SECRETS_MASKINPORTEN_FILENAME": "maskinporten-settings.json",
-		"RUNTIME_APP_SECRETS_APPCODES_FILENAME":     "app-codes.json",
-	} {
-		if got := envValue(t, env, key); got != want {
-			t.Fatalf("%s = %q, want %q", key, got, want)
-		}
-	}
 }
 
 func TestPrepareDockerRun_RunsAsTheDeveloperAndAdaptsToTheRuntime(t *testing.T) {
 	t.Parallel()
 
-	appPath := t.TempDir()
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-	home := t.TempDir()
-	service := appsvc.NewService(&config.Config{Home: home, Version: config.NewVersion("test-version")})
-	spec, err := service.BuildDockerRunSpec(t.Context(), repocontext.Detection{
-		AppRoot:   appPath,
-		InAppRepo: true,
-	}, nil, defaultTopology(), appsvc.DockerRunOptions{})
-	if err != nil {
-		t.Fatalf("BuildDockerRunSpec() error = %v", err)
+	// Each runtime gets a fresh spec, as each run does, so one case's relabelling can't satisfy another's.
+	newSpec := func(t *testing.T) (*appsvc.Service, appsvc.DockerRunSpec) {
+		t.Helper()
+		appPath := t.TempDir()
+		writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
+		service := appsvc.NewService(&config.Config{Home: t.TempDir(), Version: config.NewVersion("test-version")})
+		spec, err := service.BuildDockerRunSpec(repocontext.Detection{
+			AppRoot:   appPath,
+			InAppRepo: true,
+		}, nil, defaultTopology(), appsvc.DockerRunOptions{})
+		if err != nil {
+			t.Fatalf("BuildDockerRunSpec() error = %v", err)
+		}
+		return service, spec
 	}
 
 	// Rootless podman with SELinux: keep the developer's uid inside, relabel the bind mounts.
-	if err := service.PrepareDockerRun(
-		&spec,
-		types.ContainerToolchain{Platform: types.PlatformPodman, SELinux: true},
-	); err != nil {
+	service, spec := newSpec(t)
+	podman := containermock.New()
+	podman.ToolchainFunc = func() types.ContainerToolchain {
+		return types.ContainerToolchain{Platform: types.PlatformPodman}
+	}
+	podman.DetailsFunc = func(context.Context) types.RuntimeDetails { return types.RuntimeDetails{SELinux: true} }
+	if err := service.PrepareDockerRun(t.Context(), &spec, podman); err != nil {
 		t.Fatalf("PrepareDockerRun() error = %v", err)
 	}
 	for _, dir := range []string{spec.SecretsDir, spec.KeysDir} {
@@ -761,17 +467,35 @@ func TestPrepareDockerRun_RunsAsTheDeveloperAndAdaptsToTheRuntime(t *testing.T) 
 		}
 	}
 	assertRunsAsTheDeveloper(t, spec, "keep-id")
-	for _, mount := range spec.Config.Volumes {
-		if mount.SELinuxRelabel != types.SELinuxRelabelShared {
-			t.Fatalf("mount %s relabel = %q, want shared under SELinux", mount.ContainerPath, mount.SELinuxRelabel)
-		}
-	}
+	assertMountsRelabelled(t, spec, types.SELinuxRelabelShared)
 
-	// Docker: same user, no userns mode, no relabelling.
-	if err := service.PrepareDockerRun(&spec, types.ContainerToolchain{Platform: types.PlatformDocker}); err != nil {
+	// Docker: same user, no userns mode, no relabelling, and no need to ask the runtime about SELinux.
+	service, spec = newSpec(t)
+	docker := containermock.New()
+	docker.ToolchainFunc = func() types.ContainerToolchain {
+		return types.ContainerToolchain{Platform: types.PlatformDocker}
+	}
+	docker.DetailsFunc = func(context.Context) types.RuntimeDetails {
+		t.Error("Details() called for Docker")
+		return types.RuntimeDetails{}
+	}
+	if err := service.PrepareDockerRun(t.Context(), &spec, docker); err != nil {
 		t.Fatalf("PrepareDockerRun() error = %v", err)
 	}
 	assertRunsAsTheDeveloper(t, spec, "")
+	assertMountsRelabelled(t, spec, types.SELinuxRelabelNone)
+}
+
+func assertMountsRelabelled(t *testing.T, spec appsvc.DockerRunSpec, want types.SELinuxRelabel) {
+	t.Helper()
+	if len(spec.Config.Volumes) == 0 {
+		t.Fatal("spec has no mounts")
+	}
+	for _, mount := range spec.Config.Volumes {
+		if mount.SELinuxRelabel != want {
+			t.Fatalf("mount %s relabel = %q, want %q", mount.ContainerPath, mount.SELinuxRelabel, want)
+		}
+	}
 }
 
 // assertRunsAsTheDeveloper checks the container user the way localtest sets it: the host uid:gid, or the
@@ -804,252 +528,5 @@ func assertAppCodesProvisioned(t *testing.T, secretsDir string) {
 	}
 	if !strings.Contains(string(data), `"WorkflowEngineCallback"`) {
 		t.Fatalf("app codes = %s, want a WorkflowEngineCallback code", data)
-	}
-}
-
-// With localtest-v2 up, the app listens on every interface, since the front door in the localtest container reaches it
-// through the runtime's host gateway. studioctl still reaches it on loopback.
-func TestBuildDotnetRunSpec_ListensOnEveryInterfaceForTheLocaltestV2FrontDoor(t *testing.T) {
-	t.Parallel()
-
-	cfg := &config.Config{Home: t.TempDir(), DataDir: t.TempDir(), Version: config.NewVersion("test-version")}
-	if err := localtestv2.WriteState(
-		cfg,
-		localtestv2.State{CertificateDir: localtestv2.CertificateDir(cfg)},
-	); err != nil {
-		t.Fatal(err)
-	}
-	appPath := t.TempDir()
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-	writeAppProject(t, appPath)
-	spec, err := appsvc.NewService(cfg, appsvc.WithContainerClient(localtestV2Containers(true))).BuildDotnetRunSpec(
-		t.Context(), appPath, nil, nil, defaultTopology(), appsvc.DotnetRunOptions{},
-	)
-	if err != nil {
-		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
-	}
-	assertEnvContainsAll(t, spec.Env, []string{"Kestrel__EndPoints__Http__Url=http://0.0.0.0:5005"})
-	if spec.BaseURL != "http://127.0.0.1:5005" {
-		t.Fatalf("BaseURL = %q, want the loopback URL", spec.BaseURL)
-	}
-}
-
-// A state file whose containers are gone (a reboot, a docker rm) is no localtest-v2: the app keeps to loopback and
-// gets no certificate.
-func TestBuildDotnetRunSpec_IgnoresAStateFileWithoutContainers(t *testing.T) {
-	t.Parallel()
-
-	service, appPath, _ := localtestV2Service(t, localtestv2.State{}, false)
-	writeAppProject(t, appPath)
-	spec, err := service.BuildDotnetRunSpec(
-		t.Context(), appPath, nil, nil, defaultTopology(), appsvc.DotnetRunOptions{},
-	)
-	if err != nil {
-		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
-	}
-	assertEnvContainsAll(t, spec.Env, []string{"Kestrel__EndPoints__Http__Url=http://127.0.0.1:5005"})
-	for _, entry := range spec.Env {
-		if strings.HasPrefix(entry, "AccessTokenSettings__") {
-			t.Fatalf("Env has %s, want no localtest-v2 certificate", entry)
-		}
-	}
-}
-
-// localtestV2Service is a service for an app ttd/test-app with a localtest-v2 state file, whose containers run or
-// not. It returns the app's path and the certificate directory.
-func localtestV2Service(t *testing.T, state localtestv2.State, running bool) (*appsvc.Service, string, string) {
-	t.Helper()
-	cfg := &config.Config{Home: t.TempDir(), DataDir: t.TempDir(), Version: config.NewVersion("test-version")}
-	state.CertificateDir = localtestv2.CertificateDir(cfg)
-	if err := localtestv2.WriteState(cfg, state); err != nil {
-		t.Fatal(err)
-	}
-	appPath := t.TempDir()
-	writeAppMetadata(t, appPath, `{"id":"ttd/test-app"}`)
-	return appsvc.NewService(cfg, appsvc.WithContainerClient(localtestV2Containers(running))), appPath,
-		state.CertificateDir
-}
-
-// localtestV2Containers is a container runtime where a localtest-v2 container runs or none does.
-func localtestV2Containers(running bool) localtestv2.ContainerClientFunc {
-	return func(context.Context) (container.ContainerClient, error) {
-		client := mock.New()
-		client.ListContainersFunc = func(_ context.Context, filter types.ContainerListFilter) ([]types.ContainerInfo, error) {
-			if !running || filter.Labels[containerbackend.GraphIDLabel] != localtestv2.GraphID {
-				return nil, nil
-			}
-			return []types.ContainerInfo{
-				{Name: "localtest-v2-localtest", State: types.ContainerState{Running: true}},
-			}, nil
-		}
-		return client, nil
-	}
-}
-
-// Under localtest-v2 the app container joins the stack's network under its alias, which the front door reaches it at, with
-// the public host names on the host gateway, the certificate at /certs and the app listening on every interface. It
-// keeps its loopback port for studioctl-server's discovery.
-func TestBuildDockerRunSpec_JoinsTheLocaltestV2Network(t *testing.T) {
-	t.Parallel()
-
-	service, appPath, certDir := localtestV2Service(t, localtestv2.State{Groups: []string{"arbeidsflate"}}, true)
-	spec, err := service.BuildDockerRunSpec(t.Context(), repocontext.Detection{
-		AppRoot:   appPath,
-		InAppRepo: true,
-	}, nil, defaultTopology(), appsvc.DockerRunOptions{})
-	if err != nil {
-		t.Fatalf("BuildDockerRunSpec() error = %v", err)
-	}
-	cfg := spec.Config
-	assertEqualStrings(t, "Networks", cfg.Networks, []string{localtestv2.Network})
-	assertEqualStrings(t, "NetworkAliases", cfg.NetworkAliases, []string{"ttd-test-app"})
-	assertEqualStrings(t, "ExtraHosts", cfg.ExtraHosts, []string{
-		"local.altinn.cloud:host-gateway",
-		"pdf.local.altinn.cloud:host-gateway",
-		"workflow-engine.local.altinn.cloud:host-gateway",
-		"app-frontend.local.altinn.cloud:host-gateway",
-		"af.local.altinn.cloud:host-gateway",
-		"am.ui.local.altinn.cloud:host-gateway",
-	})
-	if got := cfg.Labels[appcontainers.LabelFrontDoorURL]; got != "http://ttd-test-app:5005" {
-		t.Fatalf("front door label = %q, want http://ttd-test-app:5005", got)
-	}
-	if got := cfg.Labels[localtestv2.Label]; got != localtestv2.LabelAppContainer {
-		t.Fatalf("localtest-v2 label = %q, want %q", got, localtestv2.LabelAppContainer)
-	}
-	if len(cfg.Ports) != 1 || cfg.Ports[0].HostIP != "127.0.0.1" || cfg.Ports[0].ContainerPort != "5005" {
-		t.Fatalf("Ports = %+v, want the app's port on loopback", cfg.Ports)
-	}
-	var certs *types.VolumeMount
-	for i := range cfg.Volumes {
-		if cfg.Volumes[i].ContainerPath == "/certs" {
-			certs = &cfg.Volumes[i]
-		}
-	}
-	if certs == nil || !certs.ReadOnly || certs.HostPath != certDir {
-		t.Fatalf("Volumes = %+v, want the certificate directory read-only at /certs", cfg.Volumes)
-	}
-	assertEnvContainsAll(t, cfg.Env, []string{
-		"Kestrel__EndPoints__Http__Url=http://0.0.0.0:5005",
-		"AccessTokenSettings__AccessTokenSigningCertificateFullPath=/certs/localtest-accesstoken.pfx",
-		"AccessTokenSettings__AccessTokenSigningKeysFolder=/certs/",
-		"AccessTokenSettings__AccessTokenSigningCertificateFileName=localtest-accesstoken.pfx",
-		"PlatformFrontendSettings__ArbeidsflateInboxUrl=http://af.local.altinn.cloud:8000/",
-		"PlatformFrontendSettings__LogoutUrl=http://local.altinn.cloud:8000/authentication/api/v1/logout",
-		"PlatformSettings__ApiStorageEndpoint=http://local.altinn.cloud:8000/storage/api/v1/",
-	})
-}
-
-// A state file whose containers are gone (a reboot, a docker rm) is no localtest-v2: the app container stays off the
-// stack's network, which no longer exists, and is not refused for the recorded origin.
-func TestBuildDockerRunSpec_IgnoresAStateFileWithoutContainers(t *testing.T) {
-	t.Parallel()
-
-	service, appPath, _ := localtestV2Service(t, localtestv2.State{PublicPort: 18000}, false)
-	spec, err := service.BuildDockerRunSpec(t.Context(), repocontext.Detection{
-		AppRoot:   appPath,
-		InAppRepo: true,
-	}, nil, defaultTopology(), appsvc.DockerRunOptions{})
-	if err != nil {
-		t.Fatalf("BuildDockerRunSpec() error = %v", err)
-	}
-	if slices.Contains(spec.Config.Networks, localtestv2.Network) {
-		t.Fatalf("Networks = %v, want not the localtest-v2 network", spec.Config.Networks)
-	}
-	if _, labeled := spec.Config.Labels[localtestv2.Label]; labeled {
-		t.Fatalf("Labels = %v, want no localtest-v2 label", spec.Config.Labels)
-	}
-	assertEnvContainsAll(t, spec.Config.Env, []string{"Kestrel__EndPoints__Http__Url=http://*:5005"})
-}
-
-// Container mode supports the standard domains only: an environment at another host or port is refused up front.
-func TestBuildDockerRunSpec_RefusesALocaltestV2CustomOrigin(t *testing.T) {
-	t.Parallel()
-
-	for name, state := range map[string]localtestv2.State{
-		"host": {PublicHost: "origin.test"},
-		"port": {PublicPort: 18000},
-	} {
-		service, appPath, _ := localtestV2Service(t, state, true)
-		_, err := service.BuildDockerRunSpec(t.Context(), repocontext.Detection{
-			AppRoot:   appPath,
-			InAppRepo: true,
-		}, nil, defaultTopology(), appsvc.DockerRunOptions{})
-		if !errors.Is(err, appsvc.ErrContainerModeCustomOrigin) {
-			t.Fatalf("%s: BuildDockerRunSpec() error = %v, want ErrContainerModeCustomOrigin", name, err)
-		}
-	}
-}
-
-// Against localtest-v2 a run gets the local Maskinporten client, on the environment's own origin, for both modes; a
-// client the developer stored stays.
-func TestBuildRunSpecs_WriteTheLocalMaskinportenClientForLocaltestV2(t *testing.T) {
-	t.Parallel()
-
-	service, appPath, _ := localtestV2Service(t, localtestv2.State{}, true)
-	writeAppProject(t, appPath)
-	topology := envtopology.NewLocalAt("local.altinn.test", "18000")
-	spec, err := service.BuildDotnetRunSpec(t.Context(), appPath, nil, nil, topology, appsvc.DotnetRunOptions{})
-	if err != nil {
-		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
-	}
-	data, err := os.ReadFile(appsecrets.MaskinportenPath(spec.SecretsDir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		`"authority": "http://local.altinn.test:18000/localtest/api/maskinporten/"`,
-		`"clientId": "ttd-localtest"`,
-	} {
-		if !strings.Contains(string(data), want) {
-			t.Fatalf("local client = (masked), want %s", want)
-		}
-	}
-	assertEnvContainsAll(t, spec.Env, []string{"AppSettings__RuntimeSecretsDirectory=" + spec.SecretsDir})
-
-	if _, err = appsecrets.StoreMaskinportenClient(spec.SecretsDir, appsecrets.MaskinportenClient{
-		Authority: "https://test.maskinporten.no/",
-		ClientID:  "real-client",
-		JwkBase64: "",
-		Jwk: []byte(`{"kty":"RSA","use":"sig","kid":"k","alg":"RS256","n":"n","e":"AQAB","d":"d","p":"p",` +
-			`"q":"q","qi":"qi","dp":"dp","dq":"dq"}`),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	docker, err := service.BuildDockerRunSpec(t.Context(), repocontext.Detection{
-		AppRoot:   appPath,
-		InAppRepo: true,
-	}, nil, defaultTopology(), appsvc.DockerRunOptions{})
-	if err != nil {
-		t.Fatalf("BuildDockerRunSpec() error = %v", err)
-	}
-	if client, loadErr := appsecrets.LoadMaskinportenClient(
-		docker.SecretsDir,
-	); loadErr != nil ||
-		client.ClientID != "real-client" {
-		t.Fatalf("stored client = %s, %v; want real-client left in place", client.ClientID, loadErr)
-	}
-	assertEnvContainsAll(t, docker.Config.Env, []string{"AppSettings__RuntimeSecretsDirectory=/mnt/app-secrets"})
-}
-
-// Without localtest-v2 nothing is written: the old localtest has no Maskinporten fake.
-func TestBuildDotnetRunSpec_WritesNoLocalMaskinportenClientWithoutLocaltestV2(t *testing.T) {
-	t.Parallel()
-
-	service, appPath, _ := localtestV2Service(t, localtestv2.State{}, false)
-	writeAppProject(t, appPath)
-	spec, err := service.BuildDotnetRunSpec(
-		t.Context(),
-		appPath,
-		nil,
-		nil,
-		defaultTopology(),
-		appsvc.DotnetRunOptions{},
-	)
-	if err != nil {
-		t.Fatalf("BuildDotnetRunSpec() error = %v", err)
-	}
-	if _, err := os.Stat(appsecrets.MaskinportenPath(spec.SecretsDir)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("Stat(maskinporten-settings.json) error = %v, want none written", err)
 	}
 }

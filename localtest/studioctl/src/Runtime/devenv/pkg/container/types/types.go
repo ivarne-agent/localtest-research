@@ -3,6 +3,8 @@ package types
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -118,6 +120,23 @@ func (p ContainerPlatform) PushArgs(image string) []string {
 	return append(args, image)
 }
 
+// PodmanBuildArgs returns the arguments for building an image with Podman. Docker uses the Dockerfile's own
+// <Dockerfile>.dockerignore over the context's .dockerignore. Podman uses it only when the context has none, and remote
+// Podman not at all for a Dockerfile outside the context, so the arguments pass it explicitly.
+func PodmanBuildArgs(contextPath, dockerfile, tag string) []string {
+	args := []string{"build", "-t", tag, "-f", dockerfile}
+	// Podman reads a relative Dockerfile from the working directory, and from the context when it is not there.
+	ignoreFile := dockerfile
+	if _, err := os.Stat(ignoreFile); err != nil && !filepath.IsAbs(ignoreFile) {
+		ignoreFile = filepath.Join(contextPath, ignoreFile)
+	}
+	ignoreFile += ".dockerignore"
+	if _, err := os.Stat(ignoreFile); err == nil {
+		args = append(args, "--ignorefile", ignoreFile)
+	}
+	return append(args, contextPath)
+}
+
 // IsLocalRegistryReference reports whether the image points at the local plain-http registry used by devenv.
 func IsLocalRegistryReference(image string) bool {
 	return strings.HasPrefix(image, "localhost:") ||
@@ -180,17 +199,23 @@ func (s DetectionSource) String() string {
 	}
 }
 
-// ContainerToolchain describes the selected platform and how this package talks to it.
+// ContainerToolchain describes the selected platform and how this package talks to it: what a client knows once
+// it has connected, without asking the runtime anything more.
 type ContainerToolchain struct {
 	SocketPath string
 	// ClientVersion is the local CLI version or negotiated API client version when available.
 	ClientVersion string
-	// ServerVersion is the remote daemon/runtime version when available.
-	ServerVersion string
 	Platform      ContainerPlatform
 	AccessMode    ContainerAccessMode
 	Source        DetectionSource
-	SELinux       bool
+}
+
+// RuntimeDetails is what the runtime reports about itself when asked, beyond what connecting learned.
+type RuntimeDetails struct {
+	// ServerVersion is the remote daemon/runtime version when available.
+	ServerVersion string
+	// SELinux is whether the runtime labels bind mounts for SELinux.
+	SELinux bool
 }
 
 // PortMapping defines a container port binding.
@@ -227,9 +252,6 @@ type VolumeMountType string
 const (
 	VolumeMountTypeBind   VolumeMountType = "bind"
 	VolumeMountTypeVolume VolumeMountType = "volume"
-	// VolumeMountTypeTmpfs mounts a memory-backed file system at ContainerPath, gone with the container. HostPath is
-	// unused. Options holds the tmpfs options (size=1g).
-	VolumeMountTypeTmpfs VolumeMountType = "tmpfs"
 )
 
 // SELinuxRelabel controls SELinux relabeling for bind mounts on runtimes that support it.
@@ -242,15 +264,13 @@ const (
 	SELinuxRelabelPrivate SELinuxRelabel = "Z"
 )
 
-// VolumeMount defines a bind mount, a named volume mount or a tmpfs mount.
+// VolumeMount defines a bind mount or named volume mount.
 type VolumeMount struct {
 	HostPath       string
 	ContainerPath  string
 	Type           VolumeMountType
 	SELinuxRelabel SELinuxRelabel
-	// Options are a tmpfs mount's options, comma-separated (size=1g). Empty for the runtime's defaults.
-	Options  string `json:",omitempty"`
-	ReadOnly bool
+	ReadOnly       bool
 }
 
 // HealthCheck defines a container health check configuration.

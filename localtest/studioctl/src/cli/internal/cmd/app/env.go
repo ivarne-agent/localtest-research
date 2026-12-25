@@ -12,31 +12,37 @@ import (
 // directory from.
 const EnvKeysDirectory = "ALTINN_KEYS_DIRECTORY"
 
+// Variables studioctl sets on every run, whatever the setup: that studioctl started the app, and where it listens.
+const (
+	envAppRun     = "STUDIOCTL_APP_RUN"
+	envKestrelURL = "Kestrel__EndPoints__Http__Url"
+)
+
 type appEnv struct {
 	values map[string]string
 }
 
-// accessTokenSigning is the certificate an app signs its platform access tokens with. The localtest
-// runtime never checked those tokens, so a run against it has none (nil). The localtest-v2 components
-// validate them, so a run against that runtime gets the shared test certificate.
-//
-// Two generations of Altinn.Common.AccessTokenClient read the settings differently: 3.x (app-lib v8)
-// opens FullPath, and 1.x (the v9 backend) concatenates the parent of the working directory, KeysFolder
-// and FileName without separators, so KeysFolder is a path that resolves from there.
-type accessTokenSigning struct {
-	FullPath   string
-	KeysFolder string
-	FileName   string
-	// arbeidsflate is set while localtest-v2 runs the arbeidsflate group, the local Arbeidsflate the inbox links go to.
-	arbeidsflate bool
-	// accessManagement is set while localtest-v2 runs the access-management group, the Access Management GUI (am.ui)
-	// the party switch and the access management link go to.
-	accessManagement bool
-}
+// altinn3LibraryEndpoint is where apps read the shared code lists and texts from, in every environment.
+const altinn3LibraryEndpoint = "https://studioprodsc.blob.core.windows.net/studioprodsharedcontentcontainer/"
 
-// newAppRunEnv builds the environment an app is started with. secretsDir is required - every run is given a
-// secrets directory, and the caller has created it by now; keysDir is set only where studioctl decides where
-// the data-protection keys go. Signing is set only while localtest-v2 is up.
+// The variables that make an app export its telemetry over OTLP.
+const (
+	envOTLPEndpoint = "OTEL_EXPORTER_OTLP_ENDPOINT"
+	// envMetricExportInterval makes the app export metrics every 15 s, as deployed apps and our own services do,
+	// which Grafana's queries assume. The SDK's default is 60 s.
+	envMetricExportInterval = "OTEL_METRIC_EXPORT_INTERVAL"
+	metricExportInterval    = "15000"
+	// envUseOpenTelemetry turns OpenTelemetry on in v8 apps, which use Application Insights otherwise, and
+	// envUseOpenTelemetryCollector makes them export over OTLP even when they have an Application Insights connection
+	// string. v9 apps always export over OTLP and ignore both.
+	envUseOpenTelemetry          = "AppSettings__UseOpenTelemetry"
+	envUseOpenTelemetryCollector = "AppSettings__UseOpenTelemetryCollector"
+)
+
+// newAppRunEnv builds the environment an app without a runtime version is started with: the setup v8 apps have.
+// secretsDir is required - every run is given a secrets directory, and the caller has created it by now; keysDir is
+// set only where studioctl decides where the data-protection keys go. otlpEndpoint is the environment's collector
+// while it runs, and empty otherwise.
 func newAppRunEnv(
 	current []string,
 	kestrelURL string,
@@ -44,11 +50,26 @@ func newAppRunEnv(
 	appFrontendAssetBaseUrl string,
 	secretsDir string,
 	keysDir string,
-	signing *accessTokenSigning,
+	otlpEndpoint string,
 ) []string {
 	env := newAppEnv(current)
-	env.addRunDefaults(kestrelURL, topology, appFrontendAssetBaseUrl, secretsDir, keysDir, signing)
+	env.addRunDefaults(kestrelURL, secretsDir, keysDir)
+	env.addPlatformDefaults(topology, appFrontendAssetBaseUrl)
+	env.addOTLPDefaults(otlpEndpoint)
 	return env.entries()
+}
+
+// localPlatformValues is the value of each key of runtime configuration that studioctl gives a local run, by the name
+// of the environment variable that sets it in the setup v8 apps have, such as PlatformSettings__ApiStorageEndpoint.
+// A variable from the shell wins, as it does for a v8 app.
+func localPlatformValues(
+	current []string,
+	topology envtopology.Local,
+	appFrontendAssetBaseUrl string,
+) map[string]string {
+	env := newAppEnv(current)
+	env.addPlatformDefaults(topology, appFrontendAssetBaseUrl)
+	return env.values
 }
 
 func newAppEnv(current []string) appEnv {
@@ -65,17 +86,8 @@ func newAppEnv(current []string) appEnv {
 	return appEnv{values: values}
 }
 
-func (e appEnv) addRunDefaults(
-	kestrelURL string,
-	topology envtopology.Local,
-	appFrontendAssetBaseUrl string,
-	secretsDir string,
-	keysDir string,
-	signing *accessTokenSigning,
-) {
-	endpoints := newAppEndpointConfig(topology)
-
-	e.values["STUDIOCTL_APP_RUN"] = "1"
+func (e appEnv) addRunDefaults(kestrelURL string, secretsDir string, keysDir string) {
+	e.values[envAppRun] = "1"
 	// Where the app's secrets are and what every file in that directory is called, named for the app exactly
 	// as the platform names them for a deployed app - the same variables the operator's configuration map
 	// sets in every environment (infra/runtime/apps-config/base/apps-runtime-common-env.yaml), because
@@ -88,10 +100,6 @@ func (e appEnv) addRunDefaults(
 	e.values[appsecrets.EnvSecretsDir] = secretsDir
 	e.values[appsecrets.EnvMaskinportenFileName] = appsecrets.MaskinportenFileName
 	e.values[appsecrets.EnvAppCodesFileName] = appsecrets.AppCodesFileName
-	// app-lib v8 reads none of the three: it reads its Maskinporten client from AppSettings:RuntimeSecretsDirectory
-	// (default /mnt/app-secrets, the platform's mount), under the same file name. Pointing it at the same directory
-	// gives a v8 app the client the v9 backend reads, the developer's or, against localtest-v2, the local one.
-	e.setDefault("AppSettings__RuntimeSecretsDirectory", secretsDir)
 	// Where the app persists its data-protection keys, which is the one part a run can leave unsaid: a
 	// native run keeps the app libraries' default, the developer's own home directory, and only a container
 	// run is told a directory, the one studioctl mounts for it, as the platform tells a deployed app.
@@ -99,14 +107,17 @@ func (e appEnv) addRunDefaults(
 		e.values[EnvKeysDirectory] = keysDir
 	}
 	e.setDefault("ASPNETCORE_ENVIRONMENT", "Development")
-	e.setDefault("Kestrel__EndPoints__Http__Url", kestrelURL)
+	e.setDefault(envKestrelURL, kestrelURL)
+}
+
+func (e appEnv) addPlatformDefaults(topology envtopology.Local, appFrontendAssetBaseUrl string) {
+	endpoints := newAppEndpointConfig(topology)
 	if appFrontendAssetBaseUrl != "" {
 		e.values["AppSettings__AppFrontendAssetBaseUrl"] = appFrontendAssetBaseUrl
 	}
 	e.setDefault("AppSettings__OpenIdWellKnownEndpoint", endpoints.platform+"/authentication/api/v1/openid/")
 	e.setDefault("GeneralSettings__ExternalAppBaseUrl", topology.AppBaseURL())
 	e.setDefault("GeneralSettings__HostName", topology.AppHostName())
-	e.setDefault("OTEL_EXPORTER_OTLP_ENDPOINT", topology.OTelURL())
 	e.setDefault("PlatformSettings__ApiStorageEndpoint", endpoints.platform+"/storage/api/v1/")
 	e.setDefault("PlatformSettings__ApiRegisterEndpoint", endpoints.platform+"/register/api/v1/")
 	e.setDefault("PlatformSettings__ApiProfileEndpoint", endpoints.platform+"/profile/api/v1/")
@@ -118,16 +129,6 @@ func (e appEnv) addRunDefaults(
 	e.setDefault("PlatformSettings__ApiCorrespondenceEndpoint", endpoints.platform+"/correspondence/api/v1/")
 	e.setDefault("PlatformSettings__ApiAccessManagementEndpoint", endpoints.platform+"/accessmanagement/api/v1/")
 	e.setDefault("PlatformSettings__ApiWorkflowEngineEndpoint", endpoints.workflowEngine)
-	if signing != nil {
-		e.setDefault("AccessTokenSettings__AccessTokenSigningCertificateFullPath", signing.FullPath)
-		e.setDefault("AccessTokenSettings__AccessTokenSigningKeysFolder", signing.KeysFolder)
-		e.setDefault("AccessTokenSettings__AccessTokenSigningCertificateFileName", signing.FileName)
-		e.addArbeidsflateLinks(topology, signing.arbeidsflate)
-		e.addAccessManagementLinks(topology, signing.accessManagement)
-		// The app frontend's "Logg ut" goes to the platform's own logout, which signs the user out and lands on the
-		// front door's Home (production Authentication, or minimal mode's emulation of it).
-		e.setDefault("PlatformFrontendSettings__LogoutUrl", endpoints.platform+"/authentication/api/v1/logout")
-	}
 	// The app frontend takes every platform link from PlatformFrontendSettings and shows one that is not configured as
 	// visibly broken, with an alert naming the missing setting. Localtest has no Arbeidsflate and no logout page of its
 	// own, so the inbox and logout links go to localtest's start page - the fallback the frontend used to derive from
@@ -136,43 +137,39 @@ func (e appEnv) addRunDefaults(
 	localtestStartPage := topology.LocaltestURL() + "/"
 	e.setDefault("PlatformFrontendSettings__ArbeidsflateInboxUrl", localtestStartPage)
 	e.setDefault("PlatformFrontendSettings__LogoutUrl", localtestStartPage)
-}
-
-// addArbeidsflateLinks sets the app frontend's Arbeidsflate links for localtest-v2. They are set before the
-// localtest start page defaults below, so those apply only to what this leaves unset. With the arbeidsflate group up,
-// the inbox, dialog, profile and parties links go to the local Arbeidsflate. Without it, minimal mode included, only
-// the inbox link is set, to the front door's Home, so "back to inbox" keeps a target. The frontend then falls back to
-// the inbox link for the dialog link, and shows the profile and parties links as not configured.
-// The party switch on the way to the inbox is addAccessManagementLinks'.
-func (e appEnv) addArbeidsflateLinks(topology envtopology.Local, arbeidsflateUp bool) {
-	if !arbeidsflateUp {
-		e.setDefault(
-			"PlatformFrontendSettings__ArbeidsflateInboxUrl",
-			topology.PublicBaseURL(envtopology.ComponentPlatform)+"/",
-		)
-		return
-	}
-	arbeidsflate := topology.PublicBaseURL(envtopology.ComponentArbeidsflate)
-	e.setDefault("PlatformFrontendSettings__ArbeidsflateInboxUrl", arbeidsflate+"/")
-	e.setDefault("PlatformFrontendSettings__ArbeidsflateDialogUrl", arbeidsflate+"/inbox/{dialogId}")
-	e.setDefault("PlatformFrontendSettings__ArbeidsflateProfileUrl", arbeidsflate+"/profile")
-	e.setDefault("PlatformFrontendSettings__ArbeidsflatePartiesUrl", arbeidsflate+"/profile/parties")
-}
-
-// addAccessManagementLinks sets the app frontend's Access Management links for localtest-v2 while the access-management
-// group runs: the party switch on the way to the inbox (the GUI's reportee/changeandredirect, which writes the party
-// cookies and redirects to goTo) and the link to the GUI itself. Without the group both stay unset, as on a stack
-// without the GUI: the inbox links go without a party switch and the access management link shows as not configured.
-func (e appEnv) addAccessManagementLinks(topology envtopology.Local, accessManagementUp bool) {
-	if !accessManagementUp {
-		return
-	}
-	accessManagement := topology.PublicBaseURL(envtopology.ComponentAccessManagementUI) + "/accessmanagement"
+	// The values that are the same in every environment, as runtime version 9's common runtime configuration has
+	// them (infra/runtime/apps-config/base/runtime-version-9-runtime-configuration.yaml). A v8 app has the same in its
+	// appsettings.json.
+	e.setDefault("PlatformSettings__Altinn3LibraryApiEndpoint", altinn3LibraryEndpoint)
+	e.setDefault("AppSettings__RuntimeCookieName", "AltinnStudioRuntime")
+	e.setDefault("GeneralSettings__AltinnPartyCookieName", "AltinnPartyId")
+	e.setDefault("PlatformFrontendSettings__PostalCodesUrl", "https://altinncdn.no/postcodes/registry.json")
+	e.setDefault("PlatformFrontendSettings__AltinnLogoUrl", "https://altinncdn.no/img/Altinn-logo-blue.svg")
 	e.setDefault(
-		"PlatformFrontendSettings__AccessManagementChangeAndRedirectUrl",
-		accessManagement+"/api/v1/reportee/changeandredirect?partyId={partyId}&goTo={goTo}",
+		"PlatformFrontendSettings__HelpCircleIllustrationUrl",
+		"https://altinncdn.no/img/illustration-help-circle.svg",
 	)
-	e.setDefault("PlatformFrontendSettings__AccessManagementUrl", accessManagement+"/ui")
+	// The page the app sends a user to when they must log in, with {goTo} for where to return. localtest serves
+	// it at the same path as the platform.
+	e.setDefault(
+		"PlatformFrontendSettings__LoginUrl",
+		endpoints.platform+"/authentication/api/v1/authentication?goto={goTo}",
+	)
+}
+
+// addOTLPDefaults points the app at the environment's collector while one runs, and leaves the telemetry variables
+// unset otherwise, so an app exports exactly when it has somewhere to export to. An endpoint from the shell wins,
+// and an app with an endpoint, the collector's or the shell's, gets the other settings unless the shell sets them.
+// An empty endpoint is no endpoint, as the SDK reads it.
+func (e appEnv) addOTLPDefaults(otlpEndpoint string) {
+	if e.values[envOTLPEndpoint] == "" && otlpEndpoint != "" {
+		e.values[envOTLPEndpoint] = otlpEndpoint
+	}
+	if e.values[envOTLPEndpoint] != "" {
+		e.setDefault(envMetricExportInterval, metricExportInterval)
+		e.setDefault(envUseOpenTelemetry, "true")
+		e.setDefault(envUseOpenTelemetryCollector, "true")
+	}
 }
 
 func (e appEnv) setDefault(key, value string) {

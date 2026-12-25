@@ -83,12 +83,23 @@ func DefaultOutput(verbose bool) *Output {
 	return NewOutput(os.Stdout, os.Stderr, verbose)
 }
 
+// CanRedraw reports whether the output supports in-place progress updates.
+func (o *Output) CanRedraw() bool {
+	return o.IsTerminal() && terminalDecorations()
+}
+
 // Print writes a message to stdout.
 func (o *Output) Print(msg string) {
 	err := o.write(o.out, msg, false)
 	if err != nil {
 		o.logWriteErr(err)
 	}
+}
+
+// WriteResult writes msg to stdout as it is and returns any write error. Use it for output another program reads,
+// where a lost write must fail the command instead of passing unnoticed.
+func (o *Output) WriteResult(msg string) error {
+	return o.write(o.out, msg, false)
 }
 
 // Println writes a message to stdout with a newline.

@@ -74,17 +74,96 @@ Altinn Studio platform developers may use `dev` or `staging`.
 
 ## Upgrading an app from v8 to v9
 
-`studioctl app upgrade v9` migrates the app and reports what it will not change for you. Read its output before
-changing anything yourself; it names every file and configuration path it found.
+`studioctl app upgrade` selects one upgrade from the app directory. It moves v7 to v8 first, then frontend 3 to 4
+if needed, then v8 to v9. Both backend upgrades replace experimental API and Core packages with the regular
+packages for the new major version.
+
+Preview with `studioctl app upgrade --dry-run --json --summary`. Even a preview can run project code during restore
+and compilation. Sandbox untrusted apps. Omit `--dry-run` to apply the upgrade. Check `report.outcome` after each
+run. A process exit of 0 includes `Manual` (JSON `exitCode` 3). Review `report.changes` for the files actually
+applied and staged. Use `report.findings` for the codes, paths, lines and symbols behind each action or warning.
+Address findings whose `stepId` appears in `report.blockedBy` first. If `report.retry` is true, fix the blockers
+and repeat the explicit upgrade from `report.kind`, for example `studioctl app upgrade v9`. Omit `--summary`
+for the full migration log.
+
+Check that each converted handler is registered once per hook, in the original order. Verify that
+`ShouldRunForTask` selects the intended tasks for each handler.
+
+A retry runs the entire hook again. All handlers in the step share a `StepId`. Build each outbound call's
+idempotency key from `StepId` and a stable name unique across handlers.
+
+To reject a request before the workflow starts, put access checks in an authorization policy or
+`IUserActionAuthorizer` and business validation in `ITaskValidator`. Throwing from a hook fails the workflow step.
+
+The mutator saves after the hook returns. A failed step discards pending corrections. Persist them in a
+successful write before submission. Consider removing a `try/catch` that only handled Storage save failures.
+
+A PDF renders stored data. Verify that any masking is in effect when the PDF is rendered and that archiving
+uses the resulting document. A change staged and reversed in one step never reaches the renderer.
+
+A process-ended handler runs after the process has ended. Validate user input before the final transition is
+accepted. A permanent workflow failure does not let the user correct a submission.
+
+When replacing a form with `ReplaceFormData`, check whether the app used the `DataElement` returned by
+the v8 write. The mutator cannot provide updated metadata such as the new size before the step saves.
+
+The upgrade leaves `IDataClient.UpdateBinaryData` calls in process hooks and service tasks for manual review.
+Use `IInstanceDataMutator.UpdateBinaryDataElement` only when the filename and content type stay the same.
+
+For navigation validation TODOs, keep the reported settings until you have reviewed the intended behavior. In v9,
+explicit component settings take priority over page, task and app validation. Keep a component setting if its
+validation is intended, or remove the reported forward setting to inherit validation again. Removing the reported
+backward setting leaves backward navigation without that validation. Test both directions before deploying.
+For `CustomButton`, the reported setting is `actions[index].validation`, for both client and server actions declared
+in the layout. Removing it restores inherited validation, except for a `previousPage` client action, which then runs
+without validation. The upgrade does not inspect actions returned by backend code.
+An empty `show` list still checks errors configured to appear immediately. See the
+[navigation validation upgrade guidance](https://docs.altinn.studio/nb/altinn-studio/v9/new-in-v9/changes/#navigasjonskomponenter-bruker-egne-valideringsinnstillinger).
+
+Where it can do so safely, the upgrade makes a signing task that lists the `sign` action require a signature where
+nothing in its configuration did. It sets `minCount` to 1 on the signature data type, and `taskIds` to the task when
+the data type has none. Its output names each task it changed, and gives a TODO for each task it left as it was, so
+read the output to tell them apart. Keep a change, unless the developer says an instance is meant to leave the task
+unsigned. When it set `taskIds`, the data type's `maxCount` applies in the task too, and a TODO asks you to check it:
+raise `maxCount` if more people sign in the task than it allows. For a task with a signee provider the upgrade also
+adds `runDefaultValidator`, which requires every signee to sign, and leaves a TODO to check the task. Ask the
+developer whether a validator of the app's own lets the task end with fewer signatures; if so, set
+`runDefaultValidator` to `false`, and do what the TODO says about `taskIds`: without the validator, `minCount` requires
+a signature in the task only when the signature data type's `taskIds` list the task. The count applies in every task
+that `taskIds` list, so list another task only when signatures are made in it and the same count is right there. If
+the count is not right there, give the task a signature data type of its own.
+
+A signing task that does not list `sign` gets a TODO and no `minCount`, since no one could then complete it. Ask the
+developer whether anyone signs in the task. If not, a task type other than `signing` fits it. The upgrade may have
+given such a task a signature data type of its own; keep it. Any other signing task TODO means the upgrade left
+something as it was, and says why and what to change. Ask the developer whether a validator of the app's own requires
+the signatures before you make the reported change.
+
+Keep what the upgrade set on the data types of the signing task and in `policy.xml`: the v9 build requires it. These
+settings keep the signatures and signee states to the app only together with a policy that grants their action to the
+service owner and to no one else. That is the default, and always right for `actionRequiredToWrite`: the app reads and
+writes that data as the service owner, and users still see who has signed through the signing components. The stored
+data holds national identity numbers. An app that hands the stored data itself to users on purpose, such as an
+`AttachmentList` that names the signature data type or code of the app's own that reads it for the user, needs a
+separate action in `actionRequiredToRead`, granted to those users and the service owner. That choice is the
+developer's, so ask instead of picking. If a TODO says a rule can grant an action of those data types to others than
+the app owner, it also says whether the data types require the action to read, to write or both. For an action they
+require to write, give the data types an action of their own in `actionRequiredToWrite`, and grant that action in
+`policy.xml` to the service owner only, since the upgrade has not checked an action you choose. For an action they
+require to read, ask the developer first whether those users are to read the stored data: if so, the read action stays
+separate from the write action and granted to those users and the service owner only, and if not, it gets an action of
+its own in the same way. If a TODO says the upgrade could not grant the action to the service owner, grant it in
+`policy.xml`.
 
 Maskinporten needs deliberate handling. A v9 app has **one** Maskinporten identity and never configures its own
 credentials: it reads whatever the platform provisions for it. Deployed, that is the client Studio provisions. On a
 local run studioctl is the platform, and it cannot yet hand over the credentials Studio issues - so to test against a
 real external API you supply a client for studioctl to provision in their place, with
-`studioctl app maskinporten set`. That is a gap in the local harness, not a second identity for the app. Against
-`localtest-v2` no client is needed for the platform itself: studioctl writes a local client for the stack's own
-Maskinporten (`<org>-localtest`), which the stack's Authentication exchanges into a service-owner token for `ttd`. A
-client you store is used instead of it.
+`studioctl app maskinporten set`. That is a gap in the local harness, not a second identity for the app.
+Calls to Altinn APIs as the service owner need no client locally, since localtest issues the token. That covers
+`AuthenticationMethod.ServiceOwner()`, and after `9.0.0-preview.12` also `UseMaskinportenAltinnAuthorization` and
+`GetAltinnExchangedToken`. Localtest issues only plain service owner tokens, so on those two, a request with a consumer
+org, a resource or a system user throws `NotSupportedException` in a local run.
 
 The consequence that matters is about scopes. Maskinporten grants scopes per client registration, and the client a
 local run uses is not the registration the deployed app uses. So a scope selected in Studio is not thereby available
@@ -119,16 +198,19 @@ studioctl run --detach --json
 studioctl app ps --json
 ```
 
-For investigating failures, use `studioctl app logs` and `studioctl env logs`. Under `env up -r localtest-v2 --minimal`,
-also read the telemetry files ("Telemetry files in minimal mode" below).
+For investigating failures, use `studioctl app logs` and `studioctl env logs`.
 `studioctl doctor` can be used if there are problems with `studioctl` (or there are missing capabilities).
 
 If local hostnames do not resolve, inspect `studioctl env hosts status`. `studioctl env hosts add` changes the system
 hosts file, so explain that effect before running it with the host's normal privilege mechanism.
 
+To see the app's traces, metrics and logs, start the environment with `studioctl env up --monitoring`. While it runs,
+`studioctl run` and `studioctl app env` send the app's telemetry there, and Grafana at
+`http://local.altinn.cloud:8000/grafana/` shows it.
+
 Open the `url` from the `run` result; `logPath` identifies its log file. `app ps` reports status in `running` and
-`apps[]`, but does not return the app URL. The `http://local.altinn.cloud:8000` root page contains the login form,
-not the app.
+`apps[]`, but does not return the app URL. Localtest's root page, the `url` in `studioctl env status --json`
+(`http://local.altinn.cloud:8000` unless `env up --port` chose another), contains the login form, not the app.
 
 ### Test changes to Altinn Studio itself
 
@@ -140,91 +222,9 @@ Altinn Studio platform components.
 - `STUDIOCTL_INTERNAL_DEV=true studioctl env up` builds supported LocalTest/runtime service images from the current
   monorepo checkout.
 - `studioctl env up --dev-workflow-engine` routes the workflow-engine component to a host process, normally at
-  `http://localhost:9090`. Under `-r localtest-v2`, the same flag builds the workflow-engine container instead (below).
+  `http://localhost:9090`.
 - `studioctl run --dev-frontend` serves frontend assets from the current monorepo checkout while the app frontend
   development server is running.
-- `studioctl env up -r localtest-v2` runs the production platform services (Register, Profile, Authentication, the PDP,
-  Access Management, Storage, Events, Resource Registry, Notifications) instead of localtest's emulation. `studioctl run`
-  works the same against it.
-  - `--with dialogporten|receipt|correspondence|arbeidsflate|monitoring|everything` adds optional services with what
-    they depend on. `arbeidsflate` is the inbox on `http://af.local.altinn.cloud:8000`, which needs a hosts entry
-    (`studioctl env hosts add`). A path whose group is off answers `503` naming the `--with` that starts it.
-  - Only one runtime runs at a time, and the other `env` commands act on the one that is running.
-  - `--latest` runs the newest images, and `--dev-<container>[=<path>]` builds one from a Dockerfile or its directory,
-    by default the current directory.
-  - `studioctl run --mode container` (the app needs its `Dockerfile`) puts the app container on the stack's network,
-    where the localtest container reaches it. The app calls the platform on `http://local.altinn.cloud:8000` like a
-    process, and `env down` removes it.
-  - `studioctl run --dev-frontend` expects the frontend dev server on the host's port 8080 in either mode.
-- `studioctl env up -r localtest-v2 --minimal` starts only Postgres, Storage, the workflow engine and the localtest
-  container, which emulates the other services in memory and permits every request. There are no 403s and no role
-  checks, and every PDF is one static page. Nothing persists between starts. Use it for quick work and an app's own
-  tests, not to test authorization. It takes no `--with`.
-  It writes the stack's traces, logs and metrics to JSON Lines files for debugging a failed test:
-  `<studioctl home>/data/infra/localtest-v2/telemetry/<service>/{traces,logs,metrics}.jsonl` (home: `$STUDIOCTL_HOME`,
-  default `~/.config/altinn-studio` on Linux), emptied by `env up` and deleted by `env down`. The app sends to it when
-  run with `OTEL_EXPORTER_OTLP_ENDPOINT=http://local.altinn.cloud:8000/otlp`,
-  `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and `AppSettings__UseOpenTelemetry=true` in the environment of
-  `studioctl run`. See "Telemetry files in minimal mode" below.
-- `studioctl env up -r localtest-v2 --host <name> --port <n>` runs the stack on `http://<name>:<n>` instead of
-  `http://local.altinn.cloud:8000`, and `--port 0` picks a free port. `env status` prints the `Origin:`, and `run`,
-  `app env` and the other `env` commands use it. `run --mode container` is refused there, since it works only at the
-  default origin. The name and its `pdf.`, `workflow-engine.`, `app-frontend.` and `af.` subdomains must be in
-  `/etc/hosts` (127.0.0.1), and `env up` prints the line to add when they are not.
-
-### Telemetry files in minimal mode
-
-In minimal mode the stack's OpenTelemetry collector (`otel-files`) writes JSON Lines files, one folder per
-`service.name` (`localtest` is the front door, then `storage`, `workflow-engine` and the app's name, such as
-`testapp`), each with `traces.jsonl`, `logs.jsonl` and `metrics.jsonl`, and rotated copies
-`<signal>-<time>-size.jsonl`: two are kept, rotated at 10 MB, metrics at 25 MB. A line is one OTLP/JSON export batch.
-IDs are hex, and times are Unix nanoseconds as strings. A request shows up within about 10 s. Metrics keep about the last hour. The
-app starts a trace of its own for each incoming request, so use the app's trace ID (from the errors listing or a log
-record's `traceId`), not the one a client sent.
-
-From that folder (the globs include the rotated files):
-
-```sh
-cd ~/.config/altinn-studio/data/infra/localtest-v2/telemetry
-
-# Everything about trace $TRACE: spans and log records of every service, in time order.
-jq -r --arg t "$TRACE" '
-  def svc: .resource.attributes[] | select(.key == "service.name").value.stringValue;
-  def at: tonumber / 1e6 | floor | (./1000 | floor | strflocaltime("%H:%M:%S")) + "." + ("00\(. % 1000)" | .[-3:]);
-  (.resourceSpans[]? | svc as $s | .scopeSpans[].spans[] | select(.traceId == $t)
-    | [.startTimeUnixNano, (.startTimeUnixNano | at), $s, "span",
-       "\((.endTimeUnixNano | tonumber) - (.startTimeUnixNano | tonumber) | ./1e6 | floor) ms", .name,
-       (if .status.code == 2 then "ERROR \(.status.message // "")" else "" end)]),
-  (.resourceLogs[]? | svc as $s | .scopeLogs[].logRecords[] | select(.traceId == $t)
-    | [.timeUnixNano, (.timeUnixNano | at), $s, "log", .severityText, .body.stringValue])
-  | @tsv' */traces*.jsonl */logs*.jsonl | sort | cut -f2-
-
-# Errors in the last $N minutes: spans with an error status and log records at Error or above, with their trace ID.
-jq -r --argjson since "$(( $(date +%s) - N * 60 ))" '
-  def svc: .resource.attributes[] | select(.key == "service.name").value.stringValue;
-  def at: tonumber / 1e6 | floor | (./1000 | floor | strflocaltime("%H:%M:%S")) + "." + ("00\(. % 1000)" | .[-3:]);
-  (.resourceSpans[]? | svc as $s | .scopeSpans[].spans[]
-    | select(.status.code == 2 and (.startTimeUnixNano | tonumber) / 1e9 >= $since)
-    | [.startTimeUnixNano, (.startTimeUnixNano | at), $s, "span", .name, .status.message // "", .traceId]),
-  (.resourceLogs[]? | svc as $s | .scopeLogs[].logRecords[]
-    | select((.severityNumber // 0) >= 17 and (.timeUnixNano | tonumber) / 1e9 >= $since)
-    | [.timeUnixNano, (.timeUnixNano | at), $s, "log", .severityText, .body.stringValue, .traceId // ""])
-  | @tsv' */traces*.jsonl */logs*.jsonl | sort | cut -f2-
-
-# The slowest spans of trace $TRACE, in milliseconds.
-jq -r --arg t "$TRACE" '
-  def svc: .resource.attributes[] | select(.key == "service.name").value.stringValue;
-  .resourceSpans[]? | svc as $s | .scopeSpans[].spans[] | select(.traceId == $t)
-  | [(((.endTimeUnixNano | tonumber) - (.startTimeUnixNano | tonumber)) / 1e6 | floor), $s, .name] | @tsv' \
-  */traces*.jsonl | sort -rn | head -15
-```
-
-The app's incoming requests with their trace IDs, newest last (without studioctl's polls of the app's metadata):
-
-```sh
-jq -r '.resourceSpans[]?.scopeSpans[].spans[] | select(.kind == 2 and (.name | endswith("applicationmetadata") | not))
-  | [.startTimeUnixNano, .traceId, .name] | @tsv' testapp/traces*.jsonl | sort | tail
-```
 
 ## Stop
 

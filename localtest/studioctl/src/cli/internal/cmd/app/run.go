@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -17,11 +16,8 @@ import (
 	"altinn.studio/studioctl/internal/appnaming"
 	"altinn.studio/studioctl/internal/appsecrets"
 	"altinn.studio/studioctl/internal/cmd/env/localtest/components"
-	"altinn.studio/studioctl/internal/cmd/env/stack"
 	repocontext "altinn.studio/studioctl/internal/context"
 	"altinn.studio/studioctl/internal/envtopology"
-	"altinn.studio/studioctl/internal/localtestv2"
-	"altinn.studio/studioctl/internal/localtestv2/manifest"
 	"altinn.studio/studioctl/internal/osutil"
 )
 
@@ -30,22 +26,14 @@ import (
 const ContainerKeysDir = "/mnt/keys"
 
 var (
-	// ErrContainerModeCustomOrigin is returned for a container run while localtest-v2 runs at another origin than the
-	// default one (env up --host, --port): container mode supports the standard domains only.
-	ErrContainerModeCustomOrigin = errors.New("run --mode container supports the default origin only")
-	errAppProjectNotFound        = errors.New("app project not found")
-	errInvalidAppMetadataID      = errors.New("application metadata id must be on the form org/app")
-	errMultipleAppProjects       = errors.New("multiple app projects found")
+	errAppProjectNotFound   = errors.New("app project not found")
+	errInvalidAppMetadataID = errors.New("application metadata id must be on the form org/app")
+	errMultipleAppProjects  = errors.New("multiple app projects found")
 )
 
 // TODO: this should come from the "current env".
 const (
-	localtestLoopbackHost = "127.0.0.1"
-	// allInterfacesHost is where an app listens while the localtest-v2 runtime is up: its front door, in a container,
-	// reaches the app through the runtime's host gateway (host.docker.internal), which loopback does not answer.
-	allInterfacesHost = "0.0.0.0"
-	// hostGateway is the container runtime's name for the host in --add-host, where the public port is published.
-	hostGateway                     = "host-gateway"
+	localtestLoopbackHost           = "127.0.0.1"
 	localtestAppContainerNamePrefix = "localtest-app-"
 	appMetadataFile                 = "App/config/applicationmetadata.json"
 )
@@ -65,8 +53,12 @@ type DotnetRunSpec struct {
 
 // DotnetRunOptions contains native run-specific app options.
 type DotnetRunOptions struct {
+	// OTLPEndpoint is the environment's collector while it runs, and empty otherwise.
+	OTLPEndpoint            string
 	AppFrontendAssetBaseUrl string
-	RandomHostPort          bool
+	// Setup is the setup the app gets.
+	Setup          LocalSetup
+	RandomHostPort bool
 }
 
 // DockerRunSpec contains container execution details for `studioctl app run --mode container`.
@@ -78,9 +70,13 @@ type DockerRunSpec struct {
 
 // DockerRunOptions contains docker run-specific app options.
 type DockerRunOptions struct {
+	// OTLPEndpoint is the environment's collector while it runs, and empty otherwise.
+	OTLPEndpoint            string
 	ImageTag                string
 	AppFrontendAssetBaseUrl string
-	RandomHostPort          bool
+	// Setup is the setup the app gets.
+	Setup          LocalSetup
+	RandomHostPort bool
 }
 
 // RunTarget describes the app resolved for the app run command.
@@ -116,7 +112,7 @@ func (s *Service) ResolveRunTarget(ctx context.Context, appPath string) (RunTarg
 
 // BuildDotnetRunSpec builds arguments/environment for native app run.
 func (s *Service) BuildDotnetRunSpec(
-	ctx context.Context,
+	_ context.Context,
 	appPath string,
 	args, env []string,
 	topology envtopology.Local,
@@ -142,17 +138,18 @@ func (s *Service) BuildDotnetRunSpec(
 	if err := s.provisionAppSecrets(secretsDir); err != nil {
 		return DotnetRunSpec{}, err
 	}
-	signing, signingErr := s.nativeAccessTokenSigning(ctx, appPath)
-	if signingErr != nil {
-		return DotnetRunSpec{}, signingErr
-	}
-	kestrelURL := baseURL
-	if signing != nil {
-		// localtest-v2 is up: its front door needs the app on every interface.
-		kestrelURL = "http://" + allInterfacesHost + ":" + port
-		if provisionErr := provisionLocalMaskinporten(appPath, secretsDir, topology); provisionErr != nil {
-			return DotnetRunSpec{}, provisionErr
-		}
+
+	runEnv, envErr := s.runEnv(appPath, env, baseURL, topology, opts.AppFrontendAssetBaseUrl, opts.Setup, runPaths{
+		runtimeDir:       filepath.Dir(secretsDir),
+		appRuntimeDir:    filepath.Dir(secretsDir),
+		appSecretsDir:    secretsDir,
+		v8KeysDir:        "",
+		keysDir:          s.appKeysDirOrEmpty(appPath),
+		otlpEndpoint:     opts.OTLPEndpoint,
+		containerKeysDir: false,
+	})
+	if envErr != nil {
+		return DotnetRunSpec{}, envErr
 	}
 
 	return DotnetRunSpec{
@@ -164,80 +161,76 @@ func (s *Service) BuildDotnetRunSpec(
 		AppArgs:        args,
 		BuildArgs:      []string{"build", projectPath},
 		TargetPathArgs: []string{"msbuild", projectPath, "-getProperty:TargetPath"},
-		Env: newAppRunEnv(
-			env,
+		Env:            runEnv,
+	}, nil
+}
+
+// runPaths are where a run's directories are, on the host and as the app sees them.
+type runPaths struct {
+	// runtimeDir is the runtime directory on the host, which studioctl writes.
+	runtimeDir string
+	// appRuntimeDir and appSecretsDir are the runtime directory and its provisioned secrets as the app sees them.
+	appRuntimeDir string
+	appSecretsDir string
+	// v8KeysDir is where a v8 app is told to keep its data-protection keys, or "" to leave it to the libraries.
+	v8KeysDir string
+	// keysDir is where an app on a runtime version keeps its data-protection keys, as the app sees it.
+	keysDir      string
+	otlpEndpoint string
+	// containerKeysDir is whether keysDir is a mount point that studioctl creates on the host apart from it.
+	containerKeysDir bool
+}
+
+// runEnv builds the environment of the setup the app gets, and for a runtime version writes its runtime directory.
+func (s *Service) runEnv(
+	appPath string,
+	current []string,
+	kestrelURL string,
+	topology envtopology.Local,
+	appFrontendAssetBaseUrl string,
+	setup LocalSetup,
+	paths runPaths,
+) ([]string, error) {
+	if setup.IsV8() {
+		return newAppRunEnv(
+			current,
 			kestrelURL,
 			topology,
-			opts.AppFrontendAssetBaseUrl,
-			secretsDir,
-			"",
-			signing,
-		),
-	}, nil
-}
+			appFrontendAssetBaseUrl,
+			paths.appSecretsDir,
+			paths.v8KeysDir,
+			paths.otlpEndpoint,
+		), nil
+	}
 
-// nativeAccessTokenSigning points a process run at the localtest-v2 certificate, or returns nil when that
-// runtime does not run. KeysFolder is a traversal from the app root (the parent of the App/ working
-// directory) to the certificate directory, which is what the 1.x client resolves.
-func (s *Service) nativeAccessTokenSigning(ctx context.Context, appPath string) (*accessTokenSigning, error) {
-	v2, err := localtestv2.Current(ctx, s.cfg, s.containers)
+	versionSetup, err := setup.Find()
 	if err != nil {
-		return nil, fmt.Errorf("find localtest-v2: %w", err)
+		return nil, err
 	}
-	if !v2.Running {
-		return nil, nil //nolint:nilnil // nil is "no localtest-v2", not a failure.
-	}
-	state := v2.State
-	appRoot, err := filepath.Abs(appPath)
-	if err != nil {
-		return nil, fmt.Errorf("resolve app path: %w", err)
-	}
-	rel, err := filepath.Rel(appRoot, state.CertificateDir)
-	if err != nil {
-		return nil, fmt.Errorf("relate certificate directory to app: %w", err)
-	}
-	return &accessTokenSigning{
-		FullPath:         state.CertificatePath(),
-		KeysFolder:       "/" + filepath.ToSlash(rel) + "/",
-		FileName:         localtestv2.CertificateFileName,
-		arbeidsflate:     arbeidsflateUp(state),
-		accessManagement: accessManagementUp(state),
-	}, nil
-}
-
-// provisionLocalMaskinporten writes the local Maskinporten client for a run against localtest-v2: the stack's
-// Maskinporten fake on the public origin, as <org>-localtest, with a key generated once per app. A client the developer
-// stored stays and is used: the stack's exchange trusts test and production Maskinporten too. A container run reaches
-// the same public origin (its host names resolve to the host gateway), so the file is the same for both modes.
-func provisionLocalMaskinporten(appPath, secretsDir string, topology envtopology.Local) error {
 	appID, err := ReadAppID(appPath)
 	if err != nil {
-		return fmt.Errorf("read app id: %w", err)
+		return nil, fmt.Errorf("read app id: %w", err)
 	}
-	org, _, _ := strings.Cut(appID, "/")
-	_, err = appsecrets.ProvisionLocalMaskinportenClient(
-		secretsDir,
-		topology.PublicBaseURL(envtopology.ComponentPlatform),
-		org,
-	)
+	keysDir := paths.keysDir
+	if !paths.containerKeysDir {
+		if keysDir, err = ensureKeysDir(keysDir); err != nil {
+			return nil, err
+		}
+	}
+	values := localPlatformValues(current, topology, appFrontendAssetBaseUrl)
+	if err = writeRuntimeDirectory(paths.runtimeDir, versionSetup, values); err != nil {
+		return nil, fmt.Errorf("write the runtime directory: %w", err)
+	}
+	env, err := newRuntimeVersionRunEnv(current, versionSetup, appID, localChoices{
+		runtimeDir:   paths.appRuntimeDir,
+		keysDir:      keysDir,
+		otlpEndpoint: paths.otlpEndpoint,
+		kestrelURL:   kestrelURL,
+	})
 	if err != nil {
-		return fmt.Errorf("provision the local Maskinporten client: %w", err)
+		return nil, fmt.Errorf("build the environment of %s: %w", setup, err)
 	}
-	return nil
-}
-
-// arbeidsflateUp reports whether the environment runs the arbeidsflate group. The group's name is the component's: the
-// manifest's arbeidsflate group runs the arbeidsflate container.
-func arbeidsflateUp(state localtestv2.State) bool {
-	return slices.Contains(state.Groups, string(envtopology.ComponentArbeidsflate))
-}
-
-// accessManagementGroup is the manifest's group of the Access Management GUI (its API is in the default group).
-const accessManagementGroup = "access-management"
-
-// accessManagementUp reports whether the environment runs the access-management group, the Access Management GUI.
-func accessManagementUp(state localtestv2.State) bool {
-	return slices.Contains(state.Groups, accessManagementGroup)
+	return env, nil
 }
 
 // ReadAppID returns the app id declared in an app directory's application metadata. Exported because
@@ -306,25 +299,15 @@ func validAppID(appID string) bool {
 	return ok && org != "" && app != "" && !strings.Contains(app, "/")
 }
 
-// BuildDockerRunSpec builds image/container configuration for an app container: on the localtest runtime's network,
-// or, while localtest-v2 runs, on its network (onStackNetwork).
+// BuildDockerRunSpec builds image/container configuration for an app container.
 func (s *Service) BuildDockerRunSpec(
-	ctx context.Context,
 	result repocontext.Detection,
 	args []string,
 	topology envtopology.Local,
 	opts DockerRunOptions,
 ) (DockerRunSpec, error) {
-	v2, err := localtestv2.Current(ctx, s.cfg, s.containers)
-	if err != nil {
-		return DockerRunSpec{}, fmt.Errorf("find localtest-v2: %w", err)
-	}
-	if v2.Running {
-		if originErr := checkContainerOrigin(v2.State); originErr != nil {
-			return DockerRunSpec{}, originErr
-		}
-	}
 	appPath := result.AppRoot
+	appName := appnaming.AppNameFromPath(appPath)
 	hostPort := appcontainers.DefaultContainerPort
 	if opts.RandomHostPort {
 		hostPort = ""
@@ -346,124 +329,50 @@ func (s *Service) BuildDockerRunSpec(
 	if keysDir != "" {
 		keysDirEnv = ContainerKeysDir
 	}
+	runtimeDir := filepath.Dir(secretsDir)
+	// The container is told the mount points, as a deployed app is told its own.
+	kestrelURL := "http://*:" + appcontainers.DefaultContainerPort
+	runEnv, envErr := s.runEnv(appPath, nil, kestrelURL, topology, opts.AppFrontendAssetBaseUrl, opts.Setup, runPaths{
+		runtimeDir: runtimeDir, appRuntimeDir: ContainerRuntimeDir, appSecretsDir: appsecrets.ContainerDir,
+		v8KeysDir: keysDirEnv, keysDir: keysDirEnv, otlpEndpoint: opts.OTLPEndpoint, containerKeysDir: true,
+	})
+	if envErr != nil {
+		return DockerRunSpec{}, envErr
+	}
 
-	spec := DockerRunSpec{
+	return DockerRunSpec{
 		SecretsDir: secretsDir,
 		KeysDir:    keysDir,
-		Config:     appContainerConfig(appPath, imageTag, hostPort, secretsDir, keysDir, args),
-	}
-	kestrelURL := "http://*:" + appcontainers.DefaultContainerPort
-	var signing *accessTokenSigning
-	if v2.Running {
-		appID, idErr := ReadAppID(appPath)
-		if idErr != nil {
-			return DockerRunSpec{}, fmt.Errorf("read app id: %w", idErr)
-		}
-		signing = onStackNetwork(&spec.Config, v2.State, appID)
-		if provisionErr := provisionLocalMaskinporten(appPath, secretsDir, topology); provisionErr != nil {
-			return DockerRunSpec{}, provisionErr
-		}
-		kestrelURL = "http://" + allInterfacesHost + ":" + appcontainers.DefaultContainerPort
-	}
-	// The container is named the mount point its secrets directory is mounted at, and is told where its keys go,
-	// exactly as a deployed app is told both.
-	spec.Config.Env = newAppRunEnv(
-		nil,
-		kestrelURL,
-		topology,
-		opts.AppFrontendAssetBaseUrl,
-		appsecrets.ContainerDir,
-		keysDirEnv,
-		signing,
-	)
-	return spec, nil
-}
-
-// appContainerConfig is an app container on the localtest runtime's network, without its environment.
-func appContainerConfig(appPath, imageTag, hostPort, secretsDir, keysDir string, args []string) types.ContainerConfig {
-	return types.ContainerConfig{
-		Labels:      appcontainers.Labels(appPath),
-		HealthCheck: nil,
-		Name:        localtestAppContainerNamePrefix + appnaming.AppNameFromPath(appPath),
-		Image:       imageTag,
-		// User, UsernsMode and the mounts' SELinux labels depend on the runtime and are set by
-		// PrepareDockerRun once it is known.
-		User:           "",
-		UsernsMode:     "",
-		RestartPolicy:  "",
-		ExtraHosts:     nil,
-		NetworkAliases: nil,
-		Volumes:        appMounts(secretsDir, keysDir),
-		Networks: []string{
-			components.NetworkName,
-		},
-		// On loopback, for studioctl itself: studioctl-server discovers the app on this port and reads its
-		// metadata there. Under localtest-v2 the front door reaches the app by its alias instead.
-		Ports: []types.PortMapping{
-			{
-				HostIP:        localtestLoopbackHost,
-				HostPort:      hostPort,
-				ContainerPort: appcontainers.DefaultContainerPort,
-				Protocol:      "tcp",
+		Config: types.ContainerConfig{
+			Labels:      appcontainers.Labels(appPath),
+			HealthCheck: nil,
+			Name:        localtestAppContainerNamePrefix + appName,
+			Image:       imageTag,
+			// User, UsernsMode and the mounts' SELinux labels depend on the runtime and are set by
+			// PrepareDockerRun once it is known.
+			User:           "",
+			UsernsMode:     "",
+			RestartPolicy:  "",
+			ExtraHosts:     nil,
+			NetworkAliases: nil,
+			Volumes:        appMounts(runtimeDir, secretsDir, keysDir),
+			Networks: []string{
+				components.NetworkName,
 			},
+			Ports: []types.PortMapping{
+				{
+					HostIP:        localtestLoopbackHost,
+					HostPort:      hostPort,
+					ContainerPort: appcontainers.DefaultContainerPort,
+					Protocol:      "tcp",
+				},
+			},
+			Env:     runEnv,
+			Command: args,
+			CapAdd:  nil,
+			Detach:  true,
 		},
-		Env:     nil,
-		Command: args,
-		CapAdd:  nil,
-		Detach:  true,
-	}
-}
-
-// containerCertificateDir is where an app container finds the localtest-v2 certificate, as the components do.
-const containerCertificateDir = "/certs"
-
-// checkContainerOrigin refuses a container run while localtest-v2 runs at another origin than the default one: container
-// mode supports the standard domains only (local.altinn.cloud and its subdomains on port 8000).
-func checkContainerOrigin(state localtestv2.State) error {
-	origin, standard := state.Origin(), manifest.MustDefault().DefaultOrigin()
-	if origin.Host == standard.Host && origin.Port == standard.Port {
-		return nil
-	}
-	return fmt.Errorf(
-		"%w (%s), and localtest-v2 runs at %s; run the app as a process (the default), or move the environment with "+
-			"'%s env up -r localtest-v2 --host %s --port %d'",
-		ErrContainerModeCustomOrigin, standard.URL(), origin.URL(), osutil.CurrentBin(), standard.Host, standard.Port,
-	)
-}
-
-// onStackNetwork puts an app container on the localtest-v2 stack's network, and returns the certificate it signs its
-// platform access tokens with. The front door reaches the app at its alias, <org>-<app>, which the container carries in
-// a label for studioctl-server's registration. The app calls the platform through the public origin, whose host names
-// resolve to the host gateway, where the front door publishes the public port, exactly as the components do. The
-// certificate directory is mounted read-only where the components have it, and the localtest-v2 label lets every
-// teardown remove a container left running when the environment stops. A network of the apps' own does not work
-// today (studioctl README, "Why not a separate apps network").
-func onStackNetwork(cfg *types.ContainerConfig, state localtestv2.State, appID string) *accessTokenSigning {
-	alias := strings.ReplaceAll(appID, "/", "-")
-	cfg.Networks = []string{localtestv2.Network}
-	cfg.NetworkAliases = []string{alias}
-	cfg.Labels[appcontainers.LabelFrontDoorURL] = "http://" + alias + ":" + appcontainers.DefaultContainerPort
-	cfg.Labels[localtestv2.Label] = localtestv2.LabelAppContainer
-	hosts := state.Origin().Hosts()
-	cfg.ExtraHosts = make([]string, 0, len(hosts))
-	for _, host := range hosts {
-		cfg.ExtraHosts = append(cfg.ExtraHosts, host+":"+hostGateway)
-	}
-	cfg.Volumes = append(cfg.Volumes, types.VolumeMount{
-		HostPath:       state.CertificateDir,
-		ContainerPath:  containerCertificateDir,
-		Type:           types.VolumeMountTypeBind,
-		SELinuxRelabel: types.SELinuxRelabelNone,
-		Options:        "",
-		ReadOnly:       true,
-	})
-	return &accessTokenSigning{
-		FullPath:         containerCertificateDir + "/" + localtestv2.CertificateFileName,
-		KeysFolder:       containerCertificateDir + "/",
-		FileName:         localtestv2.CertificateFileName,
-		arbeidsflate:     arbeidsflateUp(state),
-		accessManagement: accessManagementUp(state),
-	}
+	}, nil
 }
 
 // PrepareDockerRun readies a spec for the runtime it is about to run on. The keys directory it mounts is
@@ -473,13 +382,17 @@ func onStackNetwork(cfg *types.ContainerConfig, state localtestv2.State, appID s
 // handling the localtest containers use: the mounted secrets are owner-only on the host, and a deployed app
 // likewise runs as the one user that can read its secret. The image's own user (uid 1000) could not read
 // them on a Linux host with another uid.
-func (s *Service) PrepareDockerRun(spec *DockerRunSpec, toolchain types.ContainerToolchain) error {
+func (s *Service) PrepareDockerRun(
+	ctx context.Context,
+	spec *DockerRunSpec,
+	client components.RuntimeClient,
+) error {
 	if spec.KeysDir != "" {
 		if err := os.MkdirAll(spec.KeysDir, osutil.DirPermOwnerOnly); err != nil {
 			return fmt.Errorf("create app directory %s: %w", filepath.Base(spec.KeysDir), err)
 		}
 	}
-	user, usernsMode, relabel := stack.RuntimeUser(toolchain)
+	user, usernsMode, relabel := components.RuntimeUser(ctx, client)
 	spec.Config.User = user
 	spec.Config.UsernsMode = usernsMode
 	spec.Config.Volumes = components.RelabelBindMounts(spec.Config.Volumes, relabel)
@@ -491,14 +404,20 @@ func (s *Service) PrepareDockerRun(spec *DockerRunSpec, toolchain types.Containe
 // always there - every run has a secrets directory - while the keys mount depends on studioctl having
 // somewhere to persist them. The secrets directory is mounted rather than the file, so that a client stored
 // while the container runs - an atomic replace on the host - is seen inside it.
-func appMounts(secretsDir, keysDir string) []types.VolumeMount {
+func appMounts(runtimeDir, secretsDir, keysDir string) []types.VolumeMount {
 	mounts := []types.VolumeMount{
+		{
+			HostPath:       runtimeDir,
+			ContainerPath:  ContainerRuntimeDir,
+			Type:           types.VolumeMountTypeBind,
+			SELinuxRelabel: types.SELinuxRelabelNone,
+			ReadOnly:       true,
+		},
 		{
 			HostPath:       secretsDir,
 			ContainerPath:  appsecrets.ContainerDir,
 			Type:           types.VolumeMountTypeBind,
 			SELinuxRelabel: types.SELinuxRelabelNone,
-			Options:        "",
 			ReadOnly:       true,
 		},
 	}
@@ -508,7 +427,6 @@ func appMounts(secretsDir, keysDir string) []types.VolumeMount {
 			ContainerPath:  ContainerKeysDir,
 			Type:           types.VolumeMountTypeBind,
 			SELinuxRelabel: types.SELinuxRelabelNone,
-			Options:        "",
 			ReadOnly:       false,
 		})
 	}

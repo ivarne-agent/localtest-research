@@ -1,44 +1,40 @@
 package cmd
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"altinn.studio/devenv/pkg/container"
 	envtypes "altinn.studio/studioctl/internal/cmd/env"
 	envlocaltest "altinn.studio/studioctl/internal/cmd/env/localtest"
-	envregistry "altinn.studio/studioctl/internal/cmd/env/registry"
 	"altinn.studio/studioctl/internal/config"
+	"altinn.studio/studioctl/internal/containerclient"
 	"altinn.studio/studioctl/internal/envtopology"
 	"altinn.studio/studioctl/internal/osutil"
 	"altinn.studio/studioctl/internal/ui"
 )
 
-const envStatusSubcommand = authStatusSubcommand
+const (
+	runtimeLocaltest    = "localtest"
+	envStatusSubcommand = authStatusSubcommand
+)
 
 var (
 	errNoHostsFileTarget = errors.New("no hosts file target available")
 	errResetUnsupported  = errors.New("reset is not supported for runtime")
 )
 
-// undefinedFlagPrefix starts the error flag.FlagSet.Parse returns for a flag the set does not define. The flag package
-// does not export that error, so its text is matched. TestUndefinedFlagErrorText fails if the text changes.
-const undefinedFlagPrefix = "flag provided but not defined: -"
-
 // EnvCommand implements the 'env' subcommand.
 type EnvCommand struct {
 	hostsFileTargets func() ([]osutil.HostsTarget, error)
-	// containerClient connects to the container runtime.
-	containerClient func(ctx context.Context) (container.ContainerClient, error)
-	// newRuntimes lists the runtimes for one command, the default first. When nil, the registry's are used.
-	newRuntimes func(cfg *config.Config) []envtypes.Runtime
-	cfg         *config.Config
-	out         *ui.Output
+	containerClient  containerclient.Connect
+	cfg              *config.Config
+	out              *ui.Output
 }
 
 type envUpOutput struct {
@@ -79,9 +75,9 @@ func (o envDownOutput) Print(out *ui.Output) error {
 }
 
 type envStatusOutput struct {
-	Status     *envtypes.Status `json:"-"`
-	Runtime    string           `json:"-"`
-	JSONOutput bool             `json:"-"`
+	Status     *envlocaltest.Status `json:"-"`
+	Runtime    string               `json:"-"`
+	JSONOutput bool                 `json:"-"`
 }
 
 func (o envStatusOutput) Print(out *ui.Output) error {
@@ -92,55 +88,17 @@ func (o envStatusOutput) Print(out *ui.Output) error {
 		out.Printlnf("%s is not running.", o.Runtime)
 		return nil
 	}
-	mode := ""
-	if o.Status.Mode != "" {
-		mode = " (" + o.Status.Mode + " mode)"
-	}
-	switch {
-	case !o.Status.Running:
-		out.Printlnf("%s is running with issues%s.", o.Runtime, mode)
-	case mode != "":
-		out.Printlnf("%s is running%s", o.Runtime, mode)
-	default:
+	if !o.Status.Running {
+		out.Printlnf("%s is running with issues.", o.Runtime)
+	} else {
 		out.Printlnf("%s is running.", o.Runtime)
 	}
-	if o.Status.Origin != "" {
-		out.Printlnf("Origin: %s", o.Status.Origin)
+	if o.Status.URL != "" {
+		out.Printlnf("Access the platform at: %s", o.Status.URL)
 	}
 	out.Println("")
-	renderEnvStatus(out, o.Status)
-	if len(o.Status.Emulated) > 0 {
-		out.Print(emulatedLine(o.Status.Emulated))
-	}
+	renderLocaltestStatus(out, o.Status)
 	return nil
-}
-
-// emulatedLineWidth is where emulatedLine wraps the list of emulated services.
-const emulatedLineWidth = 72
-
-// emulatedLine names the services the localtest container emulates, wrapped at emulatedLineWidth.
-func emulatedLine(names []string) string {
-	var b strings.Builder
-	column := 0
-	for i, name := range names {
-		word := name + ","
-		if i == len(names)-1 {
-			word = name + ": emulated in localtest"
-		}
-		switch {
-		case column == 0:
-		case column+1+len(word) > emulatedLineWidth:
-			b.WriteString("\n")
-			column = 0
-		default:
-			b.WriteByte(' ')
-			column++
-		}
-		b.WriteString(word)
-		column += len(word)
-	}
-	b.WriteString("\n")
-	return b.String()
 }
 
 type envResetOutput struct {
@@ -188,11 +146,10 @@ func (o envResetOutput) Print(out *ui.Output) error {
 }
 
 // NewEnvCommand creates a new env command.
-func NewEnvCommand(cfg *config.Config, out *ui.Output) *EnvCommand {
+func NewEnvCommand(cfg *config.Config, out *ui.Output, containerClient containerclient.Connect) *EnvCommand {
 	return &EnvCommand{
 		hostsFileTargets: osutil.LocalHostsFileTargets,
-		containerClient:  container.Detect,
-		newRuntimes:      envregistry.Runtimes,
+		containerClient:  containerClient,
 		cfg:              cfg,
 		out:              out,
 	}
@@ -220,12 +177,15 @@ func (c *EnvCommand) Usage() string {
 		"  logs     Stream environment logs",
 		"",
 		"Common options:",
-		c.runtimeUsage(),
+		"  -r, --runtime    Runtime to use (default: localtest)",
 		"",
 		"Options for 'env up':",
 		"  -d, --detach     Run in background (default: true)",
-		"  --open           Open the environment in the browser after starting",
-		c.runtimeUpUsage(),
+		"  --port PORT      Serve localtest on this host port until env down (default: "+
+			envtopology.DefaultIngressPortString()+")",
+		"  --monitoring     Start monitoring stack",
+		"  --pgadmin        Start pgAdmin for the workflow-engine database",
+		"  --open           Open localtest in browser after starting",
 		"",
 		"Options for 'env reset':",
 		"  -y, --yes        Skip confirmation prompt",
@@ -250,7 +210,7 @@ func (c *EnvCommand) Run(ctx context.Context, args []string) error {
 	case "down":
 		return c.runDown(ctx, subArgs)
 	case "hosts":
-		return c.runHosts(subArgs)
+		return c.runHosts(ctx, subArgs)
 	case "reset":
 		return c.runReset(ctx, subArgs)
 	case envStatusSubcommand:
@@ -265,383 +225,204 @@ func (c *EnvCommand) Run(ctx context.Context, args []string) error {
 	}
 }
 
-// runtimeUsage is the -r help line, naming every runtime.
-func (c *EnvCommand) runtimeUsage() string {
-	return fmt.Sprintf(
-		"  -r, --runtime    Runtime: %s (default: the one running, else %s)",
-		strings.Join(c.runtimeNames(), " or "), c.defaultRuntime(),
-	)
-}
-
-// hostsRuntimeUsage is the -r help line of the hosts commands, which do not ask which runtime runs: every runtime
-// shares the hostnames, and -r only names the output.
-func (c *EnvCommand) hostsRuntimeUsage() string {
-	return fmt.Sprintf(
-		"  -r, --runtime    Runtime: %s (default: %s)",
-		strings.Join(c.runtimeNames(), " or "), c.defaultRuntime(),
-	)
-}
-
-// runtimeUpUsage is the help of every runtime's own env up flags, a section each.
-func (c *EnvCommand) runtimeUpUsage() string {
-	var lines []string
-	for _, runtime := range c.runtimes() {
-		lines = append(lines, "", fmt.Sprintf("Options for the %s runtime:", runtime.Name()))
-		lines = append(lines, runtime.UpUsage()...)
-	}
-	return strings.Join(lines, osutil.LineBreak)
-}
-
-// runtimes are the runtimes for one command, the default first.
-func (c *EnvCommand) runtimes() []envtypes.Runtime {
-	return c.newRuntimes(c.cfg)
-}
-
-func (c *EnvCommand) runtimeNames() []string {
-	runtimes := c.runtimes()
-	names := make([]string, 0, len(runtimes))
-	for _, runtime := range runtimes {
-		names = append(names, runtime.Name())
-	}
-	return names
-}
-
-// defaultRuntime is the runtime an env command acts on when none is named and none is running.
-func (c *EnvCommand) defaultRuntime() string {
-	return c.runtimes()[0].Name()
-}
-
-// runtime looks a runtime up by name.
+// getEnv returns the environment implementation for the given runtime.
 //
-//nolint:ireturn // runtimes are handed out by interface
-func (c *EnvCommand) runtime(name string) (envtypes.Runtime, error) {
-	for _, runtime := range c.runtimes() {
-		if runtime.Name() == name {
-			return runtime, nil
-		}
+//nolint:ireturn // factory function returns interface by design
+func (c *EnvCommand) getEnv(
+	runtime string,
+	client container.ContainerClient,
+) (envtypes.Env, error) {
+	return c.getEnvWithOutput(runtime, client, c.out)
+}
+
+//nolint:ireturn // factory helper returns interface by design
+func (c *EnvCommand) getEnvWithOutput(
+	runtime string,
+	client container.ContainerClient,
+	out *ui.Output,
+) (envtypes.Env, error) {
+	switch runtime {
+	case runtimeLocaltest:
+		return envlocaltest.NewEnv(c.cfg, out, client), nil
+	default:
+		return nil, fmt.Errorf("%w: %s", ErrUnsupportedRuntime, runtime)
 	}
-	return nil, fmt.Errorf(
-		"%w: %s (one of %s)", ErrUnsupportedRuntime, name, strings.Join(c.runtimeNames(), ", "),
-	)
 }
 
-// containerConnection is one command's connection to the container runtime, made once and used by every step of the
-// command. A failed connection is kept rather than returned at once, so that the command can still name its runtime
-// and reject its arguments before it needs the container runtime.
-type containerConnection struct {
-	client container.ContainerClient
-	err    error
-}
-
-// connectContainerRuntime connects to the container runtime for one command. The caller closes the connection.
-func (c *EnvCommand) connectContainerRuntime(ctx context.Context) containerConnection {
+func (c *EnvCommand) withContainerClient(
+	ctx context.Context,
+	run func(client container.ContainerClient) error,
+) error {
 	client, err := c.containerClient(ctx)
 	if err != nil {
-		c.out.Verbosef("connect to container runtime: %v", err)
-		return containerConnection{client: nil, err: fmt.Errorf("connect to container runtime: %w", err)}
+		return fmt.Errorf("connect to container runtime: %w", err)
 	}
-	return containerConnection{client: client, err: nil}
+
+	return run(client)
 }
 
-// closeContainerRuntime closes a connection made by connectContainerRuntime.
-func (c *EnvCommand) closeContainerRuntime(conn containerConnection) {
-	if conn.client == nil {
-		return
-	}
-	if err := conn.client.Close(); err != nil {
-		c.out.Verbosef("failed to close container client: %v", err)
-	}
-}
-
-// resolveRuntime fills an omitted -r: only one runtime runs at a time, so the commands act on the one that is running,
-// and on the default runtime when none is, or when there is no container runtime to ask (client is nil).
-func (c *EnvCommand) resolveRuntime(
-	ctx context.Context,
-	client container.ContainerClient,
-	requested string,
-) (string, error) {
-	if requested != "" {
-		return requested, nil
-	}
-	if client == nil {
-		return c.defaultRuntime(), nil
-	}
-	runtime, err := envtypes.ResolveRuntime(ctx, c.defaultRuntime(), c.envs(client))
-	if err != nil {
-		return "", fmt.Errorf("resolve runtime: %w", err)
-	}
-	return runtime, nil
-}
-
-// envTarget is what an env command acts on: the runtime's environment on the command's container connection.
-type envTarget struct {
-	env     envtypes.Env
-	conn    containerConnection
-	runtime string
-}
-
-// target connects to the container runtime and returns the environment of the requested runtime, else of the one
-// running. It refuses an unknown runtime before it reports a failed connection, and the caller closes the connection
-// whether or not it returns an error.
-func (c *EnvCommand) target(ctx context.Context, requested string, out *ui.Output) (envTarget, error) {
-	target := envTarget{env: nil, conn: c.connectContainerRuntime(ctx), runtime: ""}
-	name, err := c.resolveRuntime(ctx, target.conn.client, requested)
-	if err != nil {
-		return target, err
-	}
-	if target.env, err = c.env(name, target.conn.client, out); err != nil {
-		return target, err
-	}
-	target.runtime = name
-	return target, nil
-}
-
-// resolvedHostsFlags parses hosts flags and fills an omitted runtime with the default one. The runtime only names the
-// output, as every runtime shares the hostnames, so the container runtime is not asked which one runs.
-func (c *EnvCommand) resolvedHostsFlags(name string, args []string) (envHostsFlags, bool, error) {
-	flags, helpShown, err := parseEnvHostsFlags(name, args)
-	if err != nil || helpShown {
-		return flags, helpShown, err
-	}
-	flags.runtime = cmp.Or(flags.runtime, c.defaultRuntime())
-	if _, err := c.runtime(flags.runtime); err != nil {
-		return flags, false, err
-	}
-	return flags, false, nil
-}
-
-// envs are every runtime's environment, for the questions asked across them: which one is running.
-func (c *EnvCommand) envs(client container.ContainerClient) []envtypes.Env {
-	runtimes := c.runtimes()
-	envs := make([]envtypes.Env, 0, len(runtimes))
-	for _, runtime := range runtimes {
-		envs = append(envs, runtime.Env(client, c.out))
-	}
-	return envs
-}
-
-// env returns the named runtime's environment, with the runtime's default flags. client is nil when there is no
-// container runtime. Such an environment is only inspected, not used.
-//
-//nolint:ireturn // environments are handed out by interface
-func (c *EnvCommand) env(name string, client container.ContainerClient, out *ui.Output) (envtypes.Env, error) {
-	runtime, err := c.runtime(name)
-	if err != nil {
-		return nil, err
-	}
-	return runtime.Env(client, out), nil
-}
-
-// envUpFlags holds parsed flags for the env up command: the shared ones, and the runtime whose own flags were bound.
+// envUpFlags holds parsed flags for the env up command.
 type envUpFlags struct {
-	runtime envtypes.Runtime
-	// runtimeFlag is the parsed -r value, which must name the runtime whose flags were bound.
-	runtimeFlag string
-	// runtimeResolved is set when -r was omitted and the runtime was resolved from the running containers, which
-	// already found that no other runtime runs.
-	runtimeResolved bool
-	detach          bool
-	openBrowser     bool
-	jsonOutput      bool
+	runtime           string
+	port              int
+	detach            bool
+	devWorkflowEngine bool
+	monitoring        bool
+	pgAdmin           bool
+	openBrowser       bool
+	jsonOutput        bool
 }
 
-func (c *EnvCommand) upUsage() string {
-	return joinLines(
-		fmt.Sprintf("Usage: %s env up [options]", osutil.CurrentBin()),
-		"",
-		"Start a local environment.",
-		"",
-		"Options:",
-		c.runtimeUsage(),
-		"  -d, --detach     Run in background (default: true)",
-		"  --open           Open the environment in the browser after starting",
-		"  --json           Output as JSON",
-		c.runtimeUpUsage(),
-	)
-}
-
-// sharedUpFlags is the env up flag set with the flags every runtime takes.
-func sharedUpFlags(f *envUpFlags) *flag.FlagSet {
+func (c *EnvCommand) parseUpFlags(args []string) (envUpFlags, bool, error) {
 	fs := flag.NewFlagSet("env up", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	fs.StringVar(&f.runtimeFlag, "r", "", "Runtime to use")
-	fs.StringVar(&f.runtimeFlag, "runtime", "", "Runtime to use")
+	fs.Usage = func() {
+		if c.out == nil {
+			return
+		}
+		c.out.Print(joinLines(
+			fmt.Sprintf("Usage: %s env up [options]", osutil.CurrentBin()),
+			"",
+			"Start the localtest environment.",
+			"",
+			"Options:",
+			"  -r, --runtime    Runtime to use (default: localtest)",
+			"  -d, --detach     Run in background (default: true)",
+			"  --port PORT      Serve localtest on this host port until env down (default: "+
+				envtopology.DefaultIngressPortString()+")",
+			"  --monitoring     Start monitoring stack",
+			"  --pgadmin        Start pgAdmin for the workflow-engine database",
+			"  --open           Open localtest in browser after starting",
+			"  --json           Output as JSON",
+		))
+	}
+	var f envUpFlags
+	fs.StringVar(&f.runtime, "r", runtimeLocaltest, "Runtime to use")
+	fs.StringVar(&f.runtime, "runtime", runtimeLocaltest, "Runtime to use")
 	fs.BoolVar(&f.detach, "d", true, "Run in background")
 	fs.BoolVar(&f.detach, "detach", true, "Run in background")
-	fs.BoolVar(&f.openBrowser, "open", false, "Open the environment in the browser after starting")
+	fs.BoolVar(&f.monitoring, "monitoring", false, "Start monitoring stack")
+	fs.BoolVar(&f.pgAdmin, "pgadmin", false, "Start pgAdmin for the workflow-engine database")
+	fs.BoolVar(&f.openBrowser, "open", false, "Open localtest in browser after starting")
 	fs.BoolVar(&f.jsonOutput, "json", false, "Output as JSON")
-	return fs
-}
+	fs.BoolVar(&f.devWorkflowEngine, "dev-workflow-engine", false, "Route workflow-engine to a host process")
+	fs.IntVar(&f.port, "port", 0, "Serve localtest on this host port")
 
-// parseUpFlags parses env up's arguments in two steps: -r names the runtime, which then adds its own flags to the
-// shared ones. Two runtimes may therefore have a flag of the same name, each with its own meaning. Without -r, client
-// is asked which runtime runs. A nil client means there is no container runtime to ask.
-func (c *EnvCommand) parseUpFlags(
-	ctx context.Context,
-	client container.ContainerClient,
-	args []string,
-) (envUpFlags, error) {
-	var f envUpFlags
-	requested, err := runtimeArg(args)
-	if err != nil {
-		return f, err
-	}
-	name, err := c.resolveRuntime(ctx, client, requested)
-	if err != nil {
-		return f, err
-	}
-	if f.runtime, err = c.runtime(name); err != nil {
-		return f, err
-	}
-	fs := sharedUpFlags(&f)
-	f.runtime.BindUpFlags(fs)
 	if err := fs.Parse(args); err != nil {
-		return f, c.upFlagError(f.runtime, err)
+		if errors.Is(err, flag.ErrHelp) {
+			return f, true, nil // help was shown
+		}
+		return f, false, fmt.Errorf("parsing flags: %w", err)
 	}
-	// The flag package stops at the first argument that is not a flag, where runtimeArg reads on.
-	if fs.NArg() > 0 {
-		return f, fmt.Errorf("%w: env up takes no arguments, got %q", ErrInvalidFlagValue, fs.Arg(0))
+	portSet := false
+	fs.Visit(func(set *flag.Flag) {
+		if set.Name == "port" {
+			portSet = true
+		}
+	})
+	if portSet {
+		if err := envlocaltest.ValidatePublicPort(f.port, "--port"); err != nil {
+			return f, false, fmt.Errorf("%w: %w", ErrInvalidFlagValue, err)
+		}
 	}
-	// runtimeArg reads -r without the flag package. Refuse a reading the parse does not share.
-	if f.runtimeFlag != requested {
-		return f, conflictingRuntimesError(requested, f.runtimeFlag)
-	}
-	// Only a resolution that asked the container runtime found that no other runtime runs.
-	f.runtimeResolved = requested == "" && client != nil
-	return f, nil
-}
 
-// upFlagError names the runtime a flag belongs to when the chosen runtime does not have it, rather than only saying
-// that the flag is not defined: `env up --with dialogporten` while localtest is the runtime in use, say.
-func (c *EnvCommand) upFlagError(chosen envtypes.Runtime, err error) error {
-	name, undefined := strings.CutPrefix(err.Error(), undefinedFlagPrefix)
-	if !undefined {
-		return fmt.Errorf("parsing flags: %w", err)
-	}
-	var owners []string
-	for _, runtime := range c.runtimes() {
-		if runtime.Name() == chosen.Name() {
-			continue
-		}
-		fs := flag.NewFlagSet(runtime.Name(), flag.ContinueOnError)
-		runtime.BindUpFlags(fs)
-		if fs.Lookup(name) != nil {
-			owners = append(owners, runtime.Name())
-		}
-	}
-	if len(owners) == 0 {
-		return fmt.Errorf("parsing flags: %w", err)
-	}
-	return fmt.Errorf(
-		"%w: --%s is not supported by the %s runtime (it is %s's); pick the runtime with -r",
-		ErrInvalidFlagValue, name, chosen.Name(), strings.Join(owners, " and "),
-	)
-}
-
-// helpRequested reports whether args ask for help.
-func helpRequested(args []string) bool {
-	for _, arg := range args {
-		if arg == "--" {
-			return false
-		}
-		switch arg {
-		case "-h", "--h", "-help", flagHelp:
-			return true
-		}
-	}
-	return false
-}
-
-// runtimeArg is the value of -r or --runtime in args, empty when there is none. It refuses two different values: the
-// flag package would keep the last, after the first had picked the runtime flags to bind.
-func runtimeArg(args []string) (string, error) {
-	var runtime string
-	for i, arg := range args {
-		if arg == "--" {
-			break
-		}
-		name, value, hasValue := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-		if !strings.HasPrefix(arg, "-") || (name != "r" && name != "runtime") {
-			continue
-		}
-		if !hasValue {
-			if i+1 >= len(args) {
-				break
-			}
-			value = args[i+1]
-		}
-		if runtime != "" && value != runtime {
-			return "", conflictingRuntimesError(runtime, value)
-		}
-		runtime = value
-	}
-	return runtime, nil
-}
-
-// conflictingRuntimesError refuses -r given as two different runtimes.
-func conflictingRuntimesError(first, second string) error {
-	return fmt.Errorf("%w: -r is given as both %q and %q; give it once", ErrInvalidFlagValue, first, second)
+	return f, false, nil
 }
 
 func (c *EnvCommand) runUp(ctx context.Context, args []string) error {
-	if helpRequested(args) {
-		c.out.Print(c.upUsage())
-		return nil
-	}
-	conn := c.connectContainerRuntime(ctx)
-	defer c.closeContainerRuntime(conn)
-
-	flags, err := c.parseUpFlags(ctx, conn.client, args)
+	flags, helpShown, err := c.parseUpFlags(args)
 	if err != nil {
 		return err
+	}
+	if helpShown {
+		return nil
 	}
 	if flags.jsonOutput && !flags.detach {
 		return fmt.Errorf("%w: --json requires --detach=true", ErrInvalidFlagValue)
 	}
-	if conn.err != nil {
-		return conn.err
-	}
-	return c.up(ctx, conn.client, flags)
+
+	return c.withContainerClient(ctx, func(client container.ContainerClient) error {
+		switch flags.runtime {
+		case runtimeLocaltest:
+			return c.runLocaltestUp(ctx, client, flags)
+		default:
+			return fmt.Errorf("%w: %s", ErrUnsupportedRuntime, flags.runtime)
+		}
+	})
 }
 
-// up starts the parsed runtime's environment on client, unless another runtime runs.
-func (c *EnvCommand) up(ctx context.Context, client container.ContainerClient, flags envUpFlags) error {
-	name := flags.runtime.Name()
-	if !flags.runtimeResolved {
-		if err := c.ensureNoOtherRuntimeActive(ctx, client, name); err != nil {
-			return err
-		}
+// localtestPortChanged reports whether env up asks for another port than localtest was last started with. A running
+// environment then has to be started again rather than reported as already running.
+func localtestPortChanged(cfg *config.Config, port int) (bool, error) {
+	if port == 0 {
+		return false, nil
 	}
+	topology, err := envlocaltest.RecordedTopology(cfg)
+	if err != nil {
+		return false, fmt.Errorf("read localtest port: %w", err)
+	}
+	return topology.IngressPort() != strconv.Itoa(port), nil
+}
+
+func (c *EnvCommand) runLocaltestUp(
+	ctx context.Context,
+	client container.ContainerClient,
+	flags envUpFlags,
+) error {
 	// With --json, the environment's warnings go to stderr and into the JSON, as env hosts does.
 	envOut := c.out
 	if flags.jsonOutput {
 		envOut = c.out.ForJSON()
 	}
-	env := flags.runtime.Env(client, envOut)
-	result, err := env.Up(ctx, envtypes.UpOptions{Detach: flags.detach, OpenBrowser: flags.openBrowser})
+	env := envlocaltest.NewEnv(c.cfg, envOut, client)
+
+	upOpts := envtypes.UpOptions{
+		Detach:            flags.detach,
+		DevWorkflowEngine: flags.devWorkflowEngine,
+		Monitoring:        flags.monitoring,
+		OpenBrowser:       flags.openBrowser,
+		PgAdmin:           flags.pgAdmin,
+		Port:              flags.port,
+	}
+
+	preflightErr := env.Preflight(ctx, upOpts)
+	if preflightErr != nil {
+		return fmt.Errorf("preflight check: %w", preflightErr)
+	}
+
+	status, err := env.StatusForUp(ctx, upOpts)
 	if err != nil {
+		return fmt.Errorf("get status: %w", err)
+	}
+	portChanged, err := localtestPortChanged(c.cfg, flags.port)
+	if err != nil {
+		return err
+	}
+	if status.Running && !flags.devWorkflowEngine && !portChanged {
+		return envUpOutput{
+			Runtime:        runtimeLocaltest,
+			Warnings:       envOut.Warnings(),
+			Running:        true,
+			Started:        false,
+			AlreadyRunning: true,
+			JSONOutput:     flags.jsonOutput,
+		}.Print(c.out)
+	}
+
+	if err := env.Up(ctx, upOpts); err != nil {
 		return fmt.Errorf("env up: %w", err)
 	}
+	if portChanged && status.AnyRunning && !flags.jsonOutput {
+		c.out.Warning("Restart any app you started before the port changed: it still uses the previous port.")
+	}
 	return envUpOutput{
-		Runtime:        name,
+		Runtime:        runtimeLocaltest,
 		Warnings:       envOut.Warnings(),
 		Running:        true,
-		Started:        !result.AlreadyRunning,
-		AlreadyRunning: result.AlreadyRunning,
+		Started:        true,
+		AlreadyRunning: false,
 		JSONOutput:     flags.jsonOutput,
 	}.Print(c.out)
-}
-
-// ensureNoOtherRuntimeActive refuses `env up` while another runtime runs.
-func (c *EnvCommand) ensureNoOtherRuntimeActive(
-	ctx context.Context,
-	client container.ContainerClient,
-	runtime string,
-) error {
-	if err := envtypes.EnsureNoOtherActive(ctx, runtime, c.envs(client)); err != nil {
-		return fmt.Errorf("preflight check: %w", err)
-	}
-	return nil
 }
 
 // envDownFlags holds parsed flags for the env down command.
@@ -653,8 +434,8 @@ type envDownFlags struct {
 func (c *EnvCommand) parseDownFlags(args []string) (envDownFlags, bool, error) {
 	fs := flag.NewFlagSet("env down", flag.ContinueOnError)
 	var f envDownFlags
-	fs.StringVar(&f.runtime, "r", "", "Runtime to use")
-	fs.StringVar(&f.runtime, "runtime", "", "Runtime to use")
+	fs.StringVar(&f.runtime, "r", runtimeLocaltest, "Runtime to use")
+	fs.StringVar(&f.runtime, "runtime", runtimeLocaltest, "Runtime to use")
 	fs.BoolVar(&f.jsonOutput, "json", false, "Output as JSON")
 
 	if err := fs.Parse(args); err != nil {
@@ -676,31 +457,29 @@ func (c *EnvCommand) runDown(ctx context.Context, args []string) error {
 		return nil
 	}
 
-	target, err := c.target(ctx, flags.runtime, commandOutput(c.out, flags.jsonOutput))
-	defer c.closeContainerRuntime(target.conn)
-	if err != nil {
-		return err
-	}
-	if target.conn.err != nil {
-		return target.conn.err
-	}
-	if err := target.env.Down(ctx); err != nil {
-		if errors.Is(err, envtypes.ErrAlreadyStopped) {
-			return envDownOutput{
-				Runtime:        target.runtime,
-				Stopped:        false,
-				AlreadyStopped: true,
-				JSONOutput:     flags.jsonOutput,
-			}.Print(c.out)
+	return c.withContainerClient(ctx, func(client container.ContainerClient) error {
+		env, err := c.getEnvWithOutput(flags.runtime, client, commandOutput(c.out, flags.jsonOutput))
+		if err != nil {
+			return err
 		}
-		return fmt.Errorf("env down: %w", err)
-	}
-	return envDownOutput{
-		Runtime:        target.runtime,
-		Stopped:        true,
-		AlreadyStopped: false,
-		JSONOutput:     flags.jsonOutput,
-	}.Print(c.out)
+		if err := env.Down(ctx); err != nil {
+			if errors.Is(err, envtypes.ErrAlreadyStopped) {
+				return envDownOutput{
+					Runtime:        flags.runtime,
+					Stopped:        false,
+					AlreadyStopped: true,
+					JSONOutput:     flags.jsonOutput,
+				}.Print(c.out)
+			}
+			return fmt.Errorf("env down: %w", err)
+		}
+		return envDownOutput{
+			Runtime:        flags.runtime,
+			Stopped:        true,
+			AlreadyStopped: false,
+			JSONOutput:     flags.jsonOutput,
+		}.Print(c.out)
+	})
 }
 
 // envResetFlags holds parsed flags for the env reset command.
@@ -713,8 +492,8 @@ type envResetFlags struct {
 func (c *EnvCommand) parseResetFlags(args []string) (envResetFlags, bool, error) {
 	fs := flag.NewFlagSet("env reset", flag.ContinueOnError)
 	var f envResetFlags
-	fs.StringVar(&f.runtime, "r", "", "Runtime to use")
-	fs.StringVar(&f.runtime, "runtime", "", "Runtime to use")
+	fs.StringVar(&f.runtime, "r", runtimeLocaltest, "Runtime to use")
+	fs.StringVar(&f.runtime, "runtime", runtimeLocaltest, "Runtime to use")
 	fs.BoolVar(&f.yes, "y", false, "Skip confirmation prompt")
 	fs.BoolVar(&f.yes, "yes", false, "Skip confirmation prompt")
 	fs.BoolVar(&f.jsonOutput, "json", false, "Output as JSON")
@@ -737,32 +516,8 @@ func (c *EnvCommand) runReset(ctx context.Context, args []string) error {
 	if helpShown {
 		return nil
 	}
-	if flags.jsonOutput && !flags.yes {
-		return fmt.Errorf("%w: --json requires --yes", ErrInvalidFlagValue)
-	}
-	// A named runtime without reset is refused before connecting. An omitted one is known once the containers are.
-	if flags.runtime != "" {
-		env, envErr := c.env(flags.runtime, nil, silentOutput())
-		if envErr != nil {
-			return envErr
-		}
-		if _, ok := env.(envtypes.Resetter); !ok {
-			return fmt.Errorf("%w: %s", errResetUnsupported, flags.runtime)
-		}
-	}
-
-	target, err := c.target(ctx, flags.runtime, commandOutput(c.out, flags.jsonOutput))
-	defer c.closeContainerRuntime(target.conn)
-	if err != nil {
+	if err := validateResetRuntime(flags.runtime); err != nil {
 		return err
-	}
-	flags.runtime = target.runtime
-	resetter, ok := target.env.(envtypes.Resetter)
-	if !ok {
-		return fmt.Errorf("%w: %s", errResetUnsupported, flags.runtime)
-	}
-	if target.conn.err != nil {
-		return target.conn.err
 	}
 	if proceed, err := c.confirmResetIfNeeded(ctx, flags); err != nil {
 		return err
@@ -770,17 +525,42 @@ func (c *EnvCommand) runReset(ctx context.Context, args []string) error {
 		return nil
 	}
 
-	if err := resetter.Reset(ctx); err != nil {
-		return fmt.Errorf("env reset: %w", err)
+	return c.withContainerClient(ctx, func(client container.ContainerClient) error {
+		env, err := c.getEnvWithOutput(flags.runtime, client, commandOutput(c.out, flags.jsonOutput))
+		if err != nil {
+			return err
+		}
+
+		resetter, ok := env.(envtypes.Resetter)
+		if !ok {
+			return fmt.Errorf("%w: %s", errResetUnsupported, flags.runtime)
+		}
+
+		if err := resetter.Reset(ctx); err != nil {
+			return fmt.Errorf("env reset: %w", err)
+		}
+
+		return envResetOutput{
+			Runtime:    flags.runtime,
+			Reset:      true,
+			JSONOutput: flags.jsonOutput,
+		}.Print(c.out)
+	})
+}
+
+func validateResetRuntime(runtime string) error {
+	switch runtime {
+	case runtimeLocaltest:
+		return nil
+	default:
+		return fmt.Errorf("%w: %s", ErrUnsupportedRuntime, runtime)
 	}
-	return envResetOutput{
-		Runtime:    flags.runtime,
-		Reset:      true,
-		JSONOutput: flags.jsonOutput,
-	}.Print(c.out)
 }
 
 func (c *EnvCommand) confirmResetIfNeeded(ctx context.Context, flags envResetFlags) (bool, error) {
+	if flags.jsonOutput && !flags.yes {
+		return false, fmt.Errorf("%w: --json requires --yes", ErrInvalidFlagValue)
+	}
 	if flags.yes {
 		return true, nil
 	}
@@ -824,8 +604,8 @@ type envStatusFlags struct {
 func (c *EnvCommand) parseStatusFlags(args []string) (envStatusFlags, bool, error) {
 	fs := flag.NewFlagSet("env status", flag.ContinueOnError)
 	var f envStatusFlags
-	fs.StringVar(&f.runtime, "r", "", "Runtime to use")
-	fs.StringVar(&f.runtime, "runtime", "", "Runtime to use")
+	fs.StringVar(&f.runtime, "r", runtimeLocaltest, "Runtime to use")
+	fs.StringVar(&f.runtime, "runtime", runtimeLocaltest, "Runtime to use")
 	fs.BoolVar(&f.jsonOutput, "json", false, "Output as JSON")
 
 	if err := fs.Parse(args); err != nil {
@@ -847,26 +627,35 @@ func (c *EnvCommand) runStatus(ctx context.Context, args []string) error {
 		return nil
 	}
 
-	target, err := c.target(ctx, flags.runtime, c.out)
-	defer c.closeContainerRuntime(target.conn)
-	if err != nil {
-		return err
-	}
-	if target.conn.err != nil {
-		return target.conn.err
-	}
-	status, err := target.env.Status(ctx)
+	return c.withContainerClient(ctx, func(client container.ContainerClient) error {
+		switch flags.runtime {
+		case runtimeLocaltest:
+			return c.runLocaltestStatus(ctx, client, flags.jsonOutput)
+		default:
+			return fmt.Errorf("%w: %s", ErrUnsupportedRuntime, flags.runtime)
+		}
+	})
+}
+
+func (c *EnvCommand) runLocaltestStatus(
+	ctx context.Context,
+	client container.ContainerClient,
+	jsonOutput bool,
+) error {
+	env := envlocaltest.NewEnv(c.cfg, c.out, client)
+	status, err := env.Status(ctx)
 	if err != nil {
 		return fmt.Errorf("get status: %w", err)
 	}
+
 	return envStatusOutput{
-		Runtime:    target.runtime,
+		Runtime:    runtimeLocaltest,
 		Status:     status,
-		JSONOutput: flags.jsonOutput,
+		JSONOutput: jsonOutput,
 	}.Print(c.out)
 }
 
-func renderEnvStatus(out *ui.Output, status *envtypes.Status) {
+func renderLocaltestStatus(out *ui.Output, status *envlocaltest.Status) {
 	table := ui.NewTable(
 		ui.NewColumn("Container"),
 		ui.NewColumn("Status"),
@@ -880,7 +669,7 @@ func renderEnvStatus(out *ui.Output, status *envtypes.Status) {
 
 // containerImageCell renders what a container is running: its build, and the reference it was
 // started from when studioctl could confirm that reference still resolves to that build.
-func containerImageCell(ctr envtypes.ContainerStatus) string {
+func containerImageCell(ctr envlocaltest.ContainerStatus) string {
 	if ctr.ImageID == "" {
 		return "-"
 	}
@@ -903,7 +692,7 @@ func (c *EnvCommand) hostsUsage() string {
 		"  remove    Remove studioctl-managed localtest hosts entries",
 		"",
 		"Options:",
-		c.hostsRuntimeUsage(),
+		"  -r, --runtime    Runtime to use (default: localtest)",
 		"  --json           Output as JSON",
 		"",
 		fmt.Sprintf("Run '%s env hosts <subcommand> --help' for more information.", osutil.CurrentBin()),
@@ -913,8 +702,8 @@ func (c *EnvCommand) hostsUsage() string {
 func parseEnvHostsFlags(name string, args []string) (envHostsFlags, bool, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	var f envHostsFlags
-	fs.StringVar(&f.runtime, "r", "", "Runtime to use")
-	fs.StringVar(&f.runtime, "runtime", "", "Runtime to use")
+	fs.StringVar(&f.runtime, "r", runtimeLocaltest, "Runtime to use")
+	fs.StringVar(&f.runtime, "runtime", runtimeLocaltest, "Runtime to use")
 	fs.BoolVar(&f.jsonOutput, "json", false, "Output as JSON")
 
 	if err := fs.Parse(args); err != nil {
@@ -926,7 +715,7 @@ func parseEnvHostsFlags(name string, args []string) (envHostsFlags, bool, error)
 	return f, false, nil
 }
 
-func (c *EnvCommand) runHosts(args []string) error {
+func (c *EnvCommand) runHosts(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		c.out.Print(c.hostsUsage())
 		return nil
@@ -937,11 +726,11 @@ func (c *EnvCommand) runHosts(args []string) error {
 
 	switch subCmd {
 	case "add":
-		return c.runHostsAdd(subArgs)
+		return c.runHostsAdd(ctx, subArgs)
 	case envStatusSubcommand:
-		return c.runHostsStatus(subArgs)
+		return c.runHostsStatus(ctx, subArgs)
 	case "remove":
-		return c.runHostsRemove(subArgs)
+		return c.runHostsRemove(ctx, subArgs)
 	case "-h", flagHelp, helpSubcmd:
 		c.out.Print(c.hostsUsage())
 		return nil
@@ -950,14 +739,18 @@ func (c *EnvCommand) runHosts(args []string) error {
 	}
 }
 
-func (c *EnvCommand) runHostsAdd(args []string) error {
-	flags, helpShown, err := c.resolvedHostsFlags("env hosts add", args)
+func (c *EnvCommand) runHostsAdd(_ context.Context, args []string) error {
+	flags, helpShown, err := parseEnvHostsFlags("env hosts add", args)
 	if err != nil {
 		return err
 	}
 	if helpShown {
 		return nil
 	}
+	if flags.runtime != runtimeLocaltest {
+		return fmt.Errorf("%w: %s", ErrUnsupportedRuntime, flags.runtime)
+	}
+
 	targets, spec, err := c.localtestHostsSpec()
 	if err != nil {
 		return err
@@ -1013,14 +806,18 @@ func (c *EnvCommand) runHostsAdd(args []string) error {
 	return nil
 }
 
-func (c *EnvCommand) runHostsStatus(args []string) error {
-	flags, helpShown, err := c.resolvedHostsFlags("env hosts status", args)
+func (c *EnvCommand) runHostsStatus(_ context.Context, args []string) error {
+	flags, helpShown, err := parseEnvHostsFlags("env hosts status", args)
 	if err != nil {
 		return err
 	}
 	if helpShown {
 		return nil
 	}
+	if flags.runtime != runtimeLocaltest {
+		return fmt.Errorf("%w: %s", ErrUnsupportedRuntime, flags.runtime)
+	}
+
 	targets, spec, err := c.localtestHostsSpec()
 	if err != nil {
 		return err
@@ -1052,14 +849,18 @@ func (c *EnvCommand) runHostsStatus(args []string) error {
 	return nil
 }
 
-func (c *EnvCommand) runHostsRemove(args []string) error {
-	flags, helpShown, err := c.resolvedHostsFlags("env hosts remove", args)
+func (c *EnvCommand) runHostsRemove(_ context.Context, args []string) error {
+	flags, helpShown, err := parseEnvHostsFlags("env hosts remove", args)
 	if err != nil {
 		return err
 	}
 	if helpShown {
 		return nil
 	}
+	if flags.runtime != runtimeLocaltest {
+		return fmt.Errorf("%w: %s", ErrUnsupportedRuntime, flags.runtime)
+	}
+
 	targets, spec, err := c.localtestHostsSpec()
 	if err != nil {
 		return err
@@ -1302,8 +1103,8 @@ type envLogsFlags struct {
 func (c *EnvCommand) parseLogsFlags(args []string) (envLogsFlags, bool, error) {
 	fs := flag.NewFlagSet("env logs", flag.ContinueOnError)
 	var f envLogsFlags
-	fs.StringVar(&f.runtime, "r", "", "Runtime to use")
-	fs.StringVar(&f.runtime, "runtime", "", "Runtime to use")
+	fs.StringVar(&f.runtime, "r", runtimeLocaltest, "Runtime to use")
+	fs.StringVar(&f.runtime, "runtime", runtimeLocaltest, "Runtime to use")
 	fs.StringVar(&f.component, "c", "", "Filter by component")
 	fs.StringVar(&f.component, "component", "", "Filter by component")
 	fs.BoolVar(&f.follow, "f", defaultLogFollow, "Follow log output")
@@ -1329,22 +1130,21 @@ func (c *EnvCommand) runLogs(ctx context.Context, args []string) error {
 		return nil
 	}
 
-	target, err := c.target(ctx, flags.runtime, c.out)
-	defer c.closeContainerRuntime(target.conn)
-	if err != nil {
-		return err
-	}
-	if target.conn.err != nil {
-		return target.conn.err
-	}
-	if err := target.env.Logs(ctx, envtypes.LogsOptions{
-		Component: flags.component,
-		Follow:    flags.follow,
-		JSON:      flags.jsonOutput,
-	}); err != nil {
-		return fmt.Errorf("env logs: %w", err)
-	}
-	return nil
+	return c.withContainerClient(ctx, func(client container.ContainerClient) error {
+		env, err := c.getEnv(flags.runtime, client)
+		if err != nil {
+			return err
+		}
+
+		if err := env.Logs(ctx, envtypes.LogsOptions{
+			Component: flags.component,
+			Follow:    flags.follow,
+			JSON:      flags.jsonOutput,
+		}); err != nil {
+			return fmt.Errorf("env logs: %w", err)
+		}
+		return nil
+	})
 }
 
 func silentOutput() *ui.Output {

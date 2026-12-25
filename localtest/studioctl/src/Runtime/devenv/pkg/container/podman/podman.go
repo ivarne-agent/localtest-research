@@ -20,7 +20,12 @@ import (
 
 // Client implements ContainerClient for Podman using CLI.
 type Client struct {
-	toolchain types.ContainerToolchain
+	serverVersion string
+	toolchain     types.ContainerToolchain
+	// selinuxMu guards selinux, which Details reads from `podman info` on first use.
+	selinuxMu     sync.Mutex
+	selinux       bool
+	selinuxLoaded bool
 }
 
 // New creates a new Podman CLI client.
@@ -38,9 +43,7 @@ func New(ctx context.Context, toolchain types.ContainerToolchain) (*Client, erro
 		toolchain.Platform = types.PlatformPodman
 	}
 	toolchain.ClientVersion = version.ClientVersion
-	toolchain.ServerVersion = version.ServerVersion
-	toolchain.SELinux = detectSELinuxEnabled(ctx)
-	return &Client{toolchain: toolchain}, nil
+	return &Client{toolchain: toolchain, serverVersion: version.ServerVersion}, nil
 }
 
 // Close releases resources (no-op for CLI client).
@@ -51,6 +54,18 @@ func (c *Client) Close() error {
 // Toolchain returns the resolved platform and access mode metadata.
 func (c *Client) Toolchain() types.ContainerToolchain {
 	return c.toolchain
+}
+
+// Details returns the version `podman version` reported when the client was created. The first call
+// also runs `podman info` to learn whether SELinux is enabled.
+func (c *Client) Details(ctx context.Context) types.RuntimeDetails {
+	c.selinuxMu.Lock()
+	defer c.selinuxMu.Unlock()
+	if !c.selinuxLoaded {
+		c.selinux = detectSELinuxEnabled(ctx)
+		c.selinuxLoaded = ctx.Err() == nil
+	}
+	return types.RuntimeDetails{ServerVersion: c.serverVersion, SELinux: c.selinux}
 }
 
 type podmanVersionInfo struct {
@@ -146,7 +161,7 @@ func (c *Client) BuildWithProgress(
 		Indeterminate: true,
 	})
 
-	output, err := runPodmanCommand(ctx, []string{"build", "-t", tag, "-f", dockerfile, contextPath})
+	output, err := runPodmanCommand(ctx, types.PodmanBuildArgs(contextPath, dockerfile, tag))
 	if err != nil {
 		return fmt.Errorf("podman build failed: %w\nOutput: %s", err, string(output))
 	}
@@ -181,12 +196,7 @@ func (c *Client) Tag(ctx context.Context, source, target string) error {
 
 // CreateContainer creates and optionally starts a container.
 func (c *Client) CreateContainer(ctx context.Context, cfg types.ContainerConfig) (string, error) {
-	envFile, removeEnvFile, err := writeEnvFile(cfg.Env)
-	if err != nil {
-		return "", err
-	}
-	defer removeEnvFile()
-	args := buildCreateArgs(cfg, envFile)
+	args := buildCreateArgs(cfg)
 
 	cmd := processutil.CommandContext(ctx, "podman", args...)
 	output, err := cmd.CombinedOutput()
@@ -212,50 +222,8 @@ func (c *Client) CreateContainer(ctx context.Context, cfg types.ContainerConfig)
 	return containerID, nil
 }
 
-// writeEnvFile writes the environment variables podman can read from an --env-file (one KEY=VALUE per line, so none
-// with a line break) to an owner-only temporary file, so that their values (database passwords) are not in podman's
-// argument list, which any process listing shows. The returned func removes it. No such variable: no file.
-func writeEnvFile(env []string) (string, func(), error) {
-	var lines strings.Builder
-	for _, e := range env {
-		if !strings.ContainsAny(e, "\r\n") {
-			lines.WriteString(e)
-			lines.WriteByte('\n')
-		}
-	}
-	if lines.Len() == 0 {
-		return "", func() {}, nil
-	}
-	file, err := os.CreateTemp("", "devenv-env-*")
-	if err != nil {
-		return "", nil, fmt.Errorf("create env file: %w", err)
-	}
-	remove := func() { _ = os.Remove(file.Name()) } //nolint:errcheck // A temporary file; nothing to do on failure.
-	_, writeErr := file.WriteString(lines.String())
-	closeErr := file.Close()
-	if err := errors.Join(writeErr, closeErr); err != nil {
-		remove()
-		return "", nil, fmt.Errorf("write env file: %w", err)
-	}
-	return file.Name(), remove, nil
-}
-
-// appendEnvArgs adds the env file, and -e for each variable it does not hold (all of them without one).
-func appendEnvArgs(args, env []string, envFile string) []string {
-	if envFile != "" {
-		args = append(args, "--env-file", envFile)
-	}
-	for _, e := range env {
-		if envFile == "" || strings.ContainsAny(e, "\r\n") {
-			args = append(args, "-e", e)
-		}
-	}
-	return args
-}
-
-// buildCreateArgs assembles the podman create CLI arguments from a ContainerConfig. envFile holds the variables
-// writeEnvFile wrote; the others (none, or those with a line break) are passed with -e.
-func buildCreateArgs(cfg types.ContainerConfig, envFile string) []string {
+// buildCreateArgs assembles the podman create CLI arguments from a ContainerConfig.
+func buildCreateArgs(cfg types.ContainerConfig) []string {
 	args := []string{"create"}
 
 	if cfg.Name != "" {
@@ -282,9 +250,18 @@ func buildCreateArgs(cfg types.ContainerConfig, envFile string) []string {
 		args = append(args, "-p", portArg)
 	}
 
-	args = appendVolumeArgs(args, cfg.Volumes)
+	for _, v := range cfg.Volumes {
+		volArg := fmt.Sprintf("%s:%s", v.HostPath, v.ContainerPath)
+		options := volumeOptions(v)
+		if len(options) > 0 {
+			volArg += ":" + strings.Join(options, ",")
+		}
+		args = append(args, "-v", volArg)
+	}
 
-	args = appendEnvArgs(args, cfg.Env, envFile)
+	for _, e := range cfg.Env {
+		args = append(args, "-e", e)
+	}
 
 	for k, v := range cfg.Labels {
 		args = append(args, "--label", fmt.Sprintf("%s=%s", k, v))
@@ -312,31 +289,6 @@ func buildCreateArgs(cfg types.ContainerConfig, envFile string) []string {
 	args = append(args, cfg.Command...)
 
 	return args
-}
-
-// appendVolumeArgs appends a -v per bind or named volume mount and a --tmpfs per tmpfs mount.
-func appendVolumeArgs(args []string, volumes []types.VolumeMount) []string {
-	for _, v := range volumes {
-		if v.Type == types.VolumeMountTypeTmpfs {
-			args = append(args, "--tmpfs", tmpfsArg(v))
-			continue
-		}
-		volArg := fmt.Sprintf("%s:%s", v.HostPath, v.ContainerPath)
-		options := volumeOptions(v)
-		if len(options) > 0 {
-			volArg += ":" + strings.Join(options, ",")
-		}
-		args = append(args, "-v", volArg)
-	}
-	return args
-}
-
-// tmpfsArg is the --tmpfs value of a tmpfs mount: the path, and the options after a colon when there are any.
-func tmpfsArg(v types.VolumeMount) string {
-	if v.Options == "" {
-		return v.ContainerPath
-	}
-	return v.ContainerPath + ":" + v.Options
 }
 
 func volumeOptions(v types.VolumeMount) []string {
@@ -826,9 +778,15 @@ func (c *Client) ContainerStop(ctx context.Context, nameOrID string, timeout *in
 	return nil
 }
 
-// ContainerRemove removes a container and its anonymous volumes.
+// ContainerRemove removes a container.
 func (c *Client) ContainerRemove(ctx context.Context, nameOrID string, force bool) error {
-	cmd := processutil.CommandContext(ctx, "podman", buildRemoveArgs(nameOrID, force)...)
+	args := []string{"rm"}
+	if force {
+		args = append(args, "-f")
+	}
+	args = append(args, nameOrID)
+
+	cmd := processutil.CommandContext(ctx, "podman", args...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		if isContainerNotFoundOutput(output) {
@@ -837,16 +795,6 @@ func (c *Client) ContainerRemove(ctx context.Context, nameOrID string, force boo
 		return fmt.Errorf("podman rm failed: %w\nOutput: %s", err, string(output))
 	}
 	return nil
-}
-
-// buildRemoveArgs removes the container's anonymous volumes with it: they are unreachable once the
-// container is gone. --volumes leaves named volumes and --volume mounts alone.
-func buildRemoveArgs(nameOrID string, force bool) []string {
-	args := []string{"rm", "--volumes"}
-	if force {
-		args = append(args, "-f")
-	}
-	return append(args, nameOrID)
 }
 
 func isContainerNotFoundOutput(output []byte) bool {
