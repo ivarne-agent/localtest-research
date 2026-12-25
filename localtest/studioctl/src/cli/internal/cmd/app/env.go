@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -27,6 +29,8 @@ type appEnv struct {
 type stackRun struct {
 	// signing is for app-lib 8 only (newAppRunEnv), see accessTokenSigning.
 	signing accessTokenSigning
+	// serviceOwner is the service owner the stack serves (env up --service-owner); only its apps run against it.
+	serviceOwner string
 	// otlpEndpoint is the stack's OTLP/gRPC receiver as the app reaches it (localtestv2.State.AppOTLPEndpoint), and ""
 	// while the stack runs none. It replaces the localtest runtime's collector for a run against localtest-v2.
 	otlpEndpoint string
@@ -35,6 +39,35 @@ type stackRun struct {
 	// accessManagement is set while localtest-v2 runs the access-management group, the Access Management GUI (am.ui)
 	// the party switch and the access management link go to.
 	accessManagement bool
+	// minimal is set while the stack runs in minimal mode, for the command in checkServiceOwner's message.
+	minimal bool
+}
+
+// errOtherServiceOwner is an app of another org than the stack's service owner.
+var errOtherServiceOwner = errors.New("the app's org is not the stack's service owner")
+
+// checkServiceOwner refuses to run an app of another org than the service owner the stack serves: a stack serves one
+// service owner, as a runtime cluster does, and its platform proxy signs for that owner's apps only (the owner,
+// 2026-12-26: "Go with one configurable org per stack, default ttd"). Against the localtest runtime (stack nil) every
+// app runs. The front door's proxy route answers the same in a problem document for an app that reaches it otherwise.
+func checkServiceOwner(appID string, stack *stackRun) error {
+	if stack == nil || stack.serviceOwner == "" {
+		return nil
+	}
+	org, _, _ := strings.Cut(appID, "/")
+	if strings.EqualFold(org, stack.serviceOwner) {
+		return nil
+	}
+	minimal := ""
+	if stack.minimal {
+		minimal = " --minimal"
+	}
+	return fmt.Errorf(
+		"%w: %s is an app of %s, and the localtest-v2 stack serves the service owner %s. A stack serves one service "+
+			"owner, as a runtime cluster does: its platform proxy signs for that owner's apps only. Start the stack for "+
+			"%s with: studioctl env up -r localtest-v2%s --service-owner %s",
+		errOtherServiceOwner, appID, org, stack.serviceOwner, strings.ToLower(org), minimal, strings.ToLower(org),
+	)
 }
 
 // v8 compatibility: accessTokenSigning is the certificate an app-lib 8 app signs its platform access tokens with;

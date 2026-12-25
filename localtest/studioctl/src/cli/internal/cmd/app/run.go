@@ -226,6 +226,9 @@ func (s *Service) runEnv(
 	if err != nil {
 		return nil, fmt.Errorf("read app id: %w", err)
 	}
+	if err = checkServiceOwner(appID, onStack); err != nil {
+		return nil, err
+	}
 	if setup.IsV8() {
 		return newAppRunEnv(
 			current,
@@ -326,6 +329,8 @@ func newStackRun(state localtestv2.State, signing accessTokenSigning, otlpEndpoi
 		otlpEndpoint:     otlpEndpoint,
 		arbeidsflate:     arbeidsflateUp(state),
 		accessManagement: accessManagementUp(state),
+		serviceOwner:     state.Origin().ServiceOwner,
+		minimal:          state.Minimal,
 	}
 }
 
