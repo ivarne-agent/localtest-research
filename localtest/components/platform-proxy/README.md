@@ -18,6 +18,39 @@ address there, as for every emulated service, and the front door answers the sam
 as `/<api>/…` by the emulated services, which check no token, and an unregistered app gets the same `404`. So an app's
 platform base is `{origin}/platform-proxy/<org>/<app>/` in both modes.
 
+**One service owner per stack, configurable, default `ttd`** (the owner, 2026-12-26: "Go with one configurable org per
+stack, default ttd"). A runtime cluster belongs to one service owner and runs one proxy for it: upstream reads
+`PLATFORM_PROXY_SERVICEOWNER` once and fixes it into the token issuer and `identity`, which refuses another org's
+release. The stack does the same: `studioctl env up -r localtest-v2 --service-owner <org>` or `ServiceOwner` in the
+Aspire package's options (default the manifest's `public.serviceOwner`, `ttd`) fills `{{serviceOwner}}` in the proxy's
+`PLATFORM_PROXY_SERVICEOWNER` and the front door's `Localtest__ServiceOwner`. An app of another org is refused early and
+clearly: `studioctl run` and `app env` and Aspire's `AddAltinnApp` fail with a message naming the app's org, the stack's
+service owner and the command or option that starts the stack for the app's org; an app that reaches the front door
+anyway (registered by hand) gets the same in a `403` problem document from its proxy route instead of the proxy's bare
+`403`. Minimal mode applies the same rule (the runners and the emulated route), so both modes accept the same apps,
+although nothing there checks a token.
+
+**Why the token carries the app's real org.** Three components use the platform access token's issuer as the app's org
+(read in the vendored code, 2026-12-26): Events refuses an app's event unless its source starts with `/{iss}/{app}`
+(`events/vendor/src/Events/Controllers/AppController.cs:77-87`); Access Management's app delegations build the
+performer `app_{iss}_{app}` and match it against the app's policy
+(`access-management/vendor/.../Altinn.AccessManagement.Api.Apps/Controllers/AppsInstanceDelegationController.cs:300-313`);
+Notifications takes the order's creator from the issuer
+(`notifications/vendor/components/api/src/Altinn.Notifications/Middleware/OrgExtractorMiddleware.cs:43-59`). So signing
+every app as one fixed org would break events, the signing flow's delegations and notification orders. Register,
+Profile, Storage, Authorization, the Resource Registry and Authentication only check that the token is valid;
+Correspondence reads none. In production the issuer also selects the verifying certificate
+(`{iss}-access-token-public-cert` in Key Vault); in the stack every component's signing-key fake returns the one shared
+certificate for any issuer, so another service owner needs nothing more. A stack on published images with a Key Vault
+emulator needs a `<org>-access-token-public-cert` entry for the configured service owner.
+
+Considered and not built: one unmodified proxy per org under a supervisor of our own in this container (built and
+measured on branch `proxy-default`: 6 MB for the supervisor, about 26 MB per org's proxy, 62 MB with two orgs, 138 MB
+with five; it needed a third patch for the listen addresses); every app signed as a fixed org `localtest` (branch
+`one-service-owner` before 2026-12-26; dropped for the three components above); a container per org (the manifest
+knows no orgs). Lifting the one-org limit belongs upstream: a proxy that serves a set of service owners
+([`../../upstreaming/platform-proxy.md`](../../upstreaming/platform-proxy.md)).
+
 | Path                                                                          | What                                                                                                                                                                                                    |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `vendor/`                                                                     | Upstream's Go module of the proxy (`cmd/`, `internal/`, `go.mod`, `go.sum`, `Dockerfile`, `README.md`) and the shared module `src/common/go`, in the monorepo layout, blob for blob, plus `UPSTREAM.md` |
@@ -65,9 +98,8 @@ namespace with the key `localtest`, which nothing in the stack checks. A deregis
 thumbprint in upper-case hex and `x5t` its base64url (what IdentityModel's `X509SigningCredentials` write, as
 `Altinn.Common.AccessTokenClient` does), claims `iss` the service owner, `urn:altinn:app` the app, `aud`
 `platform.altinn.no`, five minutes. Every component's `IPublicSigningKeyProvider` fake returns the shared certificate for
-any issuer, so production Register and Profile validate it unchanged. One proxy signs for one service owner, as one
-proxy runs per runtime cluster: the manifest's `PLATFORM_PROXY_SERVICEOWNER` is `ttd`, and an app of another org gets
-`403` from the proxy (`not_an_app`).
+any issuer, so production Register and Profile validate it unchanged. The issuer is the stack's service owner
+(above).
 
 ## What changed, and why
 
@@ -95,7 +127,7 @@ with `health` `/health/live` (upstream's probe port, which forwards nothing).
 | ------------------------------------ | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PLATFORM_PROXY_UPSTREAM_URL`        | `{{origin}}`                                                                     | The platform's origin, the public origin as apps see it, so the components see the `Host` they see from apps; reached through the host gateway as every container reaches it |
 | `PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM` | `true`                                                                           | Patch 0002                                                                                                                                                                   |
-| `PLATFORM_PROXY_SERVICEOWNER`        | `ttd`                                                                            | The issuer of the tokens and the only org whose apps the proxy identifies                                                                                                    |
+| `PLATFORM_PROXY_SERVICEOWNER`        | `{{serviceOwner}}` (default `ttd`)                                               | The stack's service owner: the issuer of the tokens and the only org whose apps the proxy identifies                                                                         |
 | `POD_NAMESPACE`                      | `platform-proxy`                                                                 | Upstream requires it; the fake keeps the subscription key Secrets there                                                                                                      |
 | `PLATFORM_PROXY_LOCAL_APPS_URL`      | `http://localtest:8080/localtest/api/apps`                                       | The fake's list of apps: the front door's registrations                                                                                                                      |
 | unset                                | `PLATFORM_PROXY_LOCAL_ACCESSTOKEN_FILE`, `PLATFORM_PROXY_LOCAL_SUBSCRIPTION_KEY` | Defaults `/accesstoken/accesstokencredentials.pfx` and `localtest`                                                                                                           |
@@ -107,8 +139,8 @@ with `health` `/health/live` (upstream's probe port, which forwards nothing).
 A v9 app reaches the proxy when its platform API endpoints (`PlatformSettings:Api{Storage,Register,Profile,
 Authentication,Authorization,Events,Notification,Correspondence,AccessManagement}Endpoint`, the nine a runtime cluster's
 configuration points at the proxy) are `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/<api>/api/v1/`. A v8
-app signs its own token and works on either address: through the proxy its token and key are replaced by equivalent ones
-(`access_token: replaced`). Nothing in the component, the route or the smoke test exists for v8 apps.
+app still signs its own token: through the proxy its token and key are replaced (`access_token: replaced`). Nothing in
+the component, the route or the smoke test exists for v8 apps.
 
 **Set by the runners** (since the studioctl re-baseline onto altinn-studio `c4e645bea2`, 2026-12-25). v9 apps of the
 monorepo's main take those endpoints from a runtime directory (`runtime-config/20-environment.json`,
@@ -116,24 +148,17 @@ altinn-studio#22365, #22373) and refuse to start without one. `studioctl run`, `
 package write it, and against the stack, in both modes, the app's nine platform API endpoints are always its route
 here (`platformAPIBase` in studioctl's `internal/cmd/app/env.go`, `AppEnvironment.PlatformApiBase` in the package): the
 proxy is in the default stack and minimal mode's front door answers the route, so neither runner asks whether the proxy
-runs. The first proof below predates that and wrote the runtime directory by hand. v8 apps stay on direct addresses,
-marked `// v8 compatibility: …` in both runners, because the proxy signs for `ttd` only (Differences 1): a v8 app of
-another org that works directly would get `403` through it.
+runs. The first proof below predates that and wrote the runtime directory by hand. v8 apps get the same base in their
+environment (`PlatformSettings__Api*Endpoint`; `ApiPdf2Endpoint` stays on pdf3's host, not a platform API): every app's
+platform calls go through the proxy, with no v8 branch. A v8 app also works without its signing certificate through the
+proxy (2026-12-25, branch `proxy-default`: the proxy adds the token it cannot sign), so the certificate lines, marked
+`v8 compatibility:`, are a follow-up removal.
 
 ## Differences from production
 
-1. One proxy for one service owner (`ttd`), in front of plain http, without Linkerd: the front door sets the identity
-   from the app's route. **Known gap: apps of other orgs.** A runtime cluster belongs to one service owner, so
-   production runs one proxy per org: upstream reads `PLATFORM_PROXY_SERVICEOWNER` once
-   (`cmd/platform-proxy/config.go`) and fixes it into `accesstoken.NewIssuer` and `identity.NewApps` (`main.go`), and
-   `identity.appOf` refuses a release of another org (`not_an_app`, `403`). The fake clientset cannot widen that. The
-   stack, unlike a cluster, hosts apps of any org, so the faithful local form is one unmodified proxy per org: the
-   planned shape (the owner, 2026-12-25, TODO.md task 71) is a small supervisor of our own in this container (outside
-   `vendor/`) that starts one proxy process per org the front door has registered apps for, each with its own
-   `PLATFORM_PROXY_SERVICEOWNER` and ports, and routes to it by the org in the path or `l5d-client-id` (13-26 MB per
-   process). Rejected: a container per org started by the runners (the manifest knows no orgs), and a per-request
-   service owner upstream (not production's model). Until then v8 apps stay on direct addresses, and a v9 app of
-   another org gets `403` against the default stack (minimal mode's emulated route serves every org).
+1. One proxy for the stack's one service owner (`--service-owner`, default `ttd`), in front of plain http, without
+   Linkerd: the front door sets the identity from the app's route. Apps of other orgs are refused, by the runners and
+   the front door's route, as a cluster of another owner would not run them.
 2. The Kubernetes objects come from the fake clientset: the front door's registered apps and the stack's certificate.
 3. `/health/ready` and `/health/platform` answer `503 Not ready` for as long as the proxy runs: upstream's upstream
    check dials TLS, which plain http never answers (`../../upstreaming/platform-proxy.md`, phase 1). The stack probes
@@ -143,8 +168,8 @@ another org that works directly would get `403` through it.
 ## Tests
 
 `./go-test.sh`: both builds, with upstream's unit tests and the fake's. `./smoke-test.sh [BASE]` against the default
-stack, see its header (in minimal mode it says so and exits 0: the front door's `localtest/smoke-test.sh` checks the
-emulated route).
+stack, for its service owner (read from `GET localtest/api/routes`), see its header (in minimal mode it says so and exits
+0: the front door's `localtest/smoke-test.sh` checks the emulated route).
 
 ## Verified
 

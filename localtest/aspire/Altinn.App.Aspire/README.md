@@ -107,7 +107,8 @@ workflow run's artifact into a local folder source.
 | `AltinnAppOptions.ProvisionWhenReady` | Default `true`: register the app when it is healthy; `false` leaves it to the `provision` command |
 | `AltinnAppOptions.RuntimeVersion` | Default `null`: the app's setup from its files, as `studioctl run` decides it; `9` is `studioctl run --runtime-version 9`, for an app whose files don't show its library version: [The app's setup](#the-apps-setup) |
 | `AddAltinnLocaltestMinimal(name = "altinn-localtest-minimal", configure = null)` | [Minimal mode](#minimal-mode): four containers, the rest emulated, nothing persisted. Its builder takes `AddAltinnApp` and `WithFrontendDevServer`, no group method |
-| `AltinnLocaltestMinimalOptions.Tag`, `.PostgresHostPort`, `.PublicHost`, `.PublicPort` | As in `AltinnLocaltestOptions` |
+| `AltinnLocaltestOptions.ServiceOwner` | The one service owner the stack serves, as a runtime cluster does (studioctl's `env up --service-owner`); null is the manifest's `ttd`. Fills `{{serviceOwner}}` for the platform proxy and the front door; `AddAltinnApp` refuses an app of another org with the option for its org; 1 to 40 lower-case letters and digits |
+| `AltinnLocaltestMinimalOptions.Tag`, `.PostgresHostPort`, `.PublicHost`, `.PublicPort`, `.ServiceOwner` | As in `AltinnLocaltestOptions` |
 
 ## The public origin
 
@@ -450,7 +451,7 @@ stop removed the four containers.
   runtime version (v8) gets the environment:
 - **studioctl run's environment** (`AppEnvironment.Build`, compared with every case of studioctl's
   `app-environment.golden.json`): `ASPNETCORE_ENVIRONMENT=Development`, `STUDIOCTL_APP_RUN=1`, the platform endpoints on
-  `http://local.altinn.cloud:8000`, the OpenID well-known endpoint, `GeneralSettings__*`, the login URL and the values
+  the app's proxy route as a v9 app's (`ApiPdf2Endpoint` on pdf3's host), the OpenID well-known endpoint, `GeneralSettings__*`, the login URL and the values
   the same in every environment, marked `v8 compatibility:` the certificate (`<data>/certs/localtest-accesstoken.pfx`,
   and the keys folder as a traversal from the physical app root for app-lib 8's AccessTokenClient 1.1.5), the secrets
   directory `<data>/apps/<org>/<app>/runtime/provisioned-secrets` (also as `AppSettings__RuntimeSecretsDirectory`, which

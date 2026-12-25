@@ -74,11 +74,18 @@ behaviour.
 - `Dockerfile`: the component folder as the context (`vendor/src/...`), `docker.io/library/` before the Go image, the
   sandbox's CA bundle for `go mod download`, the `source` steps (patches, fakes), `-tags localtest`, the comment on the
   health port.
-- The manifest's `PLATFORM_PROXY_SERVICEOWNER=ttd`: one service owner per proxy, as one per runtime cluster. Apps of
-  another org get `403` from the proxy (`not_an_app`); a proxy per org would be a container per org. The fake clientset
-  cannot widen it: upstream's `identity.appOf` refuses a release of another org and `accesstoken.NewIssuer` signs with
-  the configured owner as `iss`, so serving every org needs upstream code (a local mode whose issuer is the caller's
-  org), an open decision for the owner (TODO.md task 71). Minimal mode's emulated route serves an app of any org.
+- The manifest's `PLATFORM_PROXY_SERVICEOWNER={{serviceOwner}}`: one service owner per stack, configurable, default
+  `ttd` (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd"), as one per runtime cluster;
+  apps of other orgs are refused by the runners and the front door. The token must carry the app's real org: Events
+  (`AppController.cs:77-87`, the event source against `/{iss}/{app}`), Access Management's app delegations
+  (`AppsInstanceDelegationController.cs:300-313`, `app_{iss}_{app}`) and Notifications (`OrgExtractorMiddleware.cs:43-59`,
+  the order's creator) read the issuer as the app's org. Production selects the verifying certificate by the issuer
+  (`{iss}-access-token-public-cert` in Key Vault); the stack's signing-key fakes serve one certificate for every issuer,
+  and a stack on published images with a Key Vault emulator needs that entry for the configured org.
+- The way to lift the one-org limit is upstream's, not local: **a proxy that serves a set of service owners** (the
+  issuer per caller's org, `identity` accepting a release of any owner in the set). Not proposed yet: the owner expects
+  upstream's proxy to get app information in some form ("The proxy system will likely be extended to have app
+  information in some capacity. Not sure exactly how yet.", 2026-12-25), so the local design stays minimal until then.
 
 Coverage: 2 patches (both phase 2 items), 3 fake files (2 in items, 1 stays local), the Dockerfile's deviations (stay
 local), 1 upstream behaviour without a site (the health check, phase 1).

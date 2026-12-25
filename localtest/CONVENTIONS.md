@@ -530,21 +530,27 @@ The platform values both setups get:
   the GUI's party switch, which the frontend puts in front of the inbox link when it has a party) and
   `…AccessManagementUrl` (`…/accessmanagement/ui`); without it both stay unset.
 
-**v9 apps and the platform proxy** (task 71). A v9 app (altinn-studio#22656 and later) sends no platform access token,
+**Apps and the platform proxy** (task 71). A v9 app (altinn-studio#22656 and later) sends no platform access token,
 so against this stack's production Register and Profile its nine `PlatformSettings__Api*Endpoint`s (the ones a runtime
-cluster points at its platform proxy) go to its route on the front door,
+cluster points at its platform proxy) go to its route on the front door, and so do a v8 app's (in its environment; it
+still signs its own token, which the proxy replaces; `ApiPdf2Endpoint` stays on pdf3's host),
 `{{origin}}/platform-proxy/<org>/<app>/<api>/api/v1/`, whenever it runs against localtest-v2, in full and minimal mode
 (the owner, 2026-12-25: "Make it default once the image is pinned, and remove the fallback code"). One function decides
 it, `platformAPIBase` in studioctl's `env.go` (`AppEnvironment.PlatformApiBase` in Aspire). The proxy is in the default group, and minimal mode's front
-door answers the route itself, so neither runner asks whether the proxy runs.
+door answers the route itself, so neither runner asks whether the proxy runs. **A stack serves one service owner**, as a
+runtime cluster does (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd"): `env up
+--service-owner <org>` or `ServiceOwner` (default the manifest's `public.serviceOwner`, `ttd`) fills `{{serviceOwner}}`
+for the proxy and the front door; `studioctl run`/`app env` and `AddAltinnApp` refuse an app of another org with the
+command or option for its org, and the front door's proxy route answers such an app with the same message (in both
+modes). The token carries the app's real org, which Events, Access Management and Notifications read
+([`components/platform-proxy/README.md`](components/platform-proxy/README.md)).
 
 **v8 compatibility.** The runtime is the same for v8 and v9 apps (goal 3). Code that exists only so that app-lib 8 apps
 work carries the comment `v8 compatibility: <what and why>` (`// v8 compatibility:` in Go and C#), so that
 `git grep -n "v8 compatibility:"` finds every site when v8 support goes. Today that is: `AccessTokenSettings__*` (the
 shared certificate app-lib 8 signs its own platform access token with; its AccessTokenClient 1.1.5 appends `KeysFolder`
 to the parent of its working directory, so the runner computes a traversal from the physical app root);
-`AppSettings__RuntimeSecretsDirectory` (where app-lib 8 reads its Maskinporten client); a v8 app's direct platform
-addresses while the platform proxy runs (it signs its own token, and the proxy signs for `ttd` only);
+`AppSettings__RuntimeSecretsDirectory` (where app-lib 8 reads its Maskinporten client);
 `AppSettings__UseOpenTelemetry` and `AppSettings__UseOpenTelemetryCollector` for a v8 app beside a receiver (studioctl's
 `addOTLPDefaults`, Aspire's `AppEnvironment.Build`).
 
