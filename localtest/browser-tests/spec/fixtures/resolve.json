@@ -1,0 +1,88 @@
+{
+  "description": "resolveField(layoutSet, dataType, field) = candidates (componentId, page, groups as [groupId, list field], fillable); planFill(layoutSet, dataType, document) = ordered fills (path, first candidate) and unfillable paths. semantics.md, 'Resolving a field' and 'Driving the form'.",
+  "layoutSet": {
+    "id": "Task_1",
+    "defaultDataType": "model",
+    "pages": [
+      {
+        "id": "side1",
+        "components": [
+          { "id": "navn", "type": "Input", "dataModelBindings": { "simpleBinding": "root.navn" } },
+          { "id": "navn-les", "type": "Input", "readOnly": true, "dataModelBindings": { "simpleBinding": "root.etternavn" } },
+          { "id": "annen", "type": "Input", "dataModelBindings": { "simpleBinding": { "dataType": "other", "field": "root.navn" } } },
+          { "id": "jobber", "type": "RepeatingGroup", "dataModelBindings": { "group": "root.jobber" }, "children": ["firma", "prosjekter"] },
+          { "id": "firma", "type": "Input", "dataModelBindings": { "simpleBinding": "root.jobber.firma" } },
+          { "id": "prosjekter", "type": "RepeatingGroup", "dataModelBindings": { "group": { "field": "root.jobber.prosjekter", "dataType": "model" } }, "children": ["tittel"] },
+          { "id": "tittel", "type": "TextArea", "dataModelBindings": { "simpleBinding": "root.jobber.prosjekter.tittel" } },
+          { "id": "sum", "type": "Paragraph", "dataModelBindings": { "simpleBinding": "root.sum" } }
+        ]
+      },
+      {
+        "id": "side2",
+        "components": [
+          { "id": "farge", "type": "Checkboxes", "dataModelBindings": { "simpleBinding": "root.farger" } },
+          { "id": "navn-igjen", "type": "Input", "dataModelBindings": { "simpleBinding": "root.navn" } },
+          { "id": "adresse", "type": "Address", "dataModelBindings": { "address": "root.gate", "zipCode": "root.postnr" } }
+        ]
+      }
+    ]
+  },
+  "resolve": [
+    {
+      "name": "a field bound on two pages: both, in page order",
+      "dataType": "model", "field": "root.navn",
+      "expected": [
+        { "componentId": "navn", "page": "side1", "groups": [], "fillable": true },
+        { "componentId": "navn-igjen", "page": "side2", "groups": [], "fillable": true }
+      ]
+    },
+    {
+      "name": "an explicit dataType in the binding",
+      "dataType": "other", "field": "root.navn",
+      "expected": [{ "componentId": "annen", "page": "side1", "groups": [], "fillable": true }]
+    },
+    {
+      "name": "read-only components are not fillable",
+      "dataType": "model", "field": "root.etternavn",
+      "expected": [{ "componentId": "navn-les", "page": "side1", "groups": [], "fillable": false }]
+    },
+    {
+      "name": "nested repeating groups, outermost first",
+      "dataType": "model", "field": "root.jobber.prosjekter.tittel",
+      "expected": [{ "componentId": "tittel", "page": "side1", "groups": [["jobber", "root.jobber"], ["prosjekter", "root.jobber.prosjekter"]], "fillable": true }]
+    },
+    {
+      "name": "a type the fill does not operate",
+      "dataType": "model", "field": "root.gate",
+      "expected": [{ "componentId": "adresse", "page": "side2", "groups": [], "fillable": false }]
+    },
+    { "name": "nothing bound", "dataType": "model", "field": "root.ukjent", "expected": [] }
+  ],
+  "plan": [
+    {
+      "name": "page order, then the top-level component, then rows; unfillable reported",
+      "dataType": "model",
+      "document": {
+        "root": {
+          "farger": ["rod"],
+          "jobber": [{ "prosjekter": [{ "tittel": "P" }], "firma": "A" }, { "firma": "B" }],
+          "navn": "Ola",
+          "sum": 3,
+          "ukjent": "x"
+        }
+      },
+      "expected": [
+        { "path": "root.navn", "component": "navn" },
+        { "path": "root.jobber[0].firma", "component": "firma" },
+        { "path": "root.jobber[0].prosjekter[0].tittel", "component": "tittel" },
+        { "path": "root.jobber[1].firma", "component": "firma" },
+        { "path": "root.farger", "component": "farge" }
+      ],
+      "unfillable": ["root.sum", "root.ukjent"]
+    }
+  ],
+  "indexedId": [
+    { "componentId": "tittel", "rows": [1, 0], "expected": "tittel-1-0" },
+    { "componentId": "navn", "rows": [], "expected": "navn" }
+  ]
+}

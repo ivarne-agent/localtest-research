@@ -1,0 +1,33 @@
+{
+  "description": "compareDocuments(expected, actual): the mismatching paths, [] when equal. expectedXml/actualXml are parsed as semantics.md 'XML documents' says before comparing. semantics.md, 'Comparing documents'.",
+  "cases": [
+    { "name": "subset: extra stored fields are ignored", "expected": { "a": 1 }, "actual": { "a": 1, "b": 2 }, "mismatches": [] },
+    { "name": "number equals its decimal text", "expected": { "a": 42 }, "actual": { "a": "42" }, "mismatches": [] },
+    { "name": "decimal text with trailing zeros", "expected": { "a": "1.50" }, "actual": { "a": 1.5 }, "mismatches": [] },
+    { "name": "different numbers", "expected": { "a": 42 }, "actual": { "a": 41 }, "mismatches": ["a"] },
+    { "name": "boolean equals true/false text", "expected": { "a": true }, "actual": { "a": "true" }, "mismatches": [] },
+    { "name": "boolean is not 1", "expected": { "a": true }, "actual": { "a": 1 }, "mismatches": ["a"] },
+    { "name": "null, empty text and missing are all empty", "expected": { "a": null, "b": "", "c": null }, "actual": { "a": "", "b": null }, "mismatches": [] },
+    { "name": "empty does not equal a value", "expected": { "a": null }, "actual": { "a": "x" }, "mismatches": ["a"] },
+    { "name": "missing stored value", "expected": { "a": "x" }, "actual": {}, "mismatches": ["a"] },
+    { "name": "date equals the same date at midnight", "expected": { "d": "2024-01-15" }, "actual": { "d": "2024-01-15T00:00:00Z" }, "mismatches": [] },
+    { "name": "date does not equal another time of day", "expected": { "d": "2024-01-15" }, "actual": { "d": "2024-01-15T12:00:00" }, "mismatches": ["d"] },
+    { "name": "text is exact (case and spaces)", "expected": { "a": "Ola" }, "actual": { "a": "ola " }, "mismatches": ["a"] },
+    { "name": "lists compare by index and length", "expected": { "l": [{ "x": 1 }, { "x": 2 }] }, "actual": { "l": [{ "x": 1 }] }, "mismatches": ["l"] },
+    { "name": "row content differs", "expected": { "l": [{ "x": 1 }] }, "actual": { "l": [{ "x": 2, "y": 3 }] }, "mismatches": ["l[0].x"] },
+    { "name": "a value equals a one-item list of it", "expected": { "l": [{ "x": 1 }] }, "actual": { "l": { "x": "1" } }, "mismatches": [] },
+    { "name": "empty list equals missing", "expected": { "l": [] }, "actual": {}, "mismatches": [] },
+    {
+      "name": "XML expected against stored JSON",
+      "expectedXml": "<?xml version=\"1.0\"?><skjema xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><root><navn>Ola</navn><alder>42</alder><tom xsi:nil=\"true\"/><jobb><firma>A</firma></jobb></root></skjema>",
+      "actual": { "root": { "navn": "Ola", "alder": 42, "tom": null, "jobb": [{ "firma": "A" }], "annet": "x" } },
+      "mismatches": []
+    },
+    {
+      "name": "XML repeated elements are a list",
+      "expected": { "root": { "jobb": [{ "firma": "A" }, { "firma": "B" }] } },
+      "actualXml": "<skjema><root><jobb><firma>A</firma></jobb><jobb><firma>C</firma></jobb></root></skjema>",
+      "mismatches": ["root.jobb[1].firma"]
+    }
+  ]
+}

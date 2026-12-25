@@ -1,0 +1,17 @@
+{
+  "name": "Submit as a person, then sign as the employer",
+  "app": "ttd/frontend-test",
+  "steps": [
+    { "type": "signIn", "userId": 1337, "party": "self" },
+    { "type": "data", "task": "Task_1",
+      "data": { "model": { "Innledning": { "Navn": "Ola Nordmann", "Alder": 17 } } },
+      "expect": { "validation": { "model": { "Innledning.Alder": "Du må være over 18 år" } }, "cannotSubmit": true } },
+    { "type": "data", "task": "Task_1",
+      "data": { "model": { "Innledning": { "Alder": 42 } }, "vedlegg": ["files/kvittering.pdf"] },
+      "expect": { "validation": {}, "stored": { "model": "expected/task1-model.xml" }, "text": ["Ola Nordmann"] },
+      "submit": true },
+    { "type": "signIn", "userId": 1001, "party": "500000" },
+    { "type": "action", "task": "Task_2", "action": "sign", "expect": { "process": "ended" } },
+    { "type": "expect", "pdf": { "dataTypeId": "ref-data-as-pdf", "contains": ["Ola Nordmann"] } }
+  ]
+}

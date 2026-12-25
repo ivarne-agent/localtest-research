@@ -1,0 +1,17 @@
+{
+  "description": "The leaves of a document in document order: path (with indices), field (without), indices, value. semantics.md, 'Leaves'.",
+  "cases": [
+    {
+      "name": "objects, a repeating group and a multi-value list",
+      "document": { "root": { "navn": "Ola", "jobber": [{ "firma": "A" }, { "firma": "B", "prosjekter": [{ "tittel": "P" }] }], "farger": ["rod", "bla"], "tom": {} } },
+      "expected": [
+        { "path": "root.navn", "field": "root.navn", "indices": [], "value": "Ola" },
+        { "path": "root.jobber[0].firma", "field": "root.jobber.firma", "indices": [0], "value": "A" },
+        { "path": "root.jobber[1].firma", "field": "root.jobber.firma", "indices": [1], "value": "B" },
+        { "path": "root.jobber[1].prosjekter[0].tittel", "field": "root.jobber.prosjekter.tittel", "indices": [1, 0], "value": "P" },
+        { "path": "root.farger", "field": "root.farger", "indices": [], "value": ["rod", "bla"] },
+        { "path": "root.tom", "field": "root.tom", "indices": [], "value": {} }
+      ]
+    }
+  ]
+}

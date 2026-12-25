@@ -1,0 +1,10 @@
+{
+  // A minimal app for the per-app schema fixtures: comments allowed, as in real apps.
+  "id": "ttd/fixture-app",
+  "org": "ttd",
+  "dataTypes": [
+    { "id": "ref-data-as-pdf", "allowedContentTypes": ["application/pdf"], "maxCount": 0, "minCount": 0 },
+    { "id": "model", "taskId": "Task_1", "appLogic": { "classRef": "Altinn.App.Models.Skjema" }, "maxCount": 1, "minCount": 1 },
+    { "id": "vedlegg", "taskId": "Task_1", "maxCount": 5, "minCount": 0 },
+  ]
+}

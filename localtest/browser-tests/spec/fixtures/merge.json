@@ -1,0 +1,13 @@
+{
+  "description": "mergeDocuments(base, patch) = expected. semantics.md, 'Merging'.",
+  "cases": [
+    { "name": "new keys are added, existing kept", "base": { "a": { "x": 1 } }, "patch": { "a": { "y": 2 } }, "expected": { "a": { "x": 1, "y": 2 } } },
+    { "name": "a leaf is replaced", "base": { "a": { "x": 1 } }, "patch": { "a": { "x": "2" } }, "expected": { "a": { "x": "2" } } },
+    { "name": "null replaces (clears) a value", "base": { "a": "v" }, "patch": { "a": null }, "expected": { "a": null } },
+    { "name": "lists merge index by index", "base": { "l": [{ "x": 1 }, { "x": 2 }] }, "patch": { "l": [{ "y": 3 }] }, "expected": { "l": [{ "x": 1, "y": 3 }, { "x": 2 }] } },
+    { "name": "a longer list adds rows", "base": { "l": [{ "x": 1 }] }, "patch": { "l": [{}, { "x": 2 }] }, "expected": { "l": [{ "x": 1 }, { "x": 2 }] } },
+    { "name": "primitive lists merge by index too", "base": { "l": ["a", "b"] }, "patch": { "l": ["c"] }, "expected": { "l": ["c", "b"] } },
+    { "name": "an object replaces a primitive", "base": { "a": 1 }, "patch": { "a": { "b": 2 } }, "expected": { "a": { "b": 2 } } },
+    { "name": "the owner's example: second step adds Alder over the first", "base": { "Innledning": { "Navn": "Ola Nordmann", "Alder": 17 } }, "patch": { "Innledning": { "Alder": 42 } }, "expected": { "Innledning": { "Navn": "Ola Nordmann", "Alder": 42 } } }
+  ]
+}

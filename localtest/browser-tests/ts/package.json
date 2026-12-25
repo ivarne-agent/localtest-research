@@ -1,0 +1,28 @@
+{
+  "name": "@localtest/browser-tests",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs JSON browser tests (../spec) against Altinn apps on the localtest stack",
+  "type": "module",
+  "bin": {
+    "altinn-browser-test": "src/cli.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test 'test/*.test.ts'",
+    "typecheck": "tsc -p .",
+    "run-tests": "node src/cli.ts run"
+  },
+  "dependencies": {
+    "ajv": "8.17.1",
+    "fast-xml-parser": "5.3.0",
+    "pdfjs-dist": "6.5.438",
+    "playwright-core": "1.66.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}

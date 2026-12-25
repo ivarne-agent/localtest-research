@@ -1,0 +1,172 @@
+# Browser tests for apps on the localtest stack
+
+A test is one JSON file: the app, and an ordered list of steps, each with a `type`. The runner signs in, drives the
+app frontend in Chromium (Playwright), and checks what the app stored and showed. Tests are written against the data
+model (`dataTypeId` and data model paths), not against components: the runner finds the components bound to each field
+in the task's layouts and fills them, page by page, so a test survives layout changes.
+
+| Folder                                     | What                                                                                                                                                     |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`spec/`](spec)                            | Language-neutral: the JSON Schema of a test file, [`semantics.md`](spec/semantics.md) (what every step does, merge, resolution, comparison, validation), and the fixtures every implementation must pass |
+| [`ts/`](ts)                                | The runner in TypeScript with Playwright, and its unit tests (they run `spec/fixtures`)                                                                  |
+| [`Dockerfile`](Dockerfile)                 | The runner as an image, for app developers without Node                                                                                                  |
+| [`tests/<org>/<app>/`](tests)              | Tests per app: `*.json`, with `files/` (uploads), `expected/` (expected documents) and the generated `app-tests.schema.json` beside them                    |
+
+## A test
+
+```json
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "Submit as a person, then sign as the employer",
+  "app": "ttd/frontend-test",
+  "steps": [
+    { "type": "signIn", "userId": 1337, "party": "self" },
+    { "type": "data", "task": "Task_1",
+      "data": { "model": { "Innledning": { "Navn": "Ola Nordmann", "Alder": 17 } } },
+      "expect": { "validation": { "model": { "Innledning.Alder": "Du må være over 18 år" } }, "cannotSubmit": true } },
+    { "type": "data", "task": "Task_1",
+      "data": { "model": { "Innledning": { "Alder": 42 } }, "vedlegg": ["files/kvittering.pdf"] },
+      "expect": { "validation": {}, "stored": { "model": "expected/task1-model.xml" }, "text": ["Ola Nordmann"] },
+      "submit": true },
+    { "type": "signIn", "userId": 1001, "party": "500000" },
+    { "type": "action", "task": "Task_2", "action": "sign", "expect": { "process": "ended" } },
+    { "type": "expect", "pdf": { "dataTypeId": "ref-data-as-pdf", "contains": ["Ola Nordmann"] } }
+  ]
+}
+```
+
+Working tests against a real app: [`tests/ttd/expression-validation-test/`](tests/ttd/expression-validation-test).
+
+## Step types
+
+The full rules are in [`spec/semantics.md`](spec/semantics.md); in short:
+
+| `type`        | Does                                                                                                                                                                                                                                                                                               |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signIn`      | Signs in as test user `userId` acting for `party` (`"self"`, the default, or a party id). Several per test switch users on the same instance.                                                                                                                                                      |
+| `instantiate` | Creates a new instance for the signed-in party. Optional: the first step that needs an instance creates one.                                                                                                                                                                                       |
+| `data`        | On `task` (the process must be there): for each `dataTypeId` in `data`, a form data type's document (inline partial JSON, merged over earlier steps, or a path to an `.xml`/`.json` file) is filled into the form; an attachment data type's files are uploaded. Then checks that the stored data equals everything supplied so far (or `expect.stored`), `expect.cannotSubmit`, `expect.validation`, `expect.text`, and with `submit: true` submits and waits for the process to move (`expect.process`). |
+| `action`      | Clicks the button for a process action or server action (`sign`, `confirm`, `reject`, a custom action) on `task`; `expect.process`, `expect.text`.                                                                                                                                              |
+| `expect`      | Assertions only: `process`, `stored`, `attachments`, `pdf` (`dataTypeId`, `contains`), `text`.                                                                                                                                                                                                     |
+| `fill`        | Escape hatch: sets a value on one component by id (`child-0` in a group row), for what the data-driven fill cannot reach.                                                                                                                                                                         |
+| `click`       | Escape hatch: clicks the button of one component by id; `expect.process`, `expect.text`.                                                                                                                                                                                                          |
+
+Points worth knowing:
+
+- **The supplied document is input and assertion.** After a `data` step, every field supplied so far must be stored
+  with the same value (a subset comparison: fields the test did not supply are not checked; numbers, booleans, dates
+  and empty values are normalised, see "Comparing documents"). Give `expect.stored` for values the backend changes.
+- **A field without a visible component is not filled.** The stored check then passes when the backend set the value,
+  else fails with `no visible component for <path> (...)`.
+- **Validation is by data model path.** `"validation": {}` means no validation errors on the instance; listed paths
+  must show their messages, and errors at paths not listed fail the step.
+
+## Run it
+
+Start the stack and the app (`studioctl env up`, `studioctl run`; or an Aspire AppHost), then from `ts/`:
+
+```sh
+npm ci
+node src/cli.ts run ../tests/ttd/expression-validation-test \
+  --app-dir ~/code/altinn-studio/src/test/apps/expression-validation-test
+```
+
+| Option                     | Meaning                                                                                                                                                                                       |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--base-url <origin>`      | The stack's public origin. Without it: `LOCALTEST_ORIGIN`, else `studioctl env status -json` (the studioctl in `STUDIOCTL`, else on `PATH`, with its `STUDIOCTL_HOME`). Under Aspire pass it. |
+| `--app-dir <checkout>`     | The app checkout: layouts are read from it, and the per-app schema is regenerated from it. Without it the layouts come from the running app's API.                                            |
+| `--frontend-version <v>`   | Load the published app frontend `<v>` from app-dist (`?frontendVersion=`), for apps that do not bundle it: the in-repo test apps built from source serve none.                                  |
+| `--driver v9\|v8`          | Override the driver chosen from the app's `altinnNugetVersion`.                                                                                                                              |
+| `--timeout <s>`            | Per wait (saving, process, PDF), default 30.                                                                                                                                                  |
+| `--artifacts <dir>`        | Where a failed test's `failure.png` and `trace.zip` go (default `test-results`). Open a trace with `npx playwright show-trace`.                                                                |
+| `--check-schema`           | Fail when the committed `app-tests.schema.json` differs from the generated one, instead of writing it (for CI).                                                                               |
+| `--report <file>`          | Also write the results as JSON.                                                                                                                                                               |
+| `--browser-path`, `--headed` | A Chromium to use (default `CHROME_PATH`, else Playwright's); show the browser.                                                                                                             |
+
+Output is a line per step (`ok`/`FAIL`/`skip`, the time, notes such as fields that were not filled), a summary, and
+exit code 0 when every test passed, 1 when one failed, 2 on a usage or setup error. The runner does not care which
+runner started the stack: it needs only the origin.
+
+### Without Node: the container
+
+```sh
+podman build -t localtest-browser-tests localtest/browser-tests     # or docker build
+```
+
+The image is Playwright's official image (Node and Chromium, multi-arch) with the runner; mount the tests and the app.
+The stack's host names resolve to 127.0.0.1 on the host, which inside a container is the container itself, so either
+share the host's network:
+
+```sh
+podman run --rm --network host \
+  -v "$PWD/localtest/browser-tests/tests:/work/tests" \
+  -v "$HOME/code/altinn-studio/src/test/apps/expression-validation-test:/work/app:ro" \
+  localtest-browser-tests run tests/ttd/expression-validation-test --app-dir app \
+  --base-url http://local.altinn.cloud:8000 --artifacts tests/.results
+```
+
+or join the stack's network and map the host names to the host, as the stack's own containers do:
+
+```sh
+podman run --rm --network localtest-v2_network \
+  --add-host local.altinn.cloud:host-gateway --add-host app-frontend.local.altinn.cloud:host-gateway \
+  -v … (as above) localtest-browser-tests run … --base-url http://local.altinn.cloud:8000
+```
+
+`--base-url` is needed in the container (studioctl is not in it); `studioctl env status` prints the origin. A read-only
+tests mount works: the runner then warns that it could not write `app-tests.schema.json` and validates against the
+generated schema in memory; put `--artifacts` on a writable mount.
+
+## Editor support: `$schema`
+
+Every test file starts with
+
+```json
+"$schema": "./app-tests.schema.json",
+```
+
+`app-tests.schema.json` is generated beside the tests from the app checkout: the base schema with `data`,
+`expect.stored` and `expect.validation` narrowed to the app's data types and data models. In VS Code (and Rider) that
+gives, with no setup: completion of step types and their properties, of the app's `dataTypeId`s under `data`, and of
+the model's field names inside an inline document; red squiggles for a misspelt field (`Property Navnn is not
+allowed.`), a value of the wrong JSON type, an unknown data type, a `validation` key that is not a path of the model,
+and a property a step type does not have; property descriptions on hover.
+
+- **The runner regenerates it on every run** with `--app-dir` and writes it beside each folder of that app's tests when
+  the content changed. Output is deterministic (sorted keys, no timestamps), so an unchanged app gives no diff. Commit
+  it with the tests. Before a first run, or for an editor only: `node src/cli.ts schema --app-dir <checkout> --out
+  <tests folder>`. In CI, `--check-schema` fails instead of writing when the committed file differs. A read-only tests
+  folder gives a warning, and the run validates against the generated schema in memory.
+- **Inline documents are partial** (merged over earlier steps), so the generated schema is a structural copy of the
+  model schema: no `required`, no value constraints (tests feed invalid values on purpose), `null` allowed everywhere,
+  objects closed with `additionalProperties: false` so typos are caught. A path to an `.xml` or `.json` file is
+  accepted wherever a document is. Details: [`spec/semantics.md`](spec/semantics.md#the-per-app-schema).
+- **Without an app checkout** a test can point at the base schema instead: `"$schema":
+  "../../../spec/test.schema.json"` (step structure only, any document).
+
+It is standard JSON Schema 2020-12; the runner validates every test against the same schema with Ajv before running,
+and a C# runner would use any 2020-12 validator (JsonSchema.Net, for example).
+
+## How it is built
+
+- **Steps** are handlers in a registry keyed by `type` ([`ts/src/registry.ts`](ts/src/registry.ts),
+  [`ts/src/steps/`](ts/src/steps)). A new step type is a handler and a branch in the schema.
+- **Drivers** do everything that depends on the app frontend's markup and routing behind one interface
+  ([`ts/src/drivers/driver.ts`](ts/src/drivers/driver.ts)). The runner picks one from the app-lib major in the app's
+  `applicationmetadata` (`altinnNugetVersion`): [`v9.ts`](ts/src/drivers/v9.ts) for the current frontend,
+  [`v8.ts`](ts/src/drivers/v8.ts) for app-lib 8 and frontend v4, a stub marked `v8 compatibility` that shares the v9
+  driver and overrides only routing; it has not been run against a v8 app.
+- **The pure parts** (merge, leaves, XML, comparison, field resolution, fill order, per-app schema) take data and
+  return data, and are tested from the neutral fixtures: `npm test` in `ts/`. `npm run typecheck` runs `tsc`.
+- Node runs the TypeScript directly (type stripping, Node 22.18 or later); there is no build step.
+
+## Not wired into the runners yet
+
+Goal 2 asks for both runners to offer the same thing. Neither does yet; what it would take:
+
+- **studioctl**: a `studioctl app test [paths]` that knows the origin and the app directory already (it ran the app),
+  and runs the image (`podman run --network host … --base-url <origin> --app-dir /work/app`) or a local Node, with the
+  image pinned in the manifest's tooling section rather than the stack's `containers`.
+- **Aspire**: a resource in the AppHost (`builder.AddAltinnBrowserTests(app, "tests/")`) that runs the same image as a
+  container after the app is healthy, with the origin from the front door's endpoint and the app's project folder
+  mounted, and its exit code and log in the dashboard.

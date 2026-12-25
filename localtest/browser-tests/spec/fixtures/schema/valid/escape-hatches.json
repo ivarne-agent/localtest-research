@@ -1,0 +1,11 @@
+{
+  "name": "fill and click by component id",
+  "app": "ttd/some-app",
+  "steps": [
+    { "type": "signIn", "userId": 1337 },
+    { "type": "instantiate" },
+    { "type": "fill", "component": "arbeidsgiver-0", "value": "Digdir" },
+    { "type": "click", "task": "Task_1", "component": "custom-button", "expect": { "text": ["Done"] } },
+    { "type": "expect", "attachments": { "vedlegg": ["cv.pdf"] }, "stored": { "model": { "a": 1 } } }
+  ]
+}

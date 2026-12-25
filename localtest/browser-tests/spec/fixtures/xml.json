@@ -1,0 +1,10 @@
+{
+  "description": "xmlToJson(xml) = { root, value }. semantics.md, 'XML documents'.",
+  "cases": [
+    {
+      "name": "elements, repeats, empty, nil, attributes and namespaces",
+      "xml": "<?xml version=\"1.0\" encoding=\"utf-8\"?><m:skjema xmlns:m=\"urn:x\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" versjon=\"1\"><root><navn> Ola </navn><tall>007</tall><tom/><nil xsi:nil=\"true\"/><rad><a>1</a></rad><rad><a>2</a></rad></root></m:skjema>",
+      "expected": { "root": "skjema", "value": { "root": { "navn": "Ola", "tall": "007", "tom": null, "nil": null, "rad": [{ "a": "1" }, { "a": "2" }] } } }
+    }
+  ]
+}

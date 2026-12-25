@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<skjema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <root>
+    <fornavn>Kari</fornavn>
+    <etternavn>Nordmann</etternavn>
+    <alder>19</alder>
+    <epost>kari@altinn.no</epost>
+    <telefonnummer>91234567</telefonnummer>
+    <bosted>0301</bosted>
+    <kjonn>2</kjonn>
+  </root>
+</skjema>

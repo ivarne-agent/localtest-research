@@ -1,0 +1,43 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "An e-mail outside altinn.no and a phone number not starting with 9 stop the submit; fixed, it goes through",
+  "app": "ttd/expression-validation-test",
+  "steps": [
+    { "type": "signIn", "userId": 1337 },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "skjema": {
+          "root": {
+            "fornavn": "Kari",
+            "etternavn": "Nordmann",
+            "alder": 16,
+            "kjonn": "2",
+            "epost": "kari@example.com",
+            "telefonnummer": 41234567,
+            "bosted": "0301"
+          }
+        }
+      },
+      "expect": {
+        "validation": {
+          "skjema": {
+            "root.epost": "E-post må slutte med '@altinn.no'",
+            "root.telefonnummer": "Telefonnummer må starte med '9'",
+            "root.alder": "Kandidater under 18 år må ha foresattes skriftlige samtykke"
+          }
+        },
+        "cannotSubmit": true
+      }
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": { "skjema": { "root": { "epost": "kari@altinn.no", "telefonnummer": 91234567, "alder": 19 } } },
+      "expect": { "validation": {}, "stored": { "skjema": "expected/kari.xml" } },
+      "submit": true
+    },
+    { "type": "expect", "process": "ended" }
+  ]
+}

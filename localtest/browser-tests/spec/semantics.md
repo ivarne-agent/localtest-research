@@ -1,0 +1,219 @@
+# Browser test semantics
+
+What a test file means, independent of the implementation. [`test.schema.json`](test.schema.json) is the format; this
+page is the behaviour every runner (the TypeScript one in [`../ts`](../ts), a later C# one) must have. The
+[`fixtures/`](fixtures) are the executable part of this page: each runner reads them and must produce the expected
+output. Where this page and a fixture disagree, fix one of them; neither wins silently.
+
+Terms: **data type** is an entry of the app's `applicationmetadata.json` `dataTypes`, addressed by its `id`
+(`dataTypeId`). A **form data type** has `appLogic.classRef`; every other data type (except those with `maxCount: 0`,
+such as `ref-data-as-pdf`) is an **attachment data type**. A **path** is a data model path: property names joined by
+`.`, with `[n]` (n from 0) after a list property, for example `root.arbeidserfaring[1].stilling`. A **field** is a path
+without the indices (`root.arbeidserfaring.stilling`), the form layouts bind.
+
+## The run
+
+1. Every test file is validated against its schema (the per-app schema below when the app is known, else
+   `test.schema.json`) with a standard JSON Schema 2020-12 validator that ignores unknown keywords. An invalid file
+   fails without running.
+2. Each test runs in a fresh browser session (no cookies). Steps run in order; the first failing step fails the test
+   and the rest are skipped. On failure the runner keeps a screenshot and a trace.
+3. The **origin** of the stack is given to the runner (or discovered from the runner that started it). Apps are at
+   `<origin>/<org>/<app>`. Nothing in a test names a host or port.
+4. The runner reads the app's metadata from the running app (`/api/v1/applicationmetadata`) and chooses the
+   **driver** by the app-lib major in `altinnNugetVersion`. Layouts come from the app checkout when one is given
+   (`ui/<taskId>/` in v9; `ui/layout-sets.json` in v8), else from the running app (`/api/layouts/<set>`,
+   `/api/layoutsettings/<set>`).
+5. A run keeps, per test: the signed-in user and party, the current **instance**, per form data type the **supplied
+   document** (all documents steps gave for it, merged), per attachment data type the **uploaded file names**, and per
+   data type the paths that were **not filled** with the reason.
+
+## Steps
+
+### signIn
+
+Signs in as test user `userId` acting for `party`: `"self"` (default) is the user's own party; otherwise a party id the
+user can act for. `authenticationLevel` defaults to 2. Cookies from earlier steps are dropped first. The instance (if
+any) is kept, so a later step opens the same instance as the new user. Fails when the stack does not know the user or
+the user cannot act for the party.
+
+On the localtest stack: the start page's user picker (`#UserSelect`, option values `userId.partyId`, the own party
+first) names the choices; `POST /Home/LogInTestUser` with `action=reauthenticate` signs in. The session cookie's token
+is the user's token for API reads.
+
+### instantiate
+
+Creates a new instance for the signed-in user's party and makes it current (supplied documents, uploads and not-filled
+paths are reset). Optional: the first step that needs an instance creates one this way when there is none.
+
+### data
+
+`task` is the task the process must be on; otherwise the step fails ("the process is on X, not Y"). The instance is
+opened in the app frontend on that task. Then, for each entry of `data`, in the order written:
+
+- **Attachment data type** (a list of files): the files (paths relative to the test file's folder) are uploaded with the
+  upload component for that data type (a `FileUpload` or `FileUploadWithTag` whose `id` is the dataTypeId), on its page.
+  Their file names are added to the uploaded names.
+- **Form data type** (a document): the document (inline, or read from an `.xml` or `.json` file) is merged onto the
+  supplied document ([Merging](#merging)) and filled into the form ([Driving the form](#driving-the-form)). Only the
+  leaves of this step's document are filled; earlier values stay as they are.
+
+Giving a list of files to a form data type, or a document to an attachment data type, fails the step.
+
+Then, in this order:
+
+1. **Stored data.** Wait until the frontend has saved. For each form data type this step supplied, the stored document
+   (read through the app API as JSON) must hold the supplied document ([Comparing documents](#comparing-documents)),
+   unless `expect.stored` gives the expected document for that data type, which is used instead (for values the
+   backend calculates). `expect.stored` may also name data types the step did not supply. For each attachment data
+   type uploaded to so far, the file names stored must equal the uploaded names (as multisets). A mismatch at a path
+   that was not filled is reported as `no visible component for <path> (...)`; it passes when the stored value equals
+   the supplied one anyway (the backend set it). The check is retried until it passes or the timeout (default 30 s)
+   ends, since saving and backend calculation are asynchronous.
+2. **Submit refused**, when `expect.cannotSubmit` is true: the submit button is clicked; an error report must appear
+   and the process must still be on `task`.
+3. **Validation**, when `expect.validation` is present ([Validation](#validation)).
+4. **Text**, when `expect.text` is present: each text must be visible, on the current page or else on some page of
+   the task (pages visited in page order).
+5. **Submit**, when `submit` is true: the submit button is clicked and the process must leave `task` (or reach
+   `expect.process`, `"ended"` or a task id). When it does not, the step fails with the error report's messages.
+
+`submit: true` together with `expect.cannotSubmit: true` is invalid. The **submit button** is the last `Button`
+component (no `mode`, or `mode: "submit"`) in the task's layouts, in page order.
+
+### action
+
+For non-data tasks and buttons that are not form fields. `task` must be the current task. The button is, in this
+order: an `ActionButton` with `action` equal to the step's `action`; a `CustomButton` with an action whose `id` is it;
+for `sign`, the `SigningActions` component; for `confirm`, a `Button` with `mode: "confirm"`, else the default
+confirmation page's button when the task has no layouts. No button fails the step. Then `expect.process` and
+`expect.text` as for `data`.
+
+### expect
+
+Assertions without driving the form: `process` (`"ended"` or a task id; waits up to the timeout), `stored` (as in
+`data`, explicit documents only), `attachments` (dataTypeId → the stored file names, any order), `pdf` (the data
+element of `dataTypeId` must exist, waiting up to the timeout; its text, with runs of white space collapsed to one
+space, must contain each of `contains`, also white-space collapsed), `text` (visible on the current page).
+
+### fill and click (escape hatches)
+
+Address one component by its `id` (inside a repeating group the indexed id, `child-0`, `child-1-0`), in `task` or the
+current task. The component's page is found from the layouts; the component must be visible there. `fill` sets the
+value as the data-driven fill would for that component type; `click` clicks the button the component renders, then
+checks `expect.process` and `expect.text`. Neither updates the supplied documents: a later stored check does not know
+about them (use `expect.stored`).
+
+## Documents
+
+### Merging
+
+`merge(base, patch)`: when `patch` is an object, each key is merged onto the same key of `base` (missing keys of
+`base` are taken as absent); when `patch` is a list, item `i` is merged onto item `i` of `base`, and items of `base`
+beyond the patch's length are kept; anything else (text, number, boolean, null) replaces. So `null` clears a field,
+and a list in a later step adds to or changes rows by index; it never removes rows. Fixtures: `merge.json`.
+
+### Leaves
+
+The leaves of a document, in document order (the order keys appear in the file): a text, number, boolean, null, an
+empty object, or a list whose items are all non-objects (one value for a multi-value component such as `Checkboxes`).
+A list holding objects is a repeating group: each item is walked with its index in the path. Fixtures: `leaves.json`.
+
+### XML documents
+
+An XML document is read into the same shape as the JSON the app API returns: the document element itself is dropped
+(it is the model's class) and its content is the document. Child elements become keys (namespace prefixes removed),
+siblings with the same name become a list, an element's text (trimmed) becomes a text value, an empty element or one
+with `xsi:nil="true"` becomes null, attributes are ignored. Values stay text; [comparison](#comparing-documents) makes
+`42` equal `"42"`. A single element cannot be told from a one-item list; comparison allows for that. Fixtures:
+`xml.json`.
+
+### Comparing documents
+
+`compare(expected, actual)` lists the paths where they differ. It is a **subset** comparison: every leaf of `expected`
+must be equal in `actual`; fields only in `actual` are ignored.
+
+- **Objects** compare key by key; a missing key in `actual` is an empty value.
+- **Lists** compare item by item and must have the same length (an empty list equals a missing one). A non-list
+  equals a list holding just it.
+- **Leaves** are equal when, in this order: both are empty (null, `""`, missing or an empty list all count as empty;
+  an empty and a non-empty value differ); either is a boolean and both are the boolean or its text `true`/`false`
+  (lower case); both are numbers or decimal texts (optional sign, digits with an optional fraction, optional exponent)
+  with the same numeric value; both are a date `YYYY-MM-DD` or that date at midnight (`T00:00`, `T00:00:00`, optional
+  fraction of zeros, optional `Z` or `+00:00`) with the same date; otherwise the text is exactly the same
+  (case and white space count).
+
+Fixtures: `compare.json`.
+
+## Resolving a field
+
+For a field of a data type in a task, the **candidates** are the components in the task's layout set with a
+`dataModelBindings` entry (any key) whose target is that field and data type, in page order (the layout settings'
+`pages.order`, else file name order) and then layout order. A binding is either a field text, whose data type is the
+layout set's `defaultDataType`, or `{ "field", "dataType" }` (`dataType` defaulting likewise). `RepeatingGroup`
+components are not candidates for fields (their `group` binding names a list). Each candidate carries the repeating
+groups around it, outermost first, found through `children` (a `n:` prefix in a child reference is ignored).
+
+A candidate is **fillable** when its type is one of `Input`, `TextArea`, `Dropdown`, `RadioButtons`, `Checkboxes`,
+`Datepicker`, `MultipleSelect` (compared without case) and it is not `readOnly: true`. Only candidates with as many
+groups around them as the path has indices are used. Fixtures: `resolve.json` (`resolve`).
+
+## Driving the form
+
+For one document: take its [leaves](#leaves); a leaf with no fillable candidate is **not filled** (reason: nothing is
+bound, the list depth does not match a group, or why each candidate is not fillable). The rest are filled in this
+order: the page of the first candidate, the top-level component on that page that holds it (the outermost group, or
+the component itself), the row indices (shorter first when one is a prefix), then layout order (fixture:
+`resolve.json`, `plan`).
+
+A leaf is filled with the first candidate that is visible: go to its page; for each group around it, the group must be
+visible and row `i` must be open (an existing row is opened for editing; the row after the last is added with the
+group's add button; any later row fails); the component's id in the row is `<id>-<row>` (`<id>-<outer>-<inner>`
+nested). When no candidate is visible, the leaf is not filled (`no visible component for <path>`). That is not a
+failure by itself: the stored check decides.
+
+How a value is entered, per type: the text of the value (`Input`, `TextArea`); `YYYY-MM-DD` typed in the date format
+the frontend shows (`Datepicker`); the option whose value is the value's text (`Dropdown`, `RadioButtons`); each
+option whose value is in the list, or in the comma-separated text, checked and the rest unchecked (`Checkboxes`,
+`MultipleSelect`). An option that does not exist fails the step. `null` clears a text field.
+
+## Validation
+
+`expect.validation` maps a form dataTypeId to paths and, for each path, the message or messages expected there.
+
+- **Expected messages:** for each path, the visible candidates (any type) bound to it are found as for filling; the
+  messages they show (errors, warnings and information) and, after a refused submit, the error report entries that
+  link to them are collected. Each expected message must be contained in one of them after white space is collapsed
+  (case counts). No visible candidate fails the path.
+- **No other errors:** every validation error of the instance must be at a listed path. The errors are those the
+  app's validation API reports with severity error (`GET …/validate`; field and data element give the data type and
+  path), and, after a refused submit, the error report's entries (an entry links to a component, whose binding and row
+  give the path; an entry without one is always unexpected). Warnings and information are not required to be listed.
+
+So `"validation": {}` means: no validation errors on the instance. Paths are addressed by data model path, never by
+component id, so a test survives layout changes.
+
+## The per-app schema
+
+Generated from an app checkout: the base schema with `data`, `expect.stored`, `expect.validation` and
+`expect.attachments` narrowed to the app. A runner regenerates it on every run that has the app checkout and writes it
+as `app-tests.schema.json` beside each folder of that app's tests, only when the content changed; with a check option
+it fails instead of writing. A test file names it with `"$schema": "./app-tests.schema.json"`.
+
+- `app` must be the app's id.
+- `data` accepts only the app's data types: a form data type takes the model's partial document or a path ending in
+  `.xml` or `.json`; an attachment data type takes a list of paths. `expect.stored` takes form data types only.
+- The model schema is `models/<last segment of classRef>.schema.json`, else `models/<dataTypeId>.schema.json`
+  (matched without case). Without one, any object is accepted (and the runner says so).
+- The partial copy keeps only structure: `type`, `properties`, `items`, `prefixItems`, `additionalProperties`, `$ref`,
+  `allOf`, `anyOf`, `oneOf`, `title`, `description`, and the `$defs`/`definitions` containers. `required`, value
+  constraints (`minimum`, `maxLength`, `pattern`, `enum`, …) and Altinn's `@xsd…` keywords are dropped: documents are
+  partial and tests feed invalid values on purpose. Every `type` also allows `null` (null clears a field). An object
+  with `properties` and no `additionalProperties` gets `additionalProperties: false`, so a misspelt field is an error.
+  Every internal `$ref` (`#…`) is rebased to the copy's place in the generated document (`#/$defs/model:<dataTypeId>…`).
+- `expect.validation.<dataTypeId>` keys must be paths of the model: the leaf paths are listed (`propertyNames`): those
+  without lists by `enum`, those with lists by an ECMA-262 regular expression where each list index is `\[\d+\]`.
+- Output is deterministic: keys sorted at every level, two-space indentation, a final newline, no timestamps.
+
+Fixtures: `appschema.json` with the app in `fixtures/app`. The format is plain JSON Schema 2020-12, so any standard
+validator works (in .NET, for example, JsonSchema.Net); unknown keywords must be ignored.

@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ivarne-agent/localtest-research/localtest/browser-tests/spec/test.schema.json",
+  "title": "Altinn app browser test",
+  "description": "One browser test for an Altinn app on the localtest stack: an ordered list of steps, each discriminated on `type`. The semantics of every step are in semantics.md beside this file; they are implementation-neutral.",
+  "type": "object",
+  "required": ["name", "app", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "minLength": 1, "description": "What the test shows, in one sentence." },
+    "description": { "type": "string" },
+    "app": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+/[a-z0-9-]+$",
+      "description": "The app as org/app, the id in applicationmetadata.json."
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" }
+    }
+  },
+  "$defs": {
+    "step": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["signIn", "instantiate", "data", "action", "expect", "fill", "click"]
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "signIn" } } }, "then": { "$ref": "#/$defs/signIn" } },
+        { "if": { "properties": { "type": { "const": "instantiate" } } }, "then": { "$ref": "#/$defs/instantiate" } },
+        { "if": { "properties": { "type": { "const": "data" } } }, "then": { "$ref": "#/$defs/data" } },
+        { "if": { "properties": { "type": { "const": "action" } } }, "then": { "$ref": "#/$defs/action" } },
+        { "if": { "properties": { "type": { "const": "expect" } } }, "then": { "$ref": "#/$defs/expectStep" } },
+        { "if": { "properties": { "type": { "const": "fill" } } }, "then": { "$ref": "#/$defs/fill" } },
+        { "if": { "properties": { "type": { "const": "click" } } }, "then": { "$ref": "#/$defs/click" } }
+      ]
+    },
+    "comment": { "type": "string", "description": "Free text, ignored by the runner." },
+    "taskId": { "type": "string", "minLength": 1, "description": "A BPMN task id from the app's process." },
+    "partyId": {
+      "oneOf": [
+        { "type": "integer", "minimum": 1 },
+        { "type": "string", "pattern": "^[0-9]+$" }
+      ]
+    },
+    "relativeFile": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A path relative to the folder of the test file, with / as separator."
+    },
+    "documentFile": {
+      "type": "string",
+      "pattern": "\\.(xml|json)$",
+      "description": "A path (relative to the test file's folder) to an XML or JSON document."
+    },
+    "document": {
+      "description": "A form document: inline (a partial JSON object in the data model's JSON shape) or a path to an XML or JSON file.",
+      "oneOf": [{ "type": "object" }, { "$ref": "#/$defs/documentFile" }]
+    },
+    "files": {
+      "type": "array",
+      "description": "Files for an attachment data type, each relative to the test file's folder.",
+      "items": { "$ref": "#/$defs/relativeFile" }
+    },
+    "dataMap": {
+      "type": "object",
+      "description": "Keyed by dataTypeId from applicationmetadata.json: a document for a form data type, a list of files for an attachment data type.",
+      "additionalProperties": {
+        "oneOf": [{ "$ref": "#/$defs/document" }, { "$ref": "#/$defs/files" }]
+      }
+    },
+    "messages": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      ]
+    },
+    "validation": {
+      "type": "object",
+      "description": "Keyed by dataTypeId, then by data model path (dot separated, [n] for a list index): the message(s) expected at that field. An empty object means no errors at all.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "$ref": "#/$defs/messages" }
+      }
+    },
+    "process": {
+      "type": "string",
+      "minLength": 1,
+      "description": "\"ended\" or the task id the process must be on."
+    },
+    "text": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Texts that must be visible."
+    },
+    "storedMap": {
+      "type": "object",
+      "description": "Keyed by dataTypeId: the stored document expected instead of what the steps supplied (for values the backend calculates).",
+      "additionalProperties": { "$ref": "#/$defs/document" }
+    },
+    "pdf": {
+      "type": "object",
+      "required": ["dataTypeId"],
+      "additionalProperties": false,
+      "properties": {
+        "dataTypeId": { "type": "string", "minLength": 1 },
+        "contains": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "attachmentsMap": {
+      "type": "object",
+      "description": "Keyed by attachment dataTypeId: the file names stored on the instance, in any order.",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    },
+    "signIn": {
+      "type": "object",
+      "required": ["type", "userId"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "signIn" },
+        "comment": { "$ref": "#/$defs/comment" },
+        "userId": { "type": "integer", "minimum": 1 },
+        "party": {
+          "description": "\"self\" (the user's own party, the default) or the party id to act for.",
+          "oneOf": [{ "const": "self" }, { "$ref": "#/$defs/partyId" }]
+        },
+        "authenticationLevel": { "type": "integer", "minimum": 0, "maximum": 4, "default": 2 }
+      }
+    },
+    "instantiate": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "instantiate" },
+        "comment": { "$ref": "#/$defs/comment" }
+      }
+    },
+    "data": {
+      "type": "object",
+      "required": ["type", "task", "data"],
+      "additionalProperties": false,
+      "not": {
+        "required": ["submit", "expect"],
+        "properties": { "submit": { "const": true }, "expect": { "required": ["cannotSubmit"], "properties": { "cannotSubmit": { "const": true } } } }
+      },
+      "properties": {
+        "type": { "const": "data" },
+        "comment": { "$ref": "#/$defs/comment" },
+        "task": { "$ref": "#/$defs/taskId" },
+        "data": { "$ref": "#/$defs/dataMap" },
+        "submit": { "type": "boolean", "default": false },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "validation": { "$ref": "#/$defs/validation" },
+            "cannotSubmit": { "type": "boolean" },
+            "stored": { "$ref": "#/$defs/storedMap" },
+            "text": { "$ref": "#/$defs/text" },
+            "process": { "$ref": "#/$defs/process" }
+          }
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": ["type", "task", "action"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "action" },
+        "comment": { "$ref": "#/$defs/comment" },
+        "task": { "$ref": "#/$defs/taskId" },
+        "action": { "type": "string", "minLength": 1, "description": "The process action (sign, confirm, reject, pay, ...) or a server action's id." },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "process": { "$ref": "#/$defs/process" },
+            "text": { "$ref": "#/$defs/text" }
+          }
+        }
+      }
+    },
+    "expectStep": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "minProperties": 2,
+      "properties": {
+        "type": { "const": "expect" },
+        "comment": { "$ref": "#/$defs/comment" },
+        "process": { "$ref": "#/$defs/process" },
+        "pdf": { "$ref": "#/$defs/pdf" },
+        "text": { "$ref": "#/$defs/text" },
+        "stored": { "$ref": "#/$defs/storedMap" },
+        "attachments": { "$ref": "#/$defs/attachmentsMap" }
+      }
+    },
+    "fill": {
+      "type": "object",
+      "required": ["type", "component", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "fill" },
+        "comment": { "$ref": "#/$defs/comment" },
+        "task": { "$ref": "#/$defs/taskId" },
+        "component": { "type": "string", "minLength": 1, "description": "The component id; inside a repeating group the indexed id (child-0, child-0-1)." },
+        "value": { "type": ["string", "number", "boolean", "array"] }
+      }
+    },
+    "click": {
+      "type": "object",
+      "required": ["type", "component"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "click" },
+        "comment": { "$ref": "#/$defs/comment" },
+        "task": { "$ref": "#/$defs/taskId" },
+        "component": { "type": "string", "minLength": 1 },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "process": { "$ref": "#/$defs/process" },
+            "text": { "$ref": "#/$defs/text" }
+          }
+        }
+      }
+    }
+  }
+}

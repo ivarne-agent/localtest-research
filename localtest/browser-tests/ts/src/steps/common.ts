@@ -1,0 +1,242 @@
+// What several step types share: the instance, the task, documents, stored data, validation and texts.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { Instance } from '../api.ts';
+import { isFormDataType } from '../app.ts';
+import { compareDocuments } from '../compare.ts';
+import { StepFailure, type RunContext } from '../context.ts';
+import { stripIndices, type Json } from '../document.ts';
+import { bindingTargets, indexedId, resolveField, type LayoutSet } from '../layout.ts';
+import { xmlToJson } from '../xml.ts';
+
+export function fail(msg: string): never {
+  throw new StepFailure(msg);
+}
+
+export function requireApi(ctx: RunContext) {
+  if (!ctx.api || !ctx.user) fail('no user is signed in; add a signIn step first');
+  return ctx.api;
+}
+
+export async function createInstance(ctx: RunContext): Promise<Instance> {
+  const api = requireApi(ctx);
+  ctx.instance = await api.createInstance(ctx.user!.partyId);
+  ctx.supplied.clear();
+  ctx.uploaded.clear();
+  ctx.unfilled.clear();
+  ctx.notes.push(`instance ${ctx.instance.id}`);
+  return ctx.instance;
+}
+
+export async function ensureInstance(ctx: RunContext): Promise<Instance> {
+  if (!ctx.instance) await createInstance(ctx);
+  return refreshInstance(ctx);
+}
+
+export async function refreshInstance(ctx: RunContext): Promise<Instance> {
+  ctx.instance = await requireApi(ctx).instance(ctx.instance!.id);
+  return ctx.instance;
+}
+
+export function processState(i: Instance): string {
+  if (i.process?.ended) return 'ended';
+  return i.process?.currentTask?.elementId ?? 'not started';
+}
+
+/** The process must be on `task`; then the frontend shows the instance there. */
+export async function openTask(ctx: RunContext, task: string): Promise<void> {
+  const inst = await ensureInstance(ctx);
+  const state = processState(inst);
+  if (state !== task) fail(`the process is on ${state}, not ${task}`);
+  const url = ctx.page.url();
+  if (!url.includes(`/instance/${inst.id}/${task}`)) await ctx.driver.openInstance(inst.id, task);
+}
+
+/** The task the process is on now, for steps where `task` is optional. */
+export async function currentTask(ctx: RunContext, task?: string): Promise<string> {
+  if (task) return task;
+  const s = processState(await ensureInstance(ctx));
+  if (s === 'ended' || s === 'not started') fail(`the process has no current task (${s})`);
+  return s;
+}
+
+export async function waitForProcess(ctx: RunContext, want: string | undefined, from: string): Promise<string> {
+  const deadline = Date.now() + ctx.timeoutMs;
+  let state = from;
+  while (Date.now() < deadline) {
+    state = processState(await refreshInstance(ctx));
+    if (want ? state === want : state !== from) return state;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return fail(want ? `expected the process ${want === 'ended' ? 'to end' : `on ${want}`}, it is on ${state}` : `the process stayed on ${from}`);
+}
+
+/** A document given inline or as a path to an XML or JSON file beside the test. */
+export function loadDocument(ctx: RunContext, v: Json): Json {
+  if (typeof v !== 'string') return v;
+  const file = path.resolve(ctx.testDir, v);
+  const text = readFileSync(file, 'utf8');
+  if (/\.xml$/i.test(file)) return xmlToJson(text).value;
+  return JSON.parse(text) as Json;
+}
+
+function normaliseText(s: string): string {
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+export function messageMatches(expected: string, shown: string): boolean {
+  return normaliseText(shown).includes(normaliseText(expected));
+}
+
+async function storedDocument(ctx: RunContext, dataType: string): Promise<Json | undefined> {
+  const inst = await refreshInstance(ctx);
+  const el = inst.data.find((d) => d.dataType === dataType);
+  if (!el) return undefined;
+  return (await ctx.api!.dataJson(inst.id, el.id)) as Json;
+}
+
+/**
+ * The stored document of each data type must hold what was supplied (or the explicit expectation). Polls until it does
+ * or the timeout passes, since the frontend saves in the background and the backend may calculate after a save.
+ */
+export async function checkStored(ctx: RunContext, expected: Map<string, Json>): Promise<void> {
+  const deadline = Date.now() + ctx.timeoutMs;
+  let problems: string[] = [];
+  do {
+    problems = [];
+    for (const [dt, doc] of expected) {
+      const meta = await ctx.model.dataType(dt);
+      if (!isFormDataType(meta)) continue;
+      const stored = await storedDocument(ctx, dt);
+      if (stored === undefined) {
+        problems.push(`${dt}: no data element of this type on the instance`);
+        continue;
+      }
+      for (const m of compareDocuments(doc, stored)) {
+        const unfilled = ctx.unfilled.get(dt)?.get(m.path);
+        problems.push(unfilled ? `${dt}: ${unfilled}; stored ${JSON.stringify(m.actual ?? null)}` : `${dt}: ${m.path}: ${m.reason}`);
+      }
+    }
+    for (const [dt, names] of ctx.uploaded) {
+      const stored = (await refreshInstance(ctx)).data.filter((d) => d.dataType === dt).map((d) => d.filename ?? '');
+      const a = [...stored].sort().join(', '), b = [...names].sort().join(', ');
+      if (a !== b) problems.push(`${dt}: expected attachments [${b}], stored [${a}]`);
+    }
+    if (problems.length === 0) return;
+    await new Promise((r) => setTimeout(r, 500));
+  } while (Date.now() < deadline);
+  fail(`stored data differs:\n      ${problems.join('\n      ')}`);
+}
+
+export async function checkTexts(ctx: RunContext, texts: string[] | undefined, set?: LayoutSet, task?: string): Promise<void> {
+  for (const t of texts ?? []) {
+    if (await ctx.driver.hasText(t)) continue;
+    let found = false;
+    if (set && task) {
+      for (const p of set.pages) {
+        await ctx.driver.gotoPage(task, p.id);
+        if (await ctx.driver.hasText(t)) {
+          found = true;
+          break;
+        }
+      }
+    }
+    if (!found) fail(`text not shown: ${JSON.stringify(t)}`);
+  }
+}
+
+interface ShownError {
+  dataType?: string;
+  path?: string;
+  message: string;
+  source: string;
+}
+
+/** The components (indexed ids) bound to a path with indices, and the row indices that make the ids. */
+function componentsFor(set: LayoutSet, dataType: string, p: string) {
+  const rows = [...p.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
+  return resolveField(set, dataType, stripIndices(p))
+    .filter((c) => c.groups.length === rows.length)
+    .map((c) => ({ ...c, indexed: indexedId(c.componentId, rows) }));
+}
+
+/** A component id from the error report (maybe indexed) → the data model paths it is bound to. */
+function pathsForComponent(set: LayoutSet, id: string): { dataType?: string; path: string }[] {
+  for (const page of set.pages) {
+    for (const c of page.components) {
+      if (id !== c.id && !id.startsWith(`${c.id}-`)) continue;
+      const rest = id.slice(c.id.length);
+      if (rest && !/^(-\d+)+$/.test(rest)) continue;
+      const rows = rest ? rest.slice(1).split('-').map(Number) : [];
+      return bindingTargets(c, set.defaultDataType).map((b) => {
+        let i = 0;
+        // Put the row indices on the list segments, outermost first: a binding a.b.c in rows [1] of group a.b → a.b[1].c.
+        const parts = b.field.split('.');
+        const groups = componentsFor(set, b.dataType ?? '', b.field)[0]?.groups ?? [];
+        const withIdx = parts.map((seg, k) => {
+          const prefix = parts.slice(0, k + 1).join('.');
+          return groups.some((g) => g.field === prefix) && i < rows.length ? `${seg}[${rows[i++]}]` : seg;
+        });
+        return { dataType: b.dataType, path: withIdx.join('.') };
+      });
+    }
+  }
+  return [];
+}
+
+/**
+ * Every expected message must be shown at a component bound to its path; every error (backend validation, or an
+ * error report entry) must be at a path the expectation lists. `{}` therefore means no errors.
+ */
+export async function checkValidation(
+  ctx: RunContext,
+  task: string,
+  set: LayoutSet,
+  expected: Record<string, Record<string, string | string[]>>,
+  report: { message: string; componentId?: string }[] | null,
+): Promise<void> {
+  const problems: string[] = [];
+  const listed = new Set<string>();
+  for (const [dt, fields] of Object.entries(expected)) {
+    for (const [p, msgs] of Object.entries(fields)) {
+      listed.add(`${dt}:${p}`);
+      const want = Array.isArray(msgs) ? msgs : [msgs];
+      const comps = componentsFor(set, dt, p);
+      const shown: string[] = [];
+      let visible = false;
+      for (const c of comps) {
+        await ctx.driver.gotoPage(task, c.page);
+        if (!(await ctx.driver.isVisible(c.indexed))) continue;
+        visible = true;
+        shown.push(...(await ctx.driver.componentMessages(c.indexed)));
+        for (const r of report ?? []) if (r.componentId === c.indexed) shown.push(r.message);
+      }
+      if (!visible) {
+        problems.push(`${dt}: ${p}: no visible component shows validation for this field`);
+        continue;
+      }
+      for (const w of want) {
+        if (!shown.some((s) => messageMatches(w, s))) {
+          problems.push(`${dt}: ${p}: expected ${JSON.stringify(w)}, shown ${JSON.stringify(shown)}`);
+        }
+      }
+    }
+  }
+  const errors: ShownError[] = [];
+  const inst = await refreshInstance(ctx);
+  for (const issue of await ctx.api!.validate(inst.id)) {
+    if (issue.severity !== 1) continue;
+    const dt = inst.data.find((d) => d.id === issue.dataElementId)?.dataType;
+    errors.push({ dataType: dt, path: issue.field ?? undefined, message: issue.description || issue.customTextKey || issue.code || '?', source: `backend ${issue.source ?? ''}`.trim() });
+  }
+  for (const r of report ?? []) {
+    const paths = r.componentId ? pathsForComponent(set, r.componentId) : [];
+    if (paths.length === 0) errors.push({ message: r.message, source: 'error report' });
+    else if (!paths.some((p) => listed.has(`${p.dataType}:${p.path}`))) errors.push({ ...paths[0], message: r.message, source: 'error report' });
+  }
+  for (const e of errors) {
+    if (e.dataType && e.path && listed.has(`${e.dataType}:${e.path}`)) continue;
+    problems.push(`unexpected error ${e.dataType && e.path ? `at ${e.dataType}: ${e.path}` : '(no field)'}: ${JSON.stringify(e.message)} (${e.source})`);
+  }
+  if (problems.length) fail(`validation differs:\n      ${[...new Set(problems)].join('\n      ')}`);
+}

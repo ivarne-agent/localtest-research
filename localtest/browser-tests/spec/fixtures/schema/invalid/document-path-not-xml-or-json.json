@@ -1,0 +1,1 @@
+{ "name": "x", "app": "ttd/x", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": "data/model.txt" } }] }

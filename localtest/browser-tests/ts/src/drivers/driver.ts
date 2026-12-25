@@ -1,0 +1,51 @@
+// The seam between what a step means and how a given app frontend is operated. Step handlers only talk to a Driver;
+// each app-lib / app-frontend major has an implementation, chosen by detect.ts from the running app.
+import type { Page } from 'playwright-core';
+import type { Json } from '../document.ts';
+
+export interface ErrorReportEntry {
+  message: string;
+  /** The component the entry links to (indexed id inside repeating groups), when it links to one. */
+  componentId?: string;
+}
+
+export interface FillHints {
+  /** The component's layout definition, for type-specific details (formatting, options). */
+  component?: Record<string, unknown>;
+}
+
+export interface Driver {
+  readonly name: string;
+  readonly page: Page;
+  /** Open the instance in the app frontend, on the task's given page when one is named. */
+  openInstance(instanceId: string, task: string, pageId?: string): Promise<void>;
+  /** Go to a page of the task the frontend shows. */
+  gotoPage(task: string, pageId: string): Promise<void>;
+  currentPage(): Promise<string | undefined>;
+  /** Whether the component (indexed id) is rendered and visible on the current page. */
+  isVisible(componentId: string): Promise<boolean>;
+  /** Make row `row` of the repeating group (in the rows `outer` of the groups around it) exist and be open for editing. */
+  ensureRow(groupId: string, outer: number[], row: number, firstChildId: string): Promise<void>;
+  /** Close the group row editors that are open, keeping what was entered. */
+  closeRows(): Promise<void>;
+  fill(componentType: string, componentId: string, value: Json, hints?: FillHints): Promise<void>;
+  upload(componentId: string, files: string[]): Promise<void>;
+  /** The validation messages shown at a component. */
+  componentMessages(componentId: string): Promise<string[]>;
+  /** The error report shown after a failed submit, null when none is shown. */
+  errorReport(): Promise<ErrorReportEntry[] | null>;
+  /** Click the button a component renders. */
+  click(componentId: string): Promise<void>;
+  /** Click the default confirm button of a confirmation task without layouts. */
+  clickDefaultAction(action: string): Promise<boolean>;
+  hasText(text: string): Promise<boolean>;
+  /** Wait until the frontend has saved what was entered. */
+  waitForSaved(): Promise<void>;
+}
+
+export interface DriverOptions {
+  appBase: string;
+  /** Appended as frontendVersion=… to the app URL, for apps that do not bundle the app frontend (in-repo test apps). */
+  frontendVersion?: string;
+  timeoutMs: number;
+}

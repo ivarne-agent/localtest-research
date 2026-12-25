@@ -1,0 +1,798 @@
+{
+  "$comment": "Generated from ttd/expression-validation-test's config/applicationmetadata.json and models/*.schema.json by the browser-test runner (every run, and the schema command). Do not edit; commit it beside the tests.",
+  "$defs": {
+    "action": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "The process action (sign, confirm, reject, pay, ...) or a server action's id.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "expect": {
+          "additionalProperties": false,
+          "properties": {
+            "process": {
+              "$ref": "#/$defs/process"
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "type": "object"
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "action"
+        }
+      },
+      "required": [
+        "type",
+        "task",
+        "action"
+      ],
+      "type": "object"
+    },
+    "attachmentsMap": {
+      "additionalProperties": false,
+      "description": "Keyed by attachment dataTypeId.",
+      "properties": {
+        "Vedlegg": {
+          "description": "File names stored as Vedlegg.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "vedlegg-cv": {
+          "description": "File names stored as vedlegg-cv.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "click": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "component": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "expect": {
+          "additionalProperties": false,
+          "properties": {
+            "process": {
+              "$ref": "#/$defs/process"
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "type": "object"
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "click"
+        }
+      },
+      "required": [
+        "type",
+        "component"
+      ],
+      "type": "object"
+    },
+    "comment": {
+      "description": "Free text, ignored by the runner.",
+      "type": "string"
+    },
+    "data": {
+      "additionalProperties": false,
+      "not": {
+        "properties": {
+          "expect": {
+            "properties": {
+              "cannotSubmit": {
+                "const": true
+              }
+            },
+            "required": [
+              "cannotSubmit"
+            ]
+          },
+          "submit": {
+            "const": true
+          }
+        },
+        "required": [
+          "submit",
+          "expect"
+        ]
+      },
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "data": {
+          "$ref": "#/$defs/dataMap"
+        },
+        "expect": {
+          "additionalProperties": false,
+          "properties": {
+            "cannotSubmit": {
+              "type": "boolean"
+            },
+            "process": {
+              "$ref": "#/$defs/process"
+            },
+            "stored": {
+              "$ref": "#/$defs/storedMap"
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            },
+            "validation": {
+              "$ref": "#/$defs/validation"
+            }
+          },
+          "type": "object"
+        },
+        "submit": {
+          "default": false,
+          "type": "boolean"
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "data"
+        }
+      },
+      "required": [
+        "type",
+        "task",
+        "data"
+      ],
+      "type": "object"
+    },
+    "dataMap": {
+      "additionalProperties": false,
+      "description": "Keyed by the app's dataTypeIds.",
+      "properties": {
+        "Vedlegg": {
+          "description": "Attachment data type Vedlegg: files to upload.",
+          "items": {
+            "$ref": "#/$defs/relativeFile"
+          },
+          "type": "array"
+        },
+        "skjema": {
+          "description": "Form data type skjema: a partial document or a path to an XML or JSON file.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/model:skjema"
+            },
+            {
+              "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+              "pattern": "\\.(xml|json)$",
+              "type": "string"
+            }
+          ]
+        },
+        "vedlegg-cv": {
+          "description": "Attachment data type vedlegg-cv: files to upload.",
+          "items": {
+            "$ref": "#/$defs/relativeFile"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "document": {
+      "description": "A form document: inline (a partial JSON object in the data model's JSON shape) or a path to an XML or JSON file.",
+      "oneOf": [
+        {
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/documentFile"
+        }
+      ]
+    },
+    "documentFile": {
+      "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+      "pattern": "\\.(xml|json)$",
+      "type": "string"
+    },
+    "expectStep": {
+      "additionalProperties": false,
+      "minProperties": 2,
+      "properties": {
+        "attachments": {
+          "$ref": "#/$defs/attachmentsMap"
+        },
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "pdf": {
+          "$ref": "#/$defs/pdf"
+        },
+        "process": {
+          "$ref": "#/$defs/process"
+        },
+        "stored": {
+          "$ref": "#/$defs/storedMap"
+        },
+        "text": {
+          "$ref": "#/$defs/text"
+        },
+        "type": {
+          "const": "expect"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "files": {
+      "description": "Files for an attachment data type, each relative to the test file's folder.",
+      "items": {
+        "$ref": "#/$defs/relativeFile"
+      },
+      "type": "array"
+    },
+    "fill": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "component": {
+          "description": "The component id; inside a repeating group the indexed id (child-0, child-0-1).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "fill"
+        },
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "component",
+        "value"
+      ],
+      "type": "object"
+    },
+    "instantiate": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "type": {
+          "const": "instantiate"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "messages": {
+      "oneOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      ]
+    },
+    "model:skjema": {
+      "additionalProperties": false,
+      "description": "skjema: a partial document of the data model skjema.schema.json (merged over earlier steps).",
+      "properties": {
+        "root": {
+          "additionalProperties": false,
+          "properties": {
+            "SF_skjul-arbeidsgiver": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "SF_skjul-felter": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "SF_skjul-prosjekt": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "SF_validate-tags": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "alder": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "arbeidserfaring": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "arbeidsgiver": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "beskrivelse": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "fortsattAnsatt": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "fra": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "prosjekter": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "beskrivelse": {
+                          "type": [
+                            "null",
+                            "string"
+                          ]
+                        },
+                        "tittel": {
+                          "type": [
+                            "null",
+                            "string"
+                          ]
+                        }
+                      },
+                      "type": [
+                        "null",
+                        "object"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "stilling": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "til": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "vedlegg": {
+                    "items": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "bosted": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "epost": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "etternavn": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "fornavn": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "kjonn": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "telefonnummer": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "vedlegg": {
+              "items": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "partyId": {
+      "oneOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "pattern": "^[0-9]+$",
+          "type": "string"
+        }
+      ]
+    },
+    "pdf": {
+      "additionalProperties": false,
+      "properties": {
+        "contains": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dataTypeId": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataTypeId"
+      ],
+      "type": "object"
+    },
+    "process": {
+      "description": "\"ended\" or the task id the process must be on.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "relativeFile": {
+      "description": "A path relative to the folder of the test file, with / as separator.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "signIn": {
+      "additionalProperties": false,
+      "properties": {
+        "authenticationLevel": {
+          "default": 2,
+          "maximum": 4,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "party": {
+          "description": "\"self\" (the user's own party, the default) or the party id to act for.",
+          "oneOf": [
+            {
+              "const": "self"
+            },
+            {
+              "$ref": "#/$defs/partyId"
+            }
+          ]
+        },
+        "type": {
+          "const": "signIn"
+        },
+        "userId": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "userId"
+      ],
+      "type": "object"
+    },
+    "step": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "signIn"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/signIn"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "instantiate"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/instantiate"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "data"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/data"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "action"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/action"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "expect"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/expectStep"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "fill"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/fill"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "click"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/click"
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "signIn",
+            "instantiate",
+            "data",
+            "action",
+            "expect",
+            "fill",
+            "click"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "storedMap": {
+      "additionalProperties": false,
+      "description": "Keyed by the app's form dataTypeIds.",
+      "properties": {
+        "skjema": {
+          "description": "The stored skjema document expected.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/model:skjema"
+            },
+            {
+              "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+              "pattern": "\\.(xml|json)$",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "taskId": {
+      "description": "A BPMN task id from the app's process.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "text": {
+      "description": "Texts that must be visible.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "validation": {
+      "additionalProperties": false,
+      "description": "Keyed by form dataTypeId, then data model path. {} means no errors.",
+      "properties": {
+        "skjema": {
+          "additionalProperties": {
+            "$ref": "#/$defs/messages"
+          },
+          "description": "skjema: data model path → expected message(s).",
+          "propertyNames": {
+            "anyOf": [
+              {
+                "enum": [
+                  "root.SF_skjul-arbeidsgiver",
+                  "root.SF_skjul-felter",
+                  "root.SF_skjul-prosjekt",
+                  "root.SF_validate-tags",
+                  "root.alder",
+                  "root.bosted",
+                  "root.epost",
+                  "root.etternavn",
+                  "root.fornavn",
+                  "root.kjonn",
+                  "root.telefonnummer"
+                ]
+              },
+              {
+                "pattern": "^(root\\.arbeidserfaring\\[\\d+\\]\\.arbeidsgiver|root\\.arbeidserfaring\\[\\d+\\]\\.beskrivelse|root\\.arbeidserfaring\\[\\d+\\]\\.fortsattAnsatt|root\\.arbeidserfaring\\[\\d+\\]\\.fra|root\\.arbeidserfaring\\[\\d+\\]\\.prosjekter\\[\\d+\\]\\.beskrivelse|root\\.arbeidserfaring\\[\\d+\\]\\.prosjekter\\[\\d+\\]\\.tittel|root\\.arbeidserfaring\\[\\d+\\]\\.stilling|root\\.arbeidserfaring\\[\\d+\\]\\.til|root\\.arbeidserfaring\\[\\d+\\]\\.vedlegg\\[\\d+\\]|root\\.vedlegg\\[\\d+\\])$"
+              }
+            ]
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One browser test for an Altinn app on the localtest stack: an ordered list of steps, each discriminated on `type`. The semantics of every step are in semantics.md beside this file; they are implementation-neutral.",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "app": {
+      "const": "ttd/expression-validation-test",
+      "description": "The app as org/app; this schema is for this app only."
+    },
+    "description": {
+      "type": "string"
+    },
+    "name": {
+      "description": "What the test shows, in one sentence.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/step"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "app",
+    "steps"
+  ],
+  "title": "Browser tests for ttd/expression-validation-test",
+  "type": "object"
+}

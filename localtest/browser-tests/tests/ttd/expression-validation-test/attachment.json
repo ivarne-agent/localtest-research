@@ -1,0 +1,29 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "Upload a CV as an attachment beside the form, and submit",
+  "app": "ttd/expression-validation-test",
+  "steps": [
+    { "type": "signIn", "userId": 1337, "party": "self" },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "skjema": {
+          "root": {
+            "fornavn": "Ola",
+            "etternavn": "Nordmann",
+            "alder": 30,
+            "kjonn": "1",
+            "epost": "ola@altinn.no",
+            "telefonnummer": 99887766,
+            "bosted": "0301"
+          }
+        },
+        "vedlegg-cv": ["files/cv.pdf"]
+      },
+      "expect": { "validation": {} },
+      "submit": true
+    },
+    { "type": "expect", "process": "ended", "attachments": { "vedlegg-cv": ["cv.pdf"] } }
+  ]
+}
