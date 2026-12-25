@@ -39,7 +39,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 59 | [Upstreaming the localtest modifications](#59-upstreaming-the-localtest-modifications) | in progress (the owner opens the PRs, tracked in `localtest/upstreaming/`; on 2026-12-25 merged: [altinn-storage#1174](https://github.com/Altinn/altinn-storage/pull/1174) (2026-11-20), [#1175](https://github.com/Altinn/altinn-storage/pull/1175) (2026-11-25, taken in by the Storage sync to `d8a1b59`) and [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) (2026-12-11, not synced yet); still open: [altinn-storage#1173](https://github.com/Altinn/altinn-storage/pull/1173) and [#1178](https://github.com/Altinn/altinn-storage/pull/1178); [altinn-accesstoken#280](https://github.com/Altinn/altinn-accesstoken/pull/280), another contributor's, relates to the signing-key items, open) | small each | no |
 | 66 | [A test-tool token generator mock in the front door](#66-a-test-tool-token-generator-mock-in-the-front-door) | in progress: the mock is done (2026-10-29, pinned `sha-8023057`); the upstream follow-up waits on [altinn-auth#4764](https://github.com/Altinn/altinn-auth/pull/4764) (open); see section 66 | small | yes |
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"); 67a done (2026-10-30, pinned `sha-d3bbf4a`); 67b opened as [altinn-studio#21647](https://github.com/Altinn/altinn-studio/pull/21647) and closed 2026-11-11 unmerged; 67c pushed to the app-lib-dotnet fork for the owner to open; see section 67 | medium | yes |
-| 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | in progress (2026-12-25; the owner: "Add the platform proxy, but use the real .go code, not something hacked together in C#"): the component, the front door route, the group and the manual proof are done; the runners give a v9 app its proxy route since the studioctl re-baseline (branch `studioctl-rebaseline`, for review); open: the first pin, default or optional; see section 71 | medium | yes |
+| 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | in progress (2026-12-25; the owner: "Add the platform proxy, but use the real .go code, not something hacked together in C#"): the component, the front door route and the runners are done; pinned at `sha-199462a` and in the default stack, minimal mode answering the route (branch `proxy-default`, for review; the front door change needs the next images build and pin); open: apps of other orgs (one proxy per org), v8 through the proxy; see section 71 | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -352,28 +352,49 @@ under `studioctl run` with the group up instantiates calling the platform direct
 without the proxy. Root 29 (1 skip), front door 86 (the known `FRONTEND_DIST` FAIL). The component's README has the
 design and the numbers.
 
+**Default (2026-12-25, branch `proxy-default`, for review).** The owner, 2026-12-25: "Make it default once the image
+is pinned, and remove the fallback code." Pinned: the images workflow on `199462a2` (run 51846331107) succeeded, all 22
+research images for linux/amd64 and linux/arm64, `localtest-platform-proxy` included; `tools/bump-tag.sh sha-199462a`
+(the golden diff only the tags). The images of `9e718a34` (run 51852599908) completed after this check, the same
+sources; not pinned. Pinned check (verify-after-sync 5.2; studioctl of the pin commit from `go run ./cmd/dev dist` and
+`self install`, no `--dev-` flag): minimal mode root 26 and four skips, front door 95 (the known `FRONTEND_DIST` FAIL),
+Register 7 and eight skips; the default stack root 29 and one skip, front door 86 (the known FAIL), authentication 43
+(two skips), authorization 39, Register 15, events 37; `--with platform-proxy` the proxy's suite 19; `--with
+access-management` the Access Management UI 40. Against the re-baseline's record on `sha-cb7a254`: equal, but
+authentication 43 without its four FAILs (the ID-porten exchange fix is in this pin) and events 37 (27 in the earlier
+pinned check; the Events fixes). Then the flip: `platform-proxy` in the `default` group (after `localtest`, which its fake
+lists apps from), and removed: the `platform-proxy` group, `--with platform-proxy`, `.WithPlatformProxy()`,
+`localtestv2.State.Runs` and `PlatformProxyContainer` (nothing used them), the front door's group mapping of the service
+and with it the 503 that named the group (the route's 503 is now the default stack's), the tests and docs of the optional
+case. Minimal mode: both runners already give every default HTTP container they do not start the front door's address,
+so `platform-proxy` is emulated there; the front door answers the route itself (`Emulation/PlatformProxyEmulation.cs`):
+for a registered app `/platform-proxy/{org}/{app}/{api}/…` is answered as `/{api}/…`, the same 404 otherwise. The
+pinned front door refuses that address at start, so the flip and the route need the next images build and a pin bump
+(verified with `--dev-localtest`: default 14 containers, root 29, front door 86, authentication 43, authorization 39,
+Register 15, events 37, the proxy's suite 19; minimal root 26, front door 100 (five new checks), Register 7; a v9 app of
+main, `expression-validation-test` with `--runtime-version 9`, instance 201 on the default stack with no flag and 201 in
+minimal mode). Unit tests: studioctl `CI=true go test ./...` and lint, the Aspire package 218, the front door 255 (with
+`-p:NuGetAudit=false`: restoring the test project fails on NU1903 for `Microsoft.Bcl.Cryptography` 10.0.2, from
+`System.IdentityModel.Tokens.Jwt` 8.23.0, on main as well), `go-test.sh` both builds.
+
 **Open.**
 
-- **The runners: done with the studioctl re-baseline (2026-12-25, branch `studioctl-rebaseline`).** Both runners write a
-  v9 app's runtime directory (`runtime-config/20-environment.json`), and against localtest-v2 its nine `PlatformSettings`
-  API endpoints are always its route `{origin}/platform-proxy/<org>/<app>/` (`platformAPIBase` in studioctl,
-  `AppEnvironment.PlatformApiBase` in the package; golden `runtimeVersionCases`), as the owner decided the proxy goes
-  into the default group; until that flip lands, a v9 app needs `--with platform-proxy`. v8 apps keep their direct addresses, marked `// v8 compatibility:` (the proxy
-  signs for `ttd` only, so a v8 app of another org that works today would get 403 through it). Everything through the
-  proxy stays the owner's option (the proxy replaces a v8 app's own token, `access_token: replaced`; not tested with
-  app-lib 8). On the stack: see the re-baseline bullet under "Open follow-ups".
-- **Default or optional (the owner's question).** Measured: image 85 MB on disk, 32 MB compressed (Redis 40 / 16 MB);
-  13-26 MB resident; ready about 80 ms after start; `env up` 13-15 s with or without it; through the proxy a Profile
-  call took 2.4 ms median against 1.9-2.1 ms direct (300 calls each). Kept optional as instructed; the flip is the group
-  list in the manifest (and the counts in the tests), and must land with or after the pin bump that first builds the
-  image.
-- **The first pin.** The image exists on ghcr only after this branch is merged and built: then the pinned check with
-  `--with platform-proxy` and `tools/bump-tag.sh` (the manifest entry carries the current pin, so `--with platform-proxy`
-  fails to pull until then; the default stack is unaffected).
-- **One service owner.** The proxy signs for `ttd` (`PLATFORM_PROXY_SERVICEOWNER`), one per runtime cluster as in
-  production; a v9 app of another org gets 403 from the proxy.
-- **Warn or auto-enable.** Whether a runner should warn, or turn the group on, when it starts a v9 app without it: the
-  owner's decision.
+- **Apps of other orgs: one proxy per org (the owner, 2026-12-25: it should work for every org, as in production).** A
+  runtime cluster belongs to one service owner, so production runs one proxy per org: upstream reads
+  `PLATFORM_PROXY_SERVICEOWNER` once and fixes it into the token issuer and `identity` (`config.go`, `main.go`), which
+  refuses another org's release (`403`, `not_an_app`); the fake clientset cannot widen it. Design: a small supervisor of
+  our own in the `platform-proxy` container, outside `vendor/`, that starts one unmodified proxy process per org the
+  front door has registered apps for (its own `PLATFORM_PROXY_SERVICEOWNER`, service and health ports; 13-26 MB each),
+  routing by the org in the path or `l5d-client-id`, orgs coming and going as apps register. Rejected: a container per
+  org started by the runners (the manifest knows no orgs); a per-request service owner upstream (not production's
+  model). Until it lands a v9 app of another org gets 403 on the default stack (minimal mode serves every org).
+- **v8 apps through the proxy.** Tested (2026-12-25): the app-lib 8 sample with its nine proxy-routed endpoints set by
+  hand to its route instantiates (201) and finishes its process, every Storage, Register, Profile and Authorization call
+  through the proxy 2xx, its own token replaced; app-lib 8's other addresses are all routed by `internal/proxy/route.go`
+  (events, notifications, correspondence, accessmanagement, authentication) except `ApiPdf2Endpoint` (pdf3's host, not a
+  platform API). So once the proxy serves every org, the runners can give every app its proxy base and drop the
+  `// v8 compatibility:` direct-address branches; until then v8 stays direct (an app of another org would get 403).
+- **Warn or auto-enable**: moot, the proxy is always there.
 
 ## Open follow-ups of done tasks
 
@@ -424,8 +445,8 @@ design and the numbers.
   (`multiple-datamodels-test`) was the next bullet's cause: a v9 app signs no token at all.
 - **v9 apps of monorepo main send no platform access token on localtest.** Since altinn-studio#22656 (2026-12-18) the
   v9 app libraries have no platform access token or subscription key code at all; in production the platform proxy adds
-  both. With the re-baseline the runners point a v9 app at its proxy route while `--with platform-proxy` runs (section
-  71); without the group it gets 403 from Register and Profile on the default stack.
+  both. The runners point a v9 app at its proxy route, which the default stack serves (the proxy) and minimal mode answers
+  itself (section 71, branch `proxy-default`).
 - **Re-baseline of studioctl onto altinn-studio main `c4e645bea2` (2026-12-25, branch `studioctl-rebaseline`, for
   review).** The baseline is plain main; altinn-studio#21483 (open, conflicting) is the commit after it; our change
   re-applied, task 71's studioctl commit included (`localtest/studioctl/UPSTREAM.md`). Static: `go test` all ok with
