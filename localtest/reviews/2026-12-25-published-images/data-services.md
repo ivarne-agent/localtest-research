@@ -156,7 +156,7 @@ move the C# defaults into the manifest, and move the seed and inspection out (se
 suite waits for the job or reads Postgres). `ASPNETCORE_ENVIRONMENT=Development` stays until the front door speaks
 https. That deletes all 987 lines of `fakes/` and the four `Program.cs` sites.
 
-## 2. Correspondence (stopped part-way)
+## 2. Correspondence (turn 1 stopped part-way; turn 2 in section 4)
 
 - Image: `ghcr.io/altinn/altinn-correspondence:1.3.0-9c6a97b` (upstream `main` head `9c6a97b`; built 2026-12-14),
   index digest `sha256:ee0511d989054b7cd4b9d368b382a2f4847a89bcf3761fe18afe6bd94f2b3a97`, amd64 manifest
@@ -191,7 +191,7 @@ https. That deletes all 987 lines of `fakes/` and the four `Program.cs` sites.
 | C6 | — | the nine platform clients use `AltinnOptions:PlatformGatewayUrl` as APIM | (a) | the front door (behind the TLS neighbour) as the gateway: **no service discovery, no prefix routing** (M13 confirmed) | `fakes/ServiceDiscovery/` incl. `LocaltestPrefixRouting.cs` |
 | C7 | upload 502 `The specified container does not exist` | `StorageRepository` creates no `attachments` container (production creates it with the storage account); a connection string containing `AccountName=` would send it to `https://<account>.blob.core.windows.net` with `DefaultAzureCredential` | (c)+(a) | **Azurite** (`mcr.microsoft.com/azure-storage/azurite:3.35.0`, multi-arch, `azurite-blob --loose --skipApiVersionCheck`): `AttachmentStorageOptions__ConnectionString=UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite`, plus the container created once from outside ([`azurite-mkcontainer.py`](data-services/azurite-mkcontainer.py), Shared Key with the development key). Upload, checksum refusal and Published worked. **52.5 MB** resident | `fakes/Storage/FileStorageRepository.cs` |
 | C8 | notification orders refused: `400 … "Recipient.RecipientPerson.EmailSettings.SendingTimePolicy": ["Email only supports send time anytime"]` (3 checks) | **version skew**: the December Correspondence sends a field the stack's October-pinned Notifications rejects | new class: published neighbour vs vendored pin | sync Notifications (116 commits behind) or pin Correspondence to a release of the same period. Every published image will meet this against stale pins (M3) | — |
-| C9 | the dialog read by the suite answers 403; its event check and "no dialogToken" follow (4 checks) | **not diagnosed** (the dialog was created; the suite's read of it is refused) | ? | next turn | — |
+| C9 | the dialog read by the suite answers 403; its event check and "no dialogToken" follow (4 checks) | **diagnosed in turn 2: a cascade of C10.** The suite takes the dialog id from `correspondence/api/localtest/correspondences/{id}` (`smoke-test.sh:182,238`); with the inspection API absent the id is empty and the suite asks Dialogporten for `serviceowner/dialogs/` (the 403's `instance` ends in `/dialogs/`) | (d) | read the id from Postgres (`correspondence."ExternalReferences"`, `ReferenceType` 3) instead; done by hand in turn 2: the dialog exists and its dialog token opens the content (200) | `fakes/Inspection/` |
 | C10 | 6 checks use `correspondence/api/localtest/` (inspection, status, blobs, jobs) | inspection API inside the service | (d) | caller: the suite only; could read Postgres and Azurite | `fakes/Inspection/` |
 | C11 | KRR lookups | `GeneralSettings:ContactReservationRegistryBaseUrl` | (a), using a (d) API | pointed at the Register's KRR stand-in `register/api/localtest/krr/` (works; the stand-in is localtest's, outside the service) | — |
 
@@ -211,14 +211,15 @@ and the `--add-host` lines of `run-corr.sh`.
 
 Azurite's cost is small: "no extra container" (`upstreaming/storage.md:116-119`) is not a memory argument at 52 MB.
 
-### Verdict for Correspondence (provisional)
+### Verdict for Correspondence (updated after turn 2)
 
-Not configuration only today. Upstream changes needed: the arm64 build and the Maskinporten package bump (C5); and
-either https for the whole stack (C3, C4; M5) or `RequireHttpsMetadata` and the Development-only switches (C2) made
-configurable. With https in the front door plus Azurite, the rest measured so far is configuration, apart from the
-version skew with stale pins (C8) and the undiagnosed dialog read (C9).
+Upstream changes needed: the arm64 build, the Maskinporten package bump (C5), and for goal 4 three settings that
+today only `Development` reaches (migrations at start, the simulated scan result, skipping the storage-account
+deployment; see section 4). https for every hop, including the browser's, removes the rest of the http items (C3, C4
+measured; the browser cookies inferred). With https and Azurite, everything else measured is configuration, apart from
+the version skew with stale pins (C8) and the suite's dependence on the inspection API (C9, C10).
 
-## 3. Dialogporten: not run
+## 3. Dialogporten: not run in turn 1 (turn 2 in section 4)
 
 Pulled and inspected only: `dialogporten-webapi:1.129.4` (index `sha256:caf05541…`) and
 `dialogporten-migration-bundle:1.129.4` (index `sha256:4e082542…`), both amd64 only, Ubuntu 24.04, .NET 10.0.16. One
@@ -228,20 +229,177 @@ need the arm64 build (or the research image's own migration step). Upstream's lo
 runs the hosts with `ASPNETCORE_ENVIRONMENT=Development`, behind nginx. Remaining: the web API on the stand-in, with the
 migrations from the research image's database, in one bounded turn on the stack.
 
+## 4. Turn 2 (2026-12-25 23:46 to 2026-12-26 00:21): https end to end, Production versus Development, Dialogporten
+
+Same stand-in method and images as above (re-pulled; the same digests). studioctl built from `main` at `e70f4415`
+(after the studioctl re-baseline) into an isolated home. The TLS neighbour of turn 1 (nginx with a local-CA
+certificate, [`data-services/tls-front.nginx.conf`](data-services/tls-front.nginx.conf); its upstream address is the
+stack network's gateway, which changed from run to run) stayed in front of the front door for every server-to-server
+call. Goal 4 (Production and Development for every service) was added during the turn, so this section measures it.
+
+**What was re-run because of the interruption.** At about 00:05 another agent's `studioctl self install` stopped my
+stack (my `pubdata-*` containers survived; the network did not). Everything measured after that against the stack was
+discarded and re-run after `env up` on my own flags at 00:14: Correspondence in Production over https (suite),
+Correspondence over plain http in Production and Development, Correspondence with the environment unset, and Profile's
+suite in Production over https. Results from before 00:05 stand: Profile's environment/metadata matrix (23:50),
+Correspondence's suite in Development over https (23:50 to 00:04, finished before the stop), the dialog-token check
+(23:56) and the three Dialogporten runs (23:51 to 23:58). The interruption also left Podman's `aardvark-dns` serving the
+removed network, so the new network had no DNS (the Register could not resolve `altinncdn.no`); I stopped my stack,
+killed the stale `aardvark-dns` (rootful Podman restarts it with the next container) and started again
+(`~/system-changes.md`).
+
+**An incident to know about.** The published Dialogporten web API, started in `Development` against the research
+image's shared `dialogporten` database (the brief's route, since its migration bundle is native x86-64), **silently
+applied one newer migration** to that shared database: `DevelopmentMigratorHostedService` runs `MigrateAsync` in
+Development (`Infrastructure/Persistence/Development/DevelopmentMigratorHostedService.cs:23-30`), and the EF log lines
+are filtered out by its Serilog defaults. The migration was `20261202220945_AddMinimumAuthLevelSystemUser` (adds a
+nullable column `ResourcePolicyInformation.MinimumSystemUserAuthenticationLevel`). The research image kept working
+with it (its service-owner read answered 200 afterwards). I reverted it by hand with that migration's own `Down`
+(`ALTER TABLE "ResourcePolicyInformation" DROP COLUMN "MinimumSystemUserAuthenticationLevel"` and the history row) on
+the `localtest-v2-postgres-data` volume; the newest applied migration is again `20261012083840_AddDialogPartyChecks`.
+Lesson for the next experiment: never start a newer image in `Development` against a shared database.
+
+### Correspondence with the request path https end to end
+
+What changed against turn 1's https run: Dialogporten's issuer is https too. The research Dialogporten web API got
+`Application__Dialogporten__BaseUri=https://platform.localtest/dialogporten` (an environment variable its fake already
+lets win; set only in the temporary studioctl build, not committed), so dialog tokens carry
+`iss: https://platform.localtest/dialogporten/api/v1`, and Correspondence got
+`DialogportenSettings__Issuer=https://platform.localtest/dialogporten/api/v1` (its JWKS then comes through the TLS
+neighbour). Settings changed for https, in total:
+
+| Setting | http value | https value |
+| --- | --- | --- |
+| Correspondence `AltinnOptions__OpenIdWellKnown` | `http://local.altinn.cloud:8000/authentication/api/v1/openid/.well-known/openid-configuration` | `https://platform.localtest/…` (same path) |
+| Correspondence `AltinnOptions__PlatformGatewayUrl` | `http://local.altinn.cloud:8000/` | `https://platform.localtest/` (the OIDC authority and the nine platform clients) |
+| Correspondence `DialogportenSettings__Issuer` | `…:8000/dialogporten/api/v1` | `https://platform.localtest/dialogporten/api/v1` |
+| Dialogporten `Application__Dialogporten__BaseUri` (the issuer of dialog tokens) | `…:8000/dialogporten` | `https://platform.localtest/dialogporten` |
+| Profile `GeneralSettings__OpenIdWellKnownEndpoint` | `…:8000/authentication/api/v1/openid/` | `https://platform.localtest/authentication/api/v1/openid/` |
+| Authentication's issuer | unchanged (`http://local.altinn.cloud:8000/authentication/api/v1/openid/`) | unchanged: the tokens' `iss` must equal the metadata's `issuer`, so only the metadata's `jwks_uri` is rewritten to https by the TLS neighbour. A real https front door would make Authentication's issuer https and need no rewrite |
+| Cookie flags | not changed | not changed: see the browser download below |
+
+**Result: 41 ok, 38 FAIL, 1 skip** for the whole suite (baseline 79 ok, 1 skip). The failures:
+
+| Count | Cause | Class |
+| --- | --- | --- |
+| 13 | direct calls to `correspondence/api/localtest/` (inspection, status, jobs, blobs) | (d) |
+| 15 | the dialog id comes from the inspection API (C9), so the dialog read, the dialog token and everything done with it fail (now 401 "no token", no longer 500) | (d) cascade |
+| 3 | notification orders refused by the October-pinned Notifications (C8, `SendingTimePolicy`) | version skew |
+| 7 | the browser download (task 11b): Correspondence sets its OIDC correlation and nonce cookies `Secure; SameSite=None` (`CorrelationCookie.SecurePolicy = Always`, `Auth/DependencyInjection.cs:103-104`), and the browser leg is still plain http at the front door, so the cookies are dropped and the callback ends in `oidcRetry=1` | (e): needs https where the browser talks to the stack, not only between services; not measured |
+
+**What https removed (compared with turn 1, both runs Development):** C3 (every request 500, `/health` included) and
+C4 (seven 500s from the Dialogporten scheme's http metadata) are gone. `details` reaches Published, the sender's purge
+of a published correspondence answers 400 CORR-01013 as it should, and the recipient's path works: with the dialog id
+read from Postgres (`correspondence."ExternalReferences"`, `ReferenceType` 3) the end-user API gives a dialog token
+issued by `https://platform.localtest/dialogporten/api/v1`, and `GET correspondence/{id}/content` with it answers
+**200**. Every remaining failure is (d), version skew, or the browser leg.
+
+### Production versus Development, measured
+
+Identical configuration except `ASPNETCORE_ENVIRONMENT` (`Development`, `Production`, or unset, which .NET treats as
+`Production`), over plain http and behind the TLS neighbour.
+
+**Profile** (app path: `users/1337` with a user and a platform access token; `users/current` with a user token):
+
+| | Development | Production | unset |
+| --- | --- | --- | --- |
+| http metadata | 200 / 200; Swagger 200 | **500 / 500** (IDX20108, `RequireHttpsMetadata`) | 500 / 500 |
+| https metadata | 200 / 200; Swagger 200 | **200 / 200**; Swagger 404 | 200 / 200 |
+| suite over https | 45/52 (turn 1, http) | **45/52**, the same 7 class (d) failures | not run |
+
+**https alone removes Profile's only Development dependency.** Everything else Profile needs (Key Vault neighbour,
+migrations, sync jobs, endpoints) is an explicit setting that works in Production.
+
+**Correspondence:**
+
+| | Development | Production / unset |
+| --- | --- | --- |
+| http | `/health` 500 (C3) | `/health` 500 (C3) |
+| https | healthy; suite 41/79, all failures above | healthy (on a database a Development run had migrated); **first break: an uploaded attachment stays `UploadProcessing`** because the malware-scan result is simulated only in Development, so `POST correspondence` with it answers 400 "Attachment is not published" and the rest cascades (stopped after 19 checks: 12 ok, 7 FAIL; the checksum refusal works) |
+
+Over https, Correspondence still depends on Development for three things, none an explicit setting today: migrations at
+start (`Program.cs:71`), the simulated scan result (`AttachmentHelper.cs:89,270`), and skipping the per-service-owner
+storage-account deployment (`AzureResourceManagerService.cs:88`; not reached in Production because the scan blocked
+first). Its `appsettings.production.json` is lower-case, so `Production` on Linux does not load it.
+
+**Dialogporten web API** (published `1.129.4`, research database, https issuer and metadata):
+
+| | Development | Production / unset |
+| --- | --- | --- |
+| start | ready in 4 s; service-owner read of a dialog 200, same body as the research image (and the migration above) | **crashes at start**: `OptionsValidationException: OpenApi: 'OpenApi' must not be empty`; the `WebApi:OpenApi` section exists only in the shipped `appsettings.Development.json` |
+| + six `WebApi__OpenApi__*` keys (class a) | — | ready in 2 s; service-owner read 200; `/health/deep` healthy (postgres, redis, servicebus "Ready", Altinn CDN, Access Management, Maskinporten, Altinn). Writes and the outbox were not tested: in Production every `LocalDevelopment:*` flag is ignored, so `UseInMemoryServiceBusTransport` no longer applies and MassTransit uses Azure Service Bus (`InfrastructureExtensions.cs:281,324`); a Service Bus emulator would be needed for events |
+
+Configuration: [`data-services/dialogporten-webapi.env`](data-services/dialogporten-webapi.env) (its Ed25519 keys are
+the repository's existing test keys from `components/dialogporten/fakes`). Its `Altinn.ApiClients.Maskinporten` is
+10.2.2, so `Infrastructure__Maskinporten__TokenEndpoint` is a plain setting (it was pointed at the TLS neighbour here
+only because the JWT scheme names are shared). Not run: its suite (the research GraphQL, Service host and adapter
+stayed on the research images), and Development or Production over plain http (its JWT schemes keep
+`RequireHttpsMetadata` on in every environment, `AuthenticationBuilderExtensions.cs:36-38`, so http would fail as
+Correspondence's does).
+
+Memory in turn 2 (`podman stats` at the end): Profile 160 MB, Correspondence 91 MB (Production, just started), Lowkey
+Vault 193 MB (with the heap flags), Azurite 54 MB, nginx 4 MB.
+
+### What the environment name switches, and whether it is a setting today (read from upstream source at the image's commit)
+
+**Profile** (`b261f94`):
+
+| Site | Development | Production | Explicit setting today? |
+| --- | --- | --- | --- |
+| `src/Altinn.Profile/Program.cs:157` | `AlwaysOnSampler` for traces | default sampler | no; `OTEL_TRACES_SAMPLER` would be the standard key, but the code overrides it only in Development (cosmetic) |
+| `Program.cs:209` | `JwtCookie` `RequireHttpsMetadata = false` | true | **no**: needs https, or upstream binding `RequireHttpsMetadata` (e.g. `GeneralSettings:RequireHttpsMetadata`) |
+| `Program.cs:297-305` | Swagger UI, `IdentityModelEventSource.ShowPII` | neither | no (local convenience only) |
+| `Program.cs:307` | — | Staging: `ShowPII` | — |
+| `appsettings.Development.json` (shipped) | `PostgreSqlSettings:MigrationScriptPath=../Altinn.Profile.Integrations/Migration`, Information logging | `appsettings.Production.json`: logging only | the path is unused by the EF migrations; nothing needed |
+| Key Vault (`kvSetting:SecretUri`, `PLATFORM_KEYVAULT_URI`) | same | same | not environment-dependent: needs the vault neighbour in both |
+| `PostgreSqlSettings:MigrateOnStartup` | same | same | **yes**, explicit (altinn-profile#1076) |
+
+**Correspondence** (`9c6a97b`):
+
+| Site | Development | Production | Explicit setting today? |
+| --- | --- | --- | --- |
+| `src/Altinn.Correspondence.API/Program.cs:71` | EF migrations at start (`MigrateWithLock`) | none (a migration job in production) | **no**: needs a `MigrateOnStartup`-style setting upstream, or a one-shot migration container |
+| `Application/Helpers/AttachmentHelper.cs:89,270` | simulated malware scan result (`SimulateMalwareScanResult`) | waits for Defender's Event Grid callback | **no**: needs a setting (or a scan-result emulator posting to the callback) |
+| `Integrations/Azure/AzureResourceManagerService.cs:88` | skips the storage-account deployment per service owner | deploys through ARM with `DefaultAzureCredential` | **no**: needs a setting ("use the configured storage connection for every service owner") |
+| `API/Auth/DependencyInjection.cs:57` | Maskinporten scheme metadata `https://test.maskinporten.no/...` | `https://maskinporten.no/...` | no: hard-coded per environment (needs a metadata setting) |
+| `Auth/DependencyInjection.cs:71,87` (and the Maskinporten scheme) | `ValidateLifetime = false` | true | no (a test convenience; Production is the stricter) |
+| `Auth/DependencyInjection.cs` (all JwtBearer and the OIDC scheme) | `RequireHttpsMetadata` default **true** | true | not environment-dependent: **needs https in both** |
+| `Application/CreateNotificationOrder/CreateNotificationOrderHandler.cs:217`, `InitializeCorrespondencesHandler.cs:189`, `GetUnreadConfidentialCorrespondencesHandler.cs:40`, `AttachmentHelper.cs:224` | short delays (reminder 1 day, …) | production delays (7 days, 14 days, …) | no: timing only |
+| `Slack/SlackExceptionNotificationHandler.cs:55`, `StatisticsApiKeyFilter.cs:33`, Swagger filters | exception message in problem details, rate limit 5, internal APIs in Swagger | — | cosmetic |
+| `appsettings.Development.json` (shipped) | tt02 endpoints, `UseDevelopmentStorage=true`, Debug logging of every SQL command | `appsettings.production.json` (lower-case `p`; `Program.cs:47` loads `appsettings.{EnvironmentName}.json`, so `Production` does not load it on a case-sensitive file system) | every key is overridable from the environment |
+
+**Dialogporten** (web API, `1.129.4`):
+
+| Site | Development | Production | Explicit setting today? |
+| --- | --- | --- | --- |
+| `Infrastructure/Persistence/Development/DevelopmentMigratorHostedService.cs:23` | migrations at start | none (the `migration-bundle` image) | no (the bundle is the production way; native x86-64) |
+| `Infrastructure/InfrastructureExtensions.cs:189` and `Application/ApplicationExtensions.cs:103`, `WebApi/Program.cs:195` | **every `LocalDevelopment:*` flag** (in-memory bus, local user, disabled auth, local registers, …) | ignored | the flags exist but only act in Development; in Production the real dependencies are required |
+| `InfrastructureExtensions.cs:281,324` | `UseInMemoryServiceBusTransport` | Azure Service Bus via MassTransit | **needs the Service Bus emulator** in Production |
+| `WebApi/Program.cs:95` | — | `DelayedShutdownHostLifetime` (10 s) | harmless |
+| `Library.Utils.AspNet/DialogportenHealthCheckExtensions.cs:133` | full health detail | summary | cosmetic |
+| `OpenTelemetryExtensions.cs:53`, `InfrastructureExtensions.cs:113` | always-on sampling, EF sensitive data logging | — | cosmetic |
+| `AuthenticationBuilderExtensions.cs:36-38` | `RequireHttpsMetadata` default true | true | **needs https in both** (the research build turns it off in a fake) |
+| `AddAzureConfiguration` | only when an App Configuration URI is set | same | not environment-dependent |
+
 ## What the run says about the review's findings
 
 | Finding | Verdict |
 | --- | --- |
 | M2 (published images exist, unmeasured) | **Confirmed and measured.** Profile's runs with configuration and neighbours to 45/52 with only (d) left; Correspondence serves with one TLS neighbour and Azurite. New: all published images are amd64 only (the owner accepts adding arm64), and published images meet **version skew** against the stack's stale pins (C8) |
-| M5 (plain http forces production code off its path) | **Confirmed, and stronger than stated.** In Correspondence http is not a degraded path but a total one: every request, `/health` included, is 500 (C3); a 4 MB TLS neighbour removed it. In Profile, `Development` is needed only for http metadata (P6) |
+| M5 (plain http forces production code off its path) | **Confirmed, and stronger than stated.** In Correspondence http is not a degraded path but a total one: every request, `/health` included, is 500 (C3); a 4 MB TLS neighbour removed it. In Profile, `Development` is needed only for http metadata (P6), and **with https Profile passes the same 45/52 in Production** (turn 2). Correspondence's browser download still needs https on the browser leg (cookie flags) |
 | M6 (`platform.` host) | Not needed by either service at this depth: one https name (`platform.localtest`) in front of the existing front door sufficed for Correspondence; the self-link and apps-domain sites were not reached |
 | M8 (fakes where emulators would do) | **Confirmed.** Lowkey Vault replaced the signing-key fake with no code change (194–292 MB, the largest cost found); Azurite replaced Correspondence's file store (52 MB) with one container-creation step; KRR and brreg are plain HTTP stand-ins. The review's "Azurite path never tried" is now tried: it works, with the container created from outside |
 | M10 (local-only API inside services) | **Confirmed as the residue.** Every remaining Profile failure and 6 of Correspondence's are suite calls to `api/localtest/`; no runtime caller in the default stack depends on Profile's |
 | M12 (configuration written in C#) | **Confirmed.** Every key Profile's `AddLocaltestConfiguration` sets was accepted from the environment unchanged (`profile.env`) |
 | M13 (service discovery is self-imposed) | **Confirmed.** Full URLs for Profile; the front door as APIM for Correspondence's nine clients; no discovery or prefix routing needed |
-| M15 (Dialogporten rebuilt though published) | Not run; the native migration bundle is a new obstacle on arm64 |
+| M15 (Dialogporten rebuilt though published) | **Partly measured (turn 2).** The published web API serves reads against the research database in Development, and in Production after six `WebApi__OpenApi__*` keys; the native migration bundle is the obstacle on arm64, and Development migrates a shared database silently |
 
 ## Cleanup
+
+Turn 2 removed the same kinds of things again (containers `pubdata-{profile,vault,correspondence,azurite,tls,dpweb,pgfix}`, the scratch databases, the stand-ins, the isolated home, the temporary manifest edit, and the re-pulled images including `ghcr.io/altinn/dialogporten-webapi:1.129.4`), reverted the Dialogporten migration (section 4), and released the lock at 00:21.
+
+Turn 1:
+
 
 Removed: the containers `pubdata-{profile,vault,postgres,correspondence,azurite,tls}`, the network `pubdata-net`, the
 volume `pubdata-pg`, the scratch databases `pubdata_profiledb` and `pubdata_correspondence`, the isolated studioctl
