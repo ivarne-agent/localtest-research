@@ -47,12 +47,17 @@ the Altinn inbox on `http://af.local.altinn.cloud:8000`, and `--with access-mana
 a test user sees their parties, roles and access packages and delegates them, on
 `http://am.ui.local.altinn.cloud:8000/accessmanagement/ui`. Both need `studioctl env hosts add`. While the
 access-management group runs, an app's party switch on the way to the inbox and its access management link go to the
-GUI. `--with platform-proxy` runs the platform proxy, which adds the platform access token and subscription key that
-apps on the v9 app libraries no longer send, at each registered app's own route,
-`http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/<api>/`. A v9 app whose platform endpoints go there gets
-its calls to production Register and Profile accepted; one whose endpoints go to the platform directly gets `403`.
-`studioctl run` and `studioctl app env` write a v9 app's platform endpoints there, in its runtime directory, whenever
-it runs against localtest-v2; a v8 app signs its own token and calls the platform directly. A request to a service whose group is off answers `503` with the `env up` command that starts it.
+GUI. A request to a service whose group is off answers `503` with the `env up` command that starts it.
+
+## The platform proxy
+
+The default stack runs the platform proxy of the runtime clusters, which adds the platform access token and
+subscription key that apps on the v9 app libraries no longer send. Each registered app has its own route to it,
+`http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/<api>/`; a v9 app whose platform endpoints go there gets its
+calls to production Register and Profile accepted, one whose endpoints go to the platform directly gets `403`. In
+minimal mode the front door answers the same route itself, from the services it emulates. `studioctl run` and
+`studioctl app env` write a v9 app's platform endpoints there, in its runtime directory, whenever it runs against
+localtest-v2, in both modes; a v8 app signs its own token and calls the platform directly.
 
 ## Minimal mode
 

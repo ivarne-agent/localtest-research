@@ -11,6 +11,7 @@
       "resource-registry",
       "notifications",
       "localtest",
+      "platform-proxy",
       "pdf3",
       "workflow-engine",
       "access-management",
@@ -27,6 +28,7 @@
       "resource-registry",
       "notifications",
       "localtest",
+      "platform-proxy",
       "pdf3",
       "workflow-engine",
       "redis",
@@ -47,6 +49,7 @@
       "resource-registry",
       "notifications",
       "localtest",
+      "platform-proxy",
       "pdf3",
       "workflow-engine",
       "redis",
@@ -66,6 +69,7 @@
       "resource-registry",
       "notifications",
       "localtest",
+      "platform-proxy",
       "pdf3",
       "workflow-engine",
       "access-management"
@@ -81,6 +85,7 @@
       "resource-registry",
       "notifications",
       "localtest",
+      "platform-proxy",
       "pdf3",
       "workflow-engine",
       "redis",
@@ -108,6 +113,7 @@
       "resource-registry",
       "notifications",
       "localtest",
+      "platform-proxy",
       "pdf3",
       "workflow-engine",
       "victoria-metrics",
@@ -115,22 +121,6 @@
       "victoria-logs",
       "otel-collector",
       "grafana",
-      "access-management"
-    ],
-    "platform-proxy": [
-      "postgres",
-      "register",
-      "profile",
-      "authentication",
-      "authorization",
-      "storage",
-      "events",
-      "resource-registry",
-      "notifications",
-      "localtest",
-      "pdf3",
-      "workflow-engine",
-      "platform-proxy",
       "access-management"
     ],
     "receipt": [
@@ -144,6 +134,7 @@
       "resource-registry",
       "notifications",
       "localtest",
+      "platform-proxy",
       "pdf3",
       "workflow-engine",
       "receipt",
@@ -250,6 +241,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -309,6 +301,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -375,6 +368,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -440,6 +434,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -509,6 +504,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -581,6 +577,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -648,6 +645,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -721,6 +719,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -790,6 +789,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -864,6 +864,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -881,6 +882,72 @@
         ],
         "networkAliases": [
           "localtest"
+        ],
+        "waitForReady": true,
+        "readinessProbe": true
+      },
+      {
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-199462a",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-199462a",
+        "pullPolicy": "ifNotPresent"
+      },
+      {
+        "id": "container:localtest-v2-platform-proxy",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-199462a",
+        "networks": [
+          "network:localtest-v2_network"
+        ],
+        "dependsOn": [
+          "container:localtest-v2-localtest",
+          "container:localtest-v2-authentication"
+        ],
+        "volumes": [
+          {
+            "HostPath": "/home/dev/.altinn-studio/certs",
+            "ContainerPath": "/certs",
+            "Type": "bind",
+            "SELinuxRelabel": "",
+            "ReadOnly": true
+          },
+          {
+            "HostPath": "/home/dev/.altinn-studio/certs/localtest-accesstoken.pfx",
+            "ContainerPath": "/accesstoken/accesstokencredentials.pfx",
+            "Type": "bind",
+            "SELinuxRelabel": "",
+            "ReadOnly": true
+          }
+        ],
+        "env": [
+          "PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM=true",
+          "PLATFORM_PROXY_LOCAL_APPS_URL=http://localtest:8080/localtest/api/apps",
+          "PLATFORM_PROXY_SERVICEOWNER=ttd",
+          "PLATFORM_PROXY_UPSTREAM_URL=http://local.altinn.cloud:8000",
+          "POD_NAMESPACE=platform-proxy",
+          "services__access-management__http__0=http://access-management:5080",
+          "services__authentication__http__0=http://authentication:5101",
+          "services__authorization__http__0=http://authorization:5070",
+          "services__events__http__0=http://events:5080",
+          "services__localtest__http__0=http://localtest:8080",
+          "services__notifications__http__0=http://notifications:5090",
+          "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
+          "services__profile__http__0=http://profile:5030",
+          "services__register__http__0=http://register:5020",
+          "services__resource-registry__http__0=http://resource-registry:5100",
+          "services__storage__http__0=http://storage:5010",
+          "services__workflow-engine__http__0=http://workflow-engine:9090"
+        ],
+        "extraHosts": [
+          "local.altinn.cloud:host-gateway",
+          "pdf.local.altinn.cloud:host-gateway",
+          "workflow-engine.local.altinn.cloud:host-gateway",
+          "app-frontend.local.altinn.cloud:host-gateway",
+          "af.local.altinn.cloud:host-gateway",
+          "am.ui.local.altinn.cloud:host-gateway",
+          "host.docker.internal:host-gateway"
+        ],
+        "networkAliases": [
+          "platform-proxy"
         ],
         "waitForReady": true,
         "readinessProbe": true
@@ -924,6 +991,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -987,6 +1055,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -1066,6 +1135,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -1099,6 +1169,7 @@
       "resource-registry http://resource-registry:5100/health",
       "notifications http://notifications:5090/health",
       "localtest http://localtest:8080/health",
+      "platform-proxy http://platform-proxy:5041/health/live",
       "pdf3 http://pdf3:5031/health/ready",
       "workflow-engine http://workflow-engine:9090/api/v1/health/ready",
       "access-management http://access-management:5080/health"
@@ -2016,6 +2087,91 @@
         "readinessProbe": true
       },
       {
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:latest",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:latest",
+        "pullPolicy": "alwaysAllowStale"
+      },
+      {
+        "id": "container:localtest-v2-platform-proxy",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:latest",
+        "networks": [
+          "network:localtest-v2_network"
+        ],
+        "dependsOn": [
+          "container:localtest-v2-localtest",
+          "container:localtest-v2-authentication",
+          "container:localtest-v2-otel-collector"
+        ],
+        "volumes": [
+          {
+            "HostPath": "/home/dev/.altinn-studio/certs",
+            "ContainerPath": "/certs",
+            "Type": "bind",
+            "SELinuxRelabel": "z",
+            "ReadOnly": true
+          },
+          {
+            "HostPath": "/home/dev/.altinn-studio/certs/localtest-accesstoken.pfx",
+            "ContainerPath": "/accesstoken/accesstokencredentials.pfx",
+            "Type": "bind",
+            "SELinuxRelabel": "z",
+            "ReadOnly": true
+          }
+        ],
+        "env": [
+          "OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317",
+          "OTEL_EXPORTER_OTLP_PROTOCOL=grpc",
+          "OTEL_METRIC_EXPORT_INTERVAL=5000",
+          "OTEL_SERVICE_NAME=platform-proxy",
+          "PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM=true",
+          "PLATFORM_PROXY_LOCAL_APPS_URL=http://localtest:8080/localtest/api/apps",
+          "PLATFORM_PROXY_SERVICEOWNER=ttd",
+          "PLATFORM_PROXY_UPSTREAM_URL=http://local.altinn.cloud:8000",
+          "POD_NAMESPACE=platform-proxy",
+          "services__access-management-ui__http__0=http://access-management-ui:8080",
+          "services__access-management__http__0=http://access-management:5080",
+          "services__arbeidsflate-bff__http__0=http://arbeidsflate-bff:80",
+          "services__arbeidsflate__http__0=http://arbeidsflate:80",
+          "services__authentication__http__0=http://authentication:5101",
+          "services__authorization__http__0=http://authorization:5070",
+          "services__correspondence__http__0=http://correspondence:2525",
+          "services__dialogporten-adapter__http__0=http://dialogporten-adapter:5011",
+          "services__dialogporten-graphql__http__0=http://dialogporten-graphql:8080",
+          "services__dialogporten-service__http__0=http://dialogporten-service:8080",
+          "services__dialogporten-webapi__http__0=http://dialogporten-webapi:8080",
+          "services__events__http__0=http://events:5080",
+          "services__grafana__http__0=http://grafana:3000",
+          "services__localtest__http__0=http://localtest:8080",
+          "services__notifications__http__0=http://notifications:5090",
+          "services__otlp__http__0=http://otel-collector:4318",
+          "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
+          "services__profile__http__0=http://profile:5030",
+          "services__receipt__http__0=http://receipt:5060",
+          "services__register__http__0=http://register:5020",
+          "services__resource-registry__http__0=http://resource-registry:5100",
+          "services__storage__http__0=http://storage:5010",
+          "services__victoria-logs__http__0=http://victoria-logs:9428",
+          "services__victoria-metrics__http__0=http://victoria-metrics:8428",
+          "services__victoria-traces__http__0=http://victoria-traces:10428",
+          "services__workflow-engine__http__0=http://workflow-engine:9090"
+        ],
+        "extraHosts": [
+          "local.altinn.cloud:host-gateway",
+          "pdf.local.altinn.cloud:host-gateway",
+          "workflow-engine.local.altinn.cloud:host-gateway",
+          "app-frontend.local.altinn.cloud:host-gateway",
+          "af.local.altinn.cloud:host-gateway",
+          "am.ui.local.altinn.cloud:host-gateway",
+          "host.docker.internal:host-gateway"
+        ],
+        "networkAliases": [
+          "platform-proxy"
+        ],
+        "waitForReady": true,
+        "readinessProbe": true
+      },
+      {
         "id": "image:pulled:ghcr.io/altinn/altinn-studio/runtime-pdf3-worker:tt02",
         "ref": "ghcr.io/altinn/altinn-studio/runtime-pdf3-worker:tt02",
         "pullPolicy": "alwaysAllowStale"
@@ -2353,91 +2509,6 @@
         ],
         "networkAliases": [
           "receipt"
-        ],
-        "waitForReady": true,
-        "readinessProbe": true
-      },
-      {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:latest",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:latest",
-        "pullPolicy": "alwaysAllowStale"
-      },
-      {
-        "id": "container:localtest-v2-platform-proxy",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:latest",
-        "networks": [
-          "network:localtest-v2_network"
-        ],
-        "dependsOn": [
-          "container:localtest-v2-localtest",
-          "container:localtest-v2-authentication",
-          "container:localtest-v2-otel-collector"
-        ],
-        "volumes": [
-          {
-            "HostPath": "/home/dev/.altinn-studio/certs",
-            "ContainerPath": "/certs",
-            "Type": "bind",
-            "SELinuxRelabel": "z",
-            "ReadOnly": true
-          },
-          {
-            "HostPath": "/home/dev/.altinn-studio/certs/localtest-accesstoken.pfx",
-            "ContainerPath": "/accesstoken/accesstokencredentials.pfx",
-            "Type": "bind",
-            "SELinuxRelabel": "z",
-            "ReadOnly": true
-          }
-        ],
-        "env": [
-          "OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317",
-          "OTEL_EXPORTER_OTLP_PROTOCOL=grpc",
-          "OTEL_METRIC_EXPORT_INTERVAL=5000",
-          "OTEL_SERVICE_NAME=platform-proxy",
-          "PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM=true",
-          "PLATFORM_PROXY_LOCAL_APPS_URL=http://localtest:8080/localtest/api/apps",
-          "PLATFORM_PROXY_SERVICEOWNER=ttd",
-          "PLATFORM_PROXY_UPSTREAM_URL=http://local.altinn.cloud:8000",
-          "POD_NAMESPACE=platform-proxy",
-          "services__access-management-ui__http__0=http://access-management-ui:8080",
-          "services__access-management__http__0=http://access-management:5080",
-          "services__arbeidsflate-bff__http__0=http://arbeidsflate-bff:80",
-          "services__arbeidsflate__http__0=http://arbeidsflate:80",
-          "services__authentication__http__0=http://authentication:5101",
-          "services__authorization__http__0=http://authorization:5070",
-          "services__correspondence__http__0=http://correspondence:2525",
-          "services__dialogporten-adapter__http__0=http://dialogporten-adapter:5011",
-          "services__dialogporten-graphql__http__0=http://dialogporten-graphql:8080",
-          "services__dialogporten-service__http__0=http://dialogporten-service:8080",
-          "services__dialogporten-webapi__http__0=http://dialogporten-webapi:8080",
-          "services__events__http__0=http://events:5080",
-          "services__grafana__http__0=http://grafana:3000",
-          "services__localtest__http__0=http://localtest:8080",
-          "services__notifications__http__0=http://notifications:5090",
-          "services__otlp__http__0=http://otel-collector:4318",
-          "services__pdf3__http__0=http://pdf3:5031",
-          "services__platform-proxy__http__0=http://platform-proxy:5040",
-          "services__profile__http__0=http://profile:5030",
-          "services__receipt__http__0=http://receipt:5060",
-          "services__register__http__0=http://register:5020",
-          "services__resource-registry__http__0=http://resource-registry:5100",
-          "services__storage__http__0=http://storage:5010",
-          "services__victoria-logs__http__0=http://victoria-logs:9428",
-          "services__victoria-metrics__http__0=http://victoria-metrics:8428",
-          "services__victoria-traces__http__0=http://victoria-traces:10428",
-          "services__workflow-engine__http__0=http://workflow-engine:9090"
-        ],
-        "extraHosts": [
-          "local.altinn.cloud:host-gateway",
-          "pdf.local.altinn.cloud:host-gateway",
-          "workflow-engine.local.altinn.cloud:host-gateway",
-          "app-frontend.local.altinn.cloud:host-gateway",
-          "af.local.altinn.cloud:host-gateway",
-          "am.ui.local.altinn.cloud:host-gateway",
-          "host.docker.internal:host-gateway"
-        ],
-        "networkAliases": [
-          "platform-proxy"
         ],
         "waitForReady": true,
         "readinessProbe": true
@@ -3669,11 +3740,11 @@
       "resource-registry http://resource-registry:5100/health",
       "notifications http://notifications:5090/health",
       "localtest http://localtest:8080/health",
+      "platform-proxy http://platform-proxy:5041/health/live",
       "pdf3 http://pdf3:5031/health/ready",
       "workflow-engine http://workflow-engine:9090/api/v1/health/ready",
       "redis tcp redis:6379",
       "receipt http://receipt:5060/health",
-      "platform-proxy http://platform-proxy:5041/health/live",
       "victoria-metrics http://victoria-metrics:8428/health",
       "victoria-traces http://victoria-traces:10428/health",
       "victoria-logs http://victoria-logs:9428/health",
@@ -3764,6 +3835,7 @@
           "services__notifications__http__0=http://localtest:8080",
           "services__otlp__http__0=http://otel-files:4318",
           "services__pdf3__http__0=http://localtest:8080",
+          "services__platform-proxy__http__0=http://localtest:8080",
           "services__profile__http__0=http://localtest:8080",
           "services__register__http__0=http://localtest:8080",
           "services__resource-registry__http__0=http://localtest:8080",
@@ -3843,6 +3915,7 @@
           "services__notifications__http__0=http://localtest:8080",
           "services__otlp__http__0=http://otel-files:4318",
           "services__pdf3__http__0=http://localtest:8080",
+          "services__platform-proxy__http__0=http://localtest:8080",
           "services__profile__http__0=http://localtest:8080",
           "services__register__http__0=http://localtest:8080",
           "services__resource-registry__http__0=http://localtest:8080",
@@ -3927,6 +4000,7 @@
           "services__notifications__http__0=http://localtest:8080",
           "services__otlp__http__0=http://otel-files:4318",
           "services__pdf3__http__0=http://localtest:8080",
+          "services__platform-proxy__http__0=http://localtest:8080",
           "services__profile__http__0=http://localtest:8080",
           "services__register__http__0=http://localtest:8080",
           "services__resource-registry__http__0=http://localtest:8080",
@@ -3996,6 +4070,7 @@
           "services__notifications__http__0=http://localtest:8080",
           "services__otlp__http__0=http://otel-files:4318",
           "services__pdf3__http__0=http://localtest:8080",
+          "services__platform-proxy__http__0=http://localtest:8080",
           "services__profile__http__0=http://localtest:8080",
           "services__register__http__0=http://localtest:8080",
           "services__resource-registry__http__0=http://localtest:8080",
@@ -4076,6 +4151,7 @@
           "services__notifications__http__0=http://localtest:8080",
           "services__otlp__http__0=http://otel-files:4318",
           "services__pdf3__http__0=http://localtest:8080",
+          "services__platform-proxy__http__0=http://localtest:8080",
           "services__profile__http__0=http://localtest:8080",
           "services__register__http__0=http://localtest:8080",
           "services__resource-registry__http__0=http://localtest:8080",
@@ -4171,6 +4247,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4230,6 +4307,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4296,6 +4374,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4361,6 +4440,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4430,6 +4510,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4502,6 +4583,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4569,6 +4651,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4642,6 +4725,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4711,6 +4795,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4785,6 +4870,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4802,6 +4888,72 @@
         ],
         "networkAliases": [
           "localtest"
+        ],
+        "waitForReady": true,
+        "readinessProbe": true
+      },
+      {
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-199462a",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-199462a",
+        "pullPolicy": "ifNotPresent"
+      },
+      {
+        "id": "container:localtest-v2-platform-proxy",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-199462a",
+        "networks": [
+          "network:localtest-v2_network"
+        ],
+        "dependsOn": [
+          "container:localtest-v2-localtest",
+          "container:localtest-v2-authentication"
+        ],
+        "volumes": [
+          {
+            "HostPath": "/home/dev/.altinn-studio/certs",
+            "ContainerPath": "/certs",
+            "Type": "bind",
+            "SELinuxRelabel": "",
+            "ReadOnly": true
+          },
+          {
+            "HostPath": "/home/dev/.altinn-studio/certs/localtest-accesstoken.pfx",
+            "ContainerPath": "/accesstoken/accesstokencredentials.pfx",
+            "Type": "bind",
+            "SELinuxRelabel": "",
+            "ReadOnly": true
+          }
+        ],
+        "env": [
+          "PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM=true",
+          "PLATFORM_PROXY_LOCAL_APPS_URL=http://localtest:8080/localtest/api/apps",
+          "PLATFORM_PROXY_SERVICEOWNER=ttd",
+          "PLATFORM_PROXY_UPSTREAM_URL=http://origin.test:18000",
+          "POD_NAMESPACE=platform-proxy",
+          "services__access-management__http__0=http://access-management:5080",
+          "services__authentication__http__0=http://authentication:5101",
+          "services__authorization__http__0=http://authorization:5070",
+          "services__events__http__0=http://events:5080",
+          "services__localtest__http__0=http://localtest:8080",
+          "services__notifications__http__0=http://notifications:5090",
+          "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
+          "services__profile__http__0=http://profile:5030",
+          "services__register__http__0=http://register:5020",
+          "services__resource-registry__http__0=http://resource-registry:5100",
+          "services__storage__http__0=http://storage:5010",
+          "services__workflow-engine__http__0=http://workflow-engine:9090"
+        ],
+        "extraHosts": [
+          "origin.test:host-gateway",
+          "pdf.origin.test:host-gateway",
+          "workflow-engine.origin.test:host-gateway",
+          "app-frontend.origin.test:host-gateway",
+          "af.origin.test:host-gateway",
+          "am.ui.origin.test:host-gateway",
+          "host.docker.internal:host-gateway"
+        ],
+        "networkAliases": [
+          "platform-proxy"
         ],
         "waitForReady": true,
         "readinessProbe": true
@@ -4845,6 +4997,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4908,6 +5061,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -4987,6 +5141,7 @@
           "services__localtest__http__0=http://localtest:8080",
           "services__notifications__http__0=http://notifications:5090",
           "services__pdf3__http__0=http://pdf3:5031",
+          "services__platform-proxy__http__0=http://platform-proxy:5040",
           "services__profile__http__0=http://profile:5030",
           "services__register__http__0=http://register:5020",
           "services__resource-registry__http__0=http://resource-registry:5100",
@@ -5020,6 +5175,7 @@
       "resource-registry http://resource-registry:5100/health",
       "notifications http://notifications:5090/health",
       "localtest http://localtest:8080/health",
+      "platform-proxy http://platform-proxy:5041/health/live",
       "pdf3 http://pdf3:5031/health/ready",
       "workflow-engine http://workflow-engine:9090/api/v1/health/ready",
       "access-management http://access-management:5080/health"

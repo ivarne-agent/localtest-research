@@ -43,7 +43,8 @@ optional group. A container no group reaches is an error.
 engine and `otel-files` (its [OTLP receiver](#otlp-receivers)), and Postgres through `dependsOn`. It is a constant name for the runners like `default`, not an optional group:
 `--with` and `everything` never name it, and it takes no optional group beside it. The emulated set is derived, not
 listed: every HTTP container of `default` that `minimal` does not start (Register, Profile, Authentication,
-Authorization, Access Management, Events, the Resource Registry, Notifications, pdf3), which the front door emulates.
+Authorization, Access Management, Events, the Resource Registry, Notifications, the platform proxy, pdf3), which the
+front door emulates (the platform proxy's route by forwarding it, without the prefix, to the emulated services).
 
 `monitoring` is the OpenTelemetry collector and Grafana (roots), with the VictoriaMetrics, VictoriaTraces and
 VictoriaLogs stores they depend on, all on the stock upstream images pinned by tag and digest and configured by their
@@ -60,13 +61,13 @@ exports exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set
 Management's API, `access-management`, is in `default`, so the group's name is the API's container name too. A group
 and a container may share a name.
 
-`platform-proxy` is the platform proxy (task 71 of the research repository): the runtime clusters' proxy from
-`src/Runtime/platform-proxy`, built with a `localtest` tag that gives it its Kubernetes objects without Kubernetes. It
-adds a v9 app's platform access token and subscription key, which the v9 app libraries no longer send. A v9 app reaches
-it at its own route on the front door, `{{origin}}/platform-proxy/<org>/<app>/<api>/`, which names the app to the
-proxy. The app runner writes a v9 app's platform API endpoints there, in its runtime directory, whenever it runs
-against localtest-v2 (`platformAPIBase` in `internal/cmd/app/env.go`), so the proxy belongs in every stack. A v8 app
-keeps calling the platform directly.
+`default` includes `platform-proxy`, the platform proxy (task 71 of the research repository): the runtime clusters'
+proxy from `src/Runtime/platform-proxy`, built with a `localtest` tag that gives it its Kubernetes objects without
+Kubernetes. It adds a v9 app's platform access token and subscription key, which the v9 app libraries no longer send.
+An app reaches it at its own route on the front door, `{{origin}}/platform-proxy/<org>/<app>/<api>/`, which names the
+app to the proxy; its probes are on a port of their own (`healthPort`). In minimal mode the front door emulates it, so
+the route is the same in both modes, and the app runner writes a v9 app's platform API endpoints there whenever it runs
+against localtest-v2 (`platformAPIBase` in `internal/cmd/app/env.go`). A v8 app keeps calling the platform directly.
 
 One group implying another is a dependency, not a group rule: `--with correspondence` starts Dialogporten's WebApi,
 Service host and Redis because Correspondence depends on them (it creates its dialogs through the WebApi, and the

@@ -21,7 +21,7 @@ func TestTheEmbeddedManifestParses(t *testing.T) {
 	}
 	want := []string{
 		DefaultGroup, MinimalGroup, "dialogporten", "receipt", "correspondence", "arbeidsflate", "access-management",
-		"platform-proxy", "monitoring",
+		"monitoring",
 	}
 	if got := m.GroupNames(); !slices.Equal(got, want) {
 		t.Fatalf("groups %v, want %v", got, want)
@@ -284,8 +284,8 @@ func TestSelectStartsTheRootsAndTheirDependenciesInOrder(t *testing.T) {
 	t.Parallel()
 	m := MustDefault()
 	def := m.Select([]string{DefaultGroup})
-	if len(def) != 13 {
-		t.Fatalf("default: %d containers %v, want 13", len(def), def)
+	if len(def) != 14 {
+		t.Fatalf("default: %d containers %v, want 14", len(def), def)
 	}
 	assertStartOrder(t, m, def)
 

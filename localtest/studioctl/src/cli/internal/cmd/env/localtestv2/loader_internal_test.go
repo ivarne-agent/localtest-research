@@ -99,8 +99,8 @@ func TestEveryContainerGetsItsNameTheHostsAndTheCertificate(t *testing.T) {
 func TestTheServiceVariablesNameTheRunningHTTPContainers(t *testing.T) {
 	t.Parallel()
 	containers := containersOf(t, defaultOptions(testCertDir, testFilesDir))
-	if len(containers) != 13 {
-		t.Fatalf("%d containers by default, want 13", len(containers))
+	if len(containers) != 14 {
+		t.Fatalf("%d containers by default, want 14", len(containers))
 	}
 	for name, c := range containers {
 		env := envOf(c)
@@ -224,16 +224,13 @@ func TestResolveGroups(t *testing.T) {
 		"everything": gc(
 			[]string{"everything"},
 			nil,
-			[]string{
-				"access-management", "arbeidsflate", "correspondence", "dialogporten", "monitoring", "platform-proxy",
-				"receipt",
-			},
+			[]string{"access-management", "arbeidsflate", "correspondence", "dialogporten", "monitoring", "receipt"},
 			nil,
 		),
 		"everything but one": gc(
 			[]string{"everything"},
 			[]string{"dialogporten"},
-			[]string{"access-management", "arbeidsflate", "correspondence", "monitoring", "platform-proxy", "receipt"},
+			[]string{"access-management", "arbeidsflate", "correspondence", "monitoring", "receipt"},
 			nil,
 		),
 		"without what is off": gc(nil, []string{"receipt"}, nil, nil),
@@ -252,14 +249,7 @@ func TestResolveGroups(t *testing.T) {
 func TestTheGroupNames(t *testing.T) {
 	t.Parallel()
 	want := []string{
-		"dialogporten",
-		"receipt",
-		"correspondence",
-		"arbeidsflate",
-		"access-management",
-		"platform-proxy",
-		"monitoring",
-		GroupEverything,
+		"dialogporten", "receipt", "correspondence", "arbeidsflate", "access-management", "monitoring", GroupEverything,
 	}
 	if got := GroupNames(); !slices.Equal(got, want) {
 		t.Fatalf("GroupNames() = %v, want %v", got, want)

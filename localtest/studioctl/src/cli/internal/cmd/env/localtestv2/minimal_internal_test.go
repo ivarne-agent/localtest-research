@@ -25,7 +25,7 @@ func minimalOptions() *Options {
 
 var wantEmulated = []string{ //nolint:gochecknoglobals // A test fixture.
 	"register", "profile", "authentication", "authorization", "access-management",
-	"events", "resource-registry", "notifications", "pdf3",
+	"events", "resource-registry", "notifications", "platform-proxy", "pdf3",
 }
 
 func TestMinimalModeStartsTheMinimalGroupInStartOrder(t *testing.T) {
