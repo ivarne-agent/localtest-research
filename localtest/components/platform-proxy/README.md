@@ -107,13 +107,13 @@ configuration points at the proxy) are `http://local.altinn.cloud:8000/platform-
 app signs its own token and works on either address: through the proxy its token and key are replaced by equivalent ones
 (`access_token: replaced`). Nothing in the component, the route or the smoke test exists for v8 apps.
 
-**Not yet set by the runners.** v9 apps of the monorepo's main take those endpoints from a runtime directory
-(`runtime-config/20-environment.json`, altinn-studio#22365, #22373) and refuse to start without one; the studioctl
-vendored here (`35c9f5dc83`, 2026-10-27) predates it and passes environment variables only, which a v9 app's runtime
-configuration overrides. So `studioctl run` and the Aspire package cannot start a v9 app of main at all today, with or
-without the proxy, until studioctl is re-based (TODO.md task 71). The proof below wrote the runtime directory by hand.
-The runner change after the re-base is one value: the platform base of the app's `PlatformSettings` while the stack has
-the `platform-proxy` container (`localtestv2.State.Runs`), in studioctl and the Aspire package alike. One runtime serves
+**Set by the runners** (since the studioctl re-baseline onto altinn-studio `c4e645bea2`, 2026-12-25). v9 apps of the
+monorepo's main take those endpoints from a runtime directory (`runtime-config/20-environment.json`,
+altinn-studio#22365, #22373) and refuse to start without one. `studioctl run`, `studioctl app env` and the Aspire
+package write it, and while the stack has the `platform-proxy` container (`localtestv2.State.Runs`, `WithPlatformProxy()`)
+the app's nine platform API endpoints are its route here (`platformAPIBase` in studioctl's `internal/cmd/app/env.go`,
+`AppEnvironment.PlatformApiBase` in the package). The proof below predates that and wrote the runtime directory by
+hand. One runtime serves
 v8 and v9 apps; if v8 apps are kept on direct addresses, that line is marked `// v8 compatibility: …` (the owner,
 2026-12-25).
 

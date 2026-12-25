@@ -35,11 +35,11 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 28 | [Browser-visible links across the stack](#28-browser-visible-links-across-the-stack) | unapproved: the full link inventory, narrowed by the owner 2026-10-22; "back to inbox" is done (2026-10-23) and the platform links come from the settings since [altinn-studio#21481](https://github.com/Altinn/altinn-studio/pull/21481); the released v4 frontend's and Receipt's host rule are upstream PRs, not tasked | small | yes |
 | 45 | [Egress control: declared hosts enforced on localtest](#45-egress-control-declared-hosts-enforced-on-localtest) | plan written (owner 2026-10-23: "block any domain not declared in applicationmetadata"; "a rather big feature, create a new folder for the planning"): `planned-components/egress-control/README.md`; open questions with the owner before phase 1 is briefed | large | yes |
 | 46 | [Egress inventory (egress control phase 1)](#46-egress-inventory-egress-control-phase-1) | brief drafted (owner 2026-10-23: "draft the brief for phase 1 of egress control"), awaiting dispatch | large | yes (phase B) |
-| 54 | [Apps and the front door on the same OTLP variable](#54-apps-and-the-front-door-on-the-same-otlp-variable) | in progress (2026-10-26); front-door half done (2026-10-26); apps half open | small | yes |
+| 54 | [Apps and the front door on the same OTLP variable](#54-apps-and-the-front-door-on-the-same-otlp-variable) | in progress (2026-10-26); front-door half done (2026-10-26); apps half: upstream's rule taken with the re-baseline (2026-12-25), localtest-v2's receivers not offered (v9's gRPC, see section 54) | small | yes |
 | 59 | [Upstreaming the localtest modifications](#59-upstreaming-the-localtest-modifications) | in progress (the owner opens the PRs, tracked in `localtest/upstreaming/`; on 2026-12-25 merged: [altinn-storage#1174](https://github.com/Altinn/altinn-storage/pull/1174) (2026-11-20), [#1175](https://github.com/Altinn/altinn-storage/pull/1175) (2026-11-25, taken in by the Storage sync to `d8a1b59`) and [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) (2026-12-11, not synced yet); still open: [altinn-storage#1173](https://github.com/Altinn/altinn-storage/pull/1173) and [#1178](https://github.com/Altinn/altinn-storage/pull/1178); [altinn-accesstoken#280](https://github.com/Altinn/altinn-accesstoken/pull/280), another contributor's, relates to the signing-key items, open) | small each | no |
 | 66 | [A test-tool token generator mock in the front door](#66-a-test-tool-token-generator-mock-in-the-front-door) | in progress: the mock is done (2026-10-29, pinned `sha-8023057`); the upstream follow-up waits on [altinn-auth#4764](https://github.com/Altinn/altinn-auth/pull/4764) (open); see section 66 | small | yes |
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"); 67a done (2026-10-30, pinned `sha-d3bbf4a`); 67b opened as [altinn-studio#21647](https://github.com/Altinn/altinn-studio/pull/21647) and closed 2026-11-11 unmerged; 67c pushed to the app-lib-dotnet fork for the owner to open; see section 67 | medium | yes |
-| 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | in progress (2026-12-25; the owner: "Add the platform proxy, but use the real .go code, not something hacked together in C#"): the component, the front door route, the group and the manual proof are done on branch `task71-platform-proxy` (not pushed, for review); the runners wait for the studioctl re-baseline; see section 71 | medium | yes |
+| 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | in progress (2026-12-25; the owner: "Add the platform proxy, but use the real .go code, not something hacked together in C#"): the component, the front door route, the group and the manual proof are done; the runners give a v9 app its proxy route since the studioctl re-baseline (branch `studioctl-rebaseline`, for review); open: the first pin, default or optional; see section 71 | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -230,6 +230,16 @@ monorepo app with a browser instantiate, task 44's capture as the cross-check, t
   Not investigated.
 - Open: the apps half above (`app env`); a minimal-mode trace on a stack.
 
+**The apps half after the re-baseline (2026-12-25).** altinn-studio#21524 took the first half of the goal upstream:
+`app env` sets the OTLP settings only while the localtest runtime's collector runs (`OTEL_EXPORTER_OTLP_ENDPOINT`, and
+for v8 apps `OTEL_METRIC_EXPORT_INTERVAL`, `AppSettings__UseOpenTelemetry(Collector)`), and none otherwise; the
+vendored studioctl now does exactly that, so against localtest-v2 apps get no OTLP settings (no more
+`http://otel.<host>:4317` with nothing behind it). Not done: offering localtest-v2's receivers (`otel-files`, the
+monitoring group's collector) to apps. The obstacle is v9: runtime version 9's contract fixes
+`OTEL_EXPORTER_OTLP_PROTOCOL=grpc` for a local run, and the front door's `/otlp` takes OTLP over HTTP only, and the
+receivers publish no host port. Options for the owner: publish the receiver's gRPC port on loopback (a manifest
+change for both runners), or offer `{origin}/otlp` with `http/protobuf` to v8 apps only (a `v8 compatibility:` site).
+
 ## 59. Upstreaming the localtest modifications
 
 The user's request (2026-10-27): one TODO document per service for pushing our changes back upstream, taken gradually,
@@ -344,15 +354,14 @@ design and the numbers.
 
 **Open.**
 
-- **The runners (blocked on the studioctl re-baseline).** v9 apps of main read their platform endpoints from a runtime
-  directory (altinn-studio#22365, #22373) and do not start without one; the vendored studioctl writes none, so neither
-  runner can start a v9 app of main today, with or without the proxy. After the re-baseline the runner gives an app's
-  nine `PlatformSettings` API endpoints its proxy base while `State.Runs("platform-proxy")`, in studioctl and the Aspire
-  package alike. One runtime serves v8 and v9 apps (the owner, 2026-12-25: "Actually, the full runtime is the same for
-  v8 and v9. The only thing I want is clear marking of compatibility code that is only used for v8 to work"): if v8
-  apps keep their direct addresses, the line that keeps them there is marked `// v8 compatibility: <what and why>`. The
-  simpler option, for the owner: every app through the proxy while it runs (the proxy replaces a v8 app's own token and
-  key with equivalent ones, `access_token: replaced`), which needs no v8 code at all.
+- **The runners: done with the studioctl re-baseline (2026-12-25, branch `studioctl-rebaseline`).** Both runners write a
+  v9 app's runtime directory (`runtime-config/20-environment.json`), and while the stack has the `platform-proxy`
+  container (`State.Runs`, `WithPlatformProxy()`) its nine `PlatformSettings` API endpoints are its route
+  `{origin}/platform-proxy/<org>/<app>/` (`platformAPIBase` in studioctl, `AppEnvironment.PlatformApiBase` in the
+  package; golden `runtimeVersionCases`). v8 apps keep their direct addresses, marked `// v8 compatibility:` (the proxy
+  signs for `ttd` only, so a v8 app of another org that works today would get 403 through it). Everything through the
+  proxy stays the owner's option (the proxy replaces a v8 app's own token, `access_token: replaced`; not tested with
+  app-lib 8). On the stack: see the re-baseline bullet under "Open follow-ups".
 - **Default or optional (the owner's question).** Measured: image 85 MB on disk, 32 MB compressed (Redis 40 / 16 MB);
   13-26 MB resident; ready about 80 ms after start; `env up` 13-15 s with or without it; through the proxy a Profile
   call took 2.4 ms median against 1.9-2.1 ms direct (300 calls each). Kept optional as instructed; the flip is the group
@@ -373,10 +382,12 @@ design and the numbers.
   bumps that delete the `IMaskinportenService` fakes are tracked in `localtest/upstreaming/` (the
   `Altinn.ApiClients.Maskinporten` theme in its README). Each consumer needs a real throwaway RSA JWK (the placeholders
   `e30=`/`{"kty":"RSA"}` fail once the package signs).
-- **Task 32, studioctl.** A detached `run --dev-frontend` leaves its route on the front door.
-- **Task 34, container mode.** The monorepo app's image build fails in studioctl's generated Dockerfile
-  (`PackageVersioning.props` not copied; `repo_context.go` is identical upstream, so an upstream bug); the app-lib 8
-  sample has no Dockerfile, so container mode does not work on it as shipped.
+- **Task 34, container mode.** The monorepo app's image build fails in studioctl's generated Dockerfile:
+  `appimage/repo_context.go`'s `collectBuildMetadataFiles` copies only `Directory.Build.*`, `Directory.Packages.props`,
+  `NuGet.config` and `global.json` on the way up, not the props they import, such as `src/App/PackageVersioning.props`
+  (still so on altinn-studio main `c4e645bea2`; an upstream bug, not ours). The v8 half is resolved upstream: an app
+  without a Dockerfile is built with Studio's default for its line of base images, or refused with a message that says
+  to add one (altinn-studio#22379).
 - **Task 58, vendor sync.** Notifications' `main` (`09fa8030`, #1930) calls `UseOtlpExporter()` when
   `OTEL_EXPORTER_OTLP_ENDPOINT` is set; at its next sync the OTLP replacement in its `Program.cs` shrinks to the service
   name (upstream keeps `platform-notifications` over `OTEL_SERVICE_NAME`), or goes if the stack accepts that name.
@@ -405,20 +416,16 @@ design and the numbers.
   `--with dialogporten` adapter 39, Dialogporten 60, authentication 41; `--with correspondence` 79; `--with receipt`
   27; `--with arbeidsflate --with dialogporten` Arbeidsflate 59; `--with monitoring` root 30. Not run: Cypress, the app
   through to a PDF (4.4), the Aspire samples.
-- **studioctl, process mode with a symlinked `STUDIOCTL_HOME`.** An app started with `studioctl run` from
-  `.worktrees/<task>/src/test/apps/multiple-datamodels-test` with `STUDIOCTL_HOME=/home/agent/st1235-home` (a symlink
-  into `/tmp`) got `AccessTokenSettings__AccessTokenSigningKeysFolder=/../../../../../../../st1235-home/data/infra/localtest-v2/certs/`,
-  a relative path with a leading `/`, which resolves to `/st1235-home/...`. Instantiation failed with 403 from
-  Register's `parties/partylist` (no platform access token accepted); a `/st1235-home` symlink and an app restart did
-  not fix it, so the cause is not confirmed. Not seen with the normal home.
-  Probably the same root cause as the next bullet (seen 2026-12-02, after altinn-studio#22165: a v9 app sent no token
-  on a localtest host, whatever its certificate path); unconfirmed.
+- **studioctl, process mode with a symlinked `STUDIOCTL_HOME`: fixed for app-lib 8 (2026-12-25, re-baseline branch).**
+  The traversal in `AccessTokenSettings__AccessTokenSigningKeysFolder` was computed from `filepath.Abs` of the app and
+  the certificate directory, while app-lib 8's AccessTokenClient 1.1.5 appends it to the parent of .NET's working
+  directory, which has every symlink resolved; both ends now go through `filepath.EvalSymlinks` (and Aspire's
+  `AppCertificate.ForProcess` likewise), with a test that fails without it. The 403 seen with that v9 app
+  (`multiple-datamodels-test`) was the next bullet's cause: a v9 app signs no token at all.
 - **v9 apps of monorepo main send no platform access token on localtest.** Since altinn-studio#22656 (2026-12-18) the
-  v9 app libraries have no platform access token or subscription key code at all (it superseded the localtest-host
-  switch of altinn-studio#22165); in production the platform proxy adds both. Task 71 adds that proxy as the optional
-  group `platform-proxy`: a v9 app whose platform endpoints go to its proxy route signs in and instantiates (proved
-  2026-12-25 with `frontend-test`). What remains: the runners do not give a v9 app those endpoints until the studioctl
-  re-baseline (section 71).
+  v9 app libraries have no platform access token or subscription key code at all; in production the platform proxy adds
+  both. With the re-baseline the runners point a v9 app at its proxy route while `--with platform-proxy` runs (section
+  71); without the group it gets 403 from Register and Profile on the default stack.
 - **Cypress `self-identified-user.ts` expects the old localtest's name.** `test/e2e/config/localtest.json` has
   `selfIdentifiedFullName: "Selvregistrert Bruker"`; production Profile names the ID-porten e-mail user
   `epost:selvregistrert.bruker@example.com`, which the app header shows. Both tests of the spec fail on that assertion

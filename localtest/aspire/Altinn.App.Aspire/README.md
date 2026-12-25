@@ -90,7 +90,7 @@ workflow run's artifact into a local folder source.
 | `.WithDialogporten()`, `.WithReceipt()`, `.WithCorrespondence()`, `.WithArbeidsflate()`, `.WithAccessManagement()`, `.WithEverything()` | Typed aliases of `WithGroup`; `GroupMethodsTests` fails when they and the manifest's optional groups (all but `default`, `minimal` and the ignored `monitoring`) differ |
 | `.WithFrontendDevServer(port = 8080)` | `studioctl run --dev-frontend`: once the front door is healthy, `PUT localtest/api/routes/frontend-dev-server` with `http://host.docker.internal:<port>`, and every app loads app-frontend from `http://app-frontend.local.altinn.cloud:8000` |
 | `AltinnLocaltestOptions.Tag` | Replaces every `sha-` pin (`latest` is studioctl's `--latest`). Any tag that does not start with `sha-` floats and is pulled on every start (`StackSpec.ImageOf`), so a locally built image needs a `sha-…` tag (for example `sha-mylocal`): under another tag the pull fails and the container never starts. Default: the manifest's pins |
-| `AltinnLocaltestOptions.DataDirectory` | Default `~/.altinn-app-aspire`: the shared test certificate in `certs/` and the files that ship with the manifest in `files/` (world-readable, as studioctl writes them), the apps' secrets in `apps/<org>/<app>/secrets`, the installation's database passwords in `secrets/postgres-passwords.json` (owner-only; a random password per role, generated when the AppHost first starts and set in Postgres before its dependants start, see the [manifest README](../../studioctl/src/cli/internal/localtestv2/manifest/README.md#database-users-and-passwords); known gap, left as is: DCP passes the containers' environment, passwords included, on its `podman create … -e KEY=VALUE` command line while it runs, task 62). The platform's data (Postgres, blobs, policies, the localtest app's routes) is not here but in the package's named volumes, `altinn-localtest-<id>`; studioctl's are its own |
+| `AltinnLocaltestOptions.DataDirectory` | Default `~/.altinn-app-aspire`: the shared test certificate in `certs/` and the files that ship with the manifest in `files/` (world-readable, as studioctl writes them), the apps' runtime directories in `apps/<org>/<app>/runtime` (a v9 app's `runtime-config/` and `app-secrets/`, every app's secrets in `provisioned-secrets/`, studioctl's layout) and data-protection keys in `apps/<org>/<app>/keys`, the installation's database passwords in `secrets/postgres-passwords.json` (owner-only; a random password per role, generated when the AppHost first starts and set in Postgres before its dependants start, see the [manifest README](../../studioctl/src/cli/internal/localtestv2/manifest/README.md#database-users-and-passwords); known gap, left as is: DCP passes the containers' environment, passwords included, on its `podman create … -e KEY=VALUE` command line while it runs, task 62). The platform's data (Postgres, blobs, policies, the localtest app's routes) is not here but in the package's named volumes, `altinn-localtest-<id>`; studioctl's are its own |
 | `AltinnLocaltestOptions.Groups` | The same as `WithGroup` for each |
 | `AltinnLocaltestOptions.PostgresHostPort` | Publishes Postgres on this loopback port, for `psql`; default none, as studioctl |
 | `AltinnLocaltestOptions.PublicHost`, `.PublicPort` | The public origin's host and port ([The public origin](#the-public-origin)); null is the manifest's (`local.altinn.cloud`, 8000), `PublicPort = 0` a port Aspire allocates |
@@ -397,13 +397,25 @@ dashboard's variables where the development certificate is not trusted.
 - **One HTTP endpoint** without a proxy on an Aspire-assigned port, on every interface (`0.0.0.0`), and
   `Kestrel__EndPoints__Http__Url` to match, since the template's `appsettings.json` names a Kestrel endpoint. The
   dashboard links `http://local.altinn.cloud:8000/{org}/{app}/` and, in the details, the direct URL.
-- **`WaitFor(localtest)`**, `/health`, and the registration's health check below.
+- **`WaitFor(localtest)`**, `/health` (a v9 app: the contract's `/health/ready`), and the registration's health check
+  below.
+- **The app's setup, as studioctl gives it** (since the re-baseline onto altinn-studio main, 2026-12-25): a v9 app
+  (`AltinnAppOptions.RuntimeVersion = 9`, or unset with an `Altinn.App.Api` 9.x package reference; an app that builds
+  the library from source names it) gets the runtime version's startup environment (`ALTINN_RUNTIME_DIRECTORY`,
+  `ALTINN_KEYS_DIRECTORY`, `ALTINN_ENVIRONMENT=local`, …; the `OTEL_*` values are Aspire's) and its runtime directory
+  `<data>/apps/<org>/<app>/runtime`, written before each start with the allocated port: `runtime-config/10-common.json`
+  and `20-environment.json` hold the same platform values a v8 app gets in its environment, below
+  (`AppRuntimeDirectory`, from the contract studioctl reads, `src/common/app-contract/runtime-versions/9.json`, embedded;
+  compared with every `runtimeVersionCases` entry of studioctl's golden file). With `WithPlatformProxy()` its nine
+  platform API endpoints are its route `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/`. An app without a
+  runtime version (v8) gets the environment:
 - **studioctl run's environment** (`AppEnvironment.Build`, compared with every case of studioctl's
   `app-environment.golden.json`): `ASPNETCORE_ENVIRONMENT=Development`, `STUDIOCTL_APP_RUN=1`, the platform endpoints on
-  `http://local.altinn.cloud:8000`, the OpenID well-known endpoint, `GeneralSettings__*`, the certificate
-  (`<data>/certs/localtest-accesstoken.pfx`, and the keys folder as a traversal from the app root for app-lib v9's 1.x
-  client), the secrets directory `<data>/apps/<org>/<app>/secrets` (also as `AppSettings__RuntimeSecretsDirectory`, which
-  app-lib 8 reads its Maskinporten client from) with the development app codes written before the AppHost starts (byte
+  `http://local.altinn.cloud:8000`, the OpenID well-known endpoint, `GeneralSettings__*`, the login URL and the values
+  the same in every environment, marked `v8 compatibility:` the certificate (`<data>/certs/localtest-accesstoken.pfx`,
+  and the keys folder as a traversal from the physical app root for app-lib 8's AccessTokenClient 1.1.5), the secrets
+  directory `<data>/apps/<org>/<app>/runtime/provisioned-secrets` (also as `AppSettings__RuntimeSecretsDirectory`, which
+  app-lib 8 reads its Maskinporten client from, `v8 compatibility:`) with the development app codes written before the AppHost starts (byte
   for byte studioctl's) and the local Maskinporten client written when the app resource starts, once the public port is
   known (`LocalMaskinportenClient`, byte for byte studioctl's for the same origin, org and key: authority
   `<origin>/localtest/api/maskinporten/`, client id `<org>-localtest`, a 2048-bit RSA key generated once per app and
@@ -418,7 +430,8 @@ dashboard's variables where the development certificate is not trusted.
   `http://am.ui.local.altinn.cloud:8000`) and `…AccessManagementUrl` (the GUI), unset without it; and the logout link on the platform's logout (`…/authentication/api/v1/logout`) (the monorepo frontend shows
   a platform link only when it is configured; read only by the monorepo backend and frontend, see "What the app runner
   pushes" in `localtest/README.md`), and `AppSettings__AppFrontendAssetBaseUrl` with `WithFrontendDevServer`. Aspire
-  sets `OTEL_EXPORTER_OTLP_ENDPOINT` to its dashboard; `AppSettings__UseOpenTelemetry=true` unless turned off.
+  sets `OTEL_EXPORTER_OTLP_ENDPOINT` to its dashboard; for a v8 app `AppSettings__UseOpenTelemetry=true` unless turned
+  off (a v9 app always exports over OTLP).
 
 ## Registration
 
@@ -449,7 +462,7 @@ directory.
 
 | Per app | Shared |
 | --- | --- |
-| The project resource and its rebuilder, the `http` endpoint on its own Aspire-assigned port, the Kestrel URL, the `<name>_provisioning` health check, the registration `PUT localtest/api/apps/{org}/{app}` with its own `host.docker.internal:<port>`, the `provision` and `deprovision` commands (they call only that app's path), the secrets directory `<data>/apps/<org>/<app>/secrets` (keyed on the app id, not the resource name) | The platform and its containers, the front door on 8000, the test certificate `<data>/certs`, the environment otherwise (the same platform endpoints), the Register's store |
+| The project resource and its rebuilder, the `http` endpoint on its own Aspire-assigned port, the Kestrel URL, the `<name>_provisioning` health check, the registration `PUT localtest/api/apps/{org}/{app}` with its own `host.docker.internal:<port>`, the `provision` and `deprovision` commands (they call only that app's path), the runtime and secrets directories `<data>/apps/<org>/<app>/runtime` (keyed on the app id, not the resource name) | The platform and its containers, the front door on 8000, the test certificate `<data>/certs`, the environment otherwise (the same platform endpoints), the Register's store |
 
 **The Register.** Each provisioning posts that app's `testData.json` to `PUT register/api/localtest/apps/{org}/{app}`,
 and the Register rebuilds its store from the seed and every registered app's file

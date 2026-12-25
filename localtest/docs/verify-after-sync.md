@@ -122,34 +122,37 @@ dotnet test Otlp.Tests                  # Passed: 10 (2026-10-29; it tests the f
 
 ```sh
 cd "$CLI"
-go build ./... && go test ./...                         # every package "ok"
+go build ./... && CI=true go test ./...                 # every package "ok"
 make lint                                               # "0 issues." (downloads golangci-lint into bin/ once)
 STUDIOCTL_UPDATE_GOLDEN=1 go test ./internal/cmd/env/localtestv2/ ./internal/cmd/app/ ./internal/appsecrets/
-git -C "$WT" status --porcelain -- localtest/studioctl  # empty: the golden files are unchanged
-dotnet test studioctl-server-tests/Studioctl.Tests.csproj
+git -C "$WT" status --porcelain -- localtest/studioctl  # empty: the golden files and snapshots are unchanged
+dotnet test studioctl-server-tests/Studioctl.Tests.csproj   # needs the .NET 11 SDK (studioctl-server is net11.0)
 (cd ../Runtime/devenv && go build ./... && go test ./pkg/...)
 ```
 
-**Expected** (2026-10-27): `go test` all `ok` in about 8 s; lint `0 issues.`; golden regeneration leaves no diff. A
-golden diff after a pin bump or a manifest change is expected: review it (only the changed values move) and commit it.
-studioctl-server's tests: `Failed: 13, Passed: 1015, Skipped: 3` — the 13 are known (6.2). devenv: every package `ok`
-except `pkg/runtimes/kind`'s two monitoring tests (6.3). devenv's `test/e2e/container` (run by `go test ./...` in
-devenv, about 70 s) starts containers: run it only under the lock (3.5).
+**Expected** (2026-12-25, on altinn-studio `c4e645bea2`): `go test` all `ok`; lint `0 issues.`; golden regeneration
+leaves no diff. `CI=true` matters: without it main's snapshot tests (`src/common/go/snapshot`, the `_snapshots/`
+folders) rewrite a differing snapshot and pass, so the `git status` line is the check. A golden diff after a pin bump or
+a manifest change is expected: review it (only the changed values move) and commit it. studioctl-server's tests:
+`Passed: 4637, Skipped: 3`, no failures. devenv: every package `ok` except six tests that need the monorepo's root
+(6.3). devenv's `test/e2e/container` (run by `go test ./...` in devenv, not by `./pkg/...`) starts containers: run it
+only under the lock (3.5).
 
-**For a studioctl re-base**, also UPSTREAM.md's check that the vendored tree equals the upstream branch head (#21394's
-head, or the `main` commit it merged in):
+**For a studioctl re-base**, also UPSTREAM.md's check that the baseline commit is upstream unmodified: the numstat of
+the previously copied paths against the monorepo's, and the blob list of newly copied paths against `git ls-tree`
+([`studioctl/UPSTREAM.md`](../studioctl/UPSTREAM.md#syncing-to-a-newer-upstream-commit), step 2). When an upstream
+branch carries our change (#21394's head, or the `main` commit it merged in), the vendored tree must equal it:
 
 ```sh
 M=/home/agent/code/altinn-studio; HEAD_UP=<upstream commit>; T=$(mktemp -d)
 mkdir "$T/up" "$T/ours"
-git -C "$M" archive "$HEAD_UP" src/cli src/Runtime/devenv src/Runtime/common/dotnet/Altinn.Studio.Runtime.Common \
-  src/Runtime/localtest/infra agents/_skills/app-development | tar -x -C "$T/up"
+git -C "$M" archive "$HEAD_UP" <the copied paths UPSTREAM.md lists> | tar -x -C "$T/up"
 git -C "$WT" archive HEAD:localtest/studioctl src agents | tar -x -C "$T/ours"
 diff -r "$T/up" "$T/ours" && echo identical
 ```
 
-**Expected:** `identical` (it was for `d9163a934c` on 2026-10-27). Then the baseline's diff stat against the monorepo's,
-as in [`studioctl/UPSTREAM.md`](../studioctl/UPSTREAM.md#syncing-to-a-newer-upstream-commit), step 2.
+**Expected:** `identical` (it was for `d9163a934c` on 2026-10-27). For the re-baseline of 2026-12-25 no upstream
+branch has the change yet: #21394 and #21483 are on `ef0edb5360`.
 
 ### 2.3 The front door
 
@@ -164,7 +167,7 @@ dotnet build -c Release      # 0 Warning(s), 0 Error(s): the AOT and trim analys
 ```sh
 cd "$L/aspire/Altinn.App.Aspire"
 dotnet build src -c Release
-dotnet test tests -c Release     # Passed: 209 (2026-10-30); the parity with studioctl's golden files is part of it
+dotnet test tests -c Release     # Passed: 220 (2026-12-25); the parity with studioctl's golden files is part of it
 dotnet csharpier check .         # "Checked 46 files", exit 0
 cd ../samples/app/AppHost && dotnet build apphost.cs && dotnet build apphost-minimal.cs   # 0 Error(s); ASPIRE010 is a warning
 ```
@@ -477,10 +480,13 @@ Do not chase these; do report them.
 
 1. **`localtest/smoke-test.sh`: `/app-frontend/`** fails on every stack: the check needs the built frontend mounted
    (`FRONTEND_DIST`), which neither runtime does. 86 of 87 is a pass.
-2. **studioctl-server's 13 `V8Tov9UpgradeTargetFrameworkTests`** fail (`app upgrade v9` moves apps to .NET 11, which this
-   machine lacks). They fail the same way on an unmodified altinn-studio checkout of the pinned commit.
-3. **devenv's `pkg/runtimes/kind`**: `TestGraph_IncludeMonitoring` and `TestMonitoringOverlaysRender` fail with
-   `marker ".altinn-studio-root" not found`: they need the monorepo's root, which the vendored copy does not have.
+2. **studioctl-server's tests need the .NET 11 SDK** (`dotnet --list-sdks`; studioctl-server is `net11.0` since
+   altinn-studio#22702). With it they all pass (2026-12-25); the 13 `V8Tov9UpgradeTargetFrameworkTests` failures
+   recorded before were the missing SDK.
+3. **devenv's tests that need the monorepo's root** fail with `marker ".altinn-studio-root" not found`, which the
+   vendored copy does not have: `pkg/runtimes/kind`'s `TestGraph_IncludeMonitoring`, `TestMonitoringOverlaysRender`,
+   `TestAppsRuntimeManifest` and `TestAppsResources`, and `pkg/runtimecluster`'s
+   `TestKubernetesClientsAreWithinOneMinorOfTheCluster` and `TestKubectlIsWithinOneMinorOfTheCluster` (2026-12-25).
 4. **pdf3 behind a proxy without `STUDIO_CA_BUNDLE`**: `process/next` answers 500 "Pdf generation failed" after 30 s,
    pdf3's log (`"$S" env logs -c pdf3`) has `net::ERR_CERT_AUTHORITY_INVALID` and the `#readyForPrint` timeout. Set
    the variable (3.4) and `env up` again; only pdf3 is recreated.

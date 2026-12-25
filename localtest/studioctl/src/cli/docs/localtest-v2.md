@@ -51,8 +51,8 @@ GUI. `--with platform-proxy` runs the platform proxy, which adds the platform ac
 apps on the v9 app libraries no longer send, at each registered app's own route,
 `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/<api>/`. A v9 app whose platform endpoints go there gets
 its calls to production Register and Profile accepted; one whose endpoints go to the platform directly gets `403`.
-This studioctl does not yet give a v9 app those endpoints (its runtime directory needs a newer studioctl); a v8 app
-signs its own token and calls the platform directly either way. A request to a service whose group is off answers `503` with the `env up` command that starts it.
+While the group runs, `studioctl run` and `studioctl app env` write a v9 app's platform endpoints there, in its runtime
+directory; a v8 app signs its own token and calls the platform directly either way. A request to a service whose group is off answers `503` with the `env up` command that starts it.
 
 ## Minimal mode
 
@@ -70,9 +70,10 @@ Use it for quick work and an app's own tests, not to test authorization:
 
 Minimal mode also runs `otel-files`, an OpenTelemetry collector that writes what the stack sends to JSON Lines files on
 the host. A failed test can then be debugged without starting anything else. The containers always send to it. An app
-started with `studioctl run` sends to it when its environment has `OTEL_EXPORTER_OTLP_ENDPOINT` set to
-`http://local.altinn.cloud:8000/otlp`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and
-`AppSettings__UseOpenTelemetry=true`.
+started with `studioctl run` on the v8 app libraries sends to it when its environment has
+`OTEL_EXPORTER_OTLP_ENDPOINT` set to `http://local.altinn.cloud:8000/otlp`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`
+and `AppSettings__UseOpenTelemetry=true`. A v9 app exports over gRPC, as its runtime version says, which the front
+door's `/otlp` does not take, so its own telemetry is not in the files.
 
 The files are under `<studioctl home>/data/infra/localtest-v2/telemetry/`, with a folder per service name and a file
 per signal. `env up` in minimal mode empties the folder, and `env down` deletes it. The files rotate, so metrics,
@@ -84,8 +85,8 @@ which every container sends every 5 seconds, keep about the last hour. The bundl
 
 `--with monitoring` starts an OpenTelemetry collector, VictoriaMetrics, VictoriaTraces, VictoriaLogs and Grafana at
 `http://local.altinn.cloud:8000/grafana/`, with the Altinn Studio dashboards. Every other container then exports
-OpenTelemetry under its container's name. An app on the host can send OTLP over HTTP to
-`http://local.altinn.cloud:8000/otlp`. The data lives in the containers and goes with `env down`.
+OpenTelemetry under its container's name. A v8 app on the host can send OTLP over HTTP to
+`http://local.altinn.cloud:8000/otlp`; studioctl does not point apps there by itself. The data lives in the containers and goes with `env down`.
 
 ## Another address
 

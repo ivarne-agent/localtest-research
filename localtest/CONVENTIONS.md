@@ -413,33 +413,52 @@ prefix (`volumePrefix`), and Aspire's comparison matches mounts by id.
 
 ## What the app runner pushes
 
-**Rule.** The app is not in the manifest. `studioctl run` and Aspire's `AddAltinnApp` start it with the same
-environment ([`internal/cmd/app/env.go`](studioctl/src/cli/internal/cmd/app/env.go), Aspire's
-`Manifest/AppEnvironment.cs`, both held to `internal/cmd/app/testdata/app-environment.golden.json`;
-`studioctl app env` prints it). Each value is a default the app's own environment overrides:
+**Rule.** The app is not in the manifest. `studioctl run` and Aspire's `AddAltinnApp` give it the same configuration
+([`internal/cmd/app/env.go`](studioctl/src/cli/internal/cmd/app/env.go) and `runtimedir.go`, Aspire's
+`Manifest/AppEnvironment.cs` and `Manifest/AppRuntimeDirectory.cs`, both held to
+`internal/cmd/app/testdata/app-environment.golden.json`; `studioctl app env` prints the environment). Which setup an
+app gets is altinn-studio main's decision (since the re-baseline of 2026-12-25 onto `c4e645bea2`): studioctl-server's
+local run acceptance (`LocalSetup`, the app's runtime version), in Aspire `AltinnAppOptions.RuntimeVersion` or the
+`Altinn.App.Api` package reference.
 
-- `ASPNETCORE_ENVIRONMENT=Development`, `STUDIOCTL_APP_RUN=1`, `Kestrel__EndPoints__Http__Url`;
+- **An app without a runtime version (v8)** gets an environment (golden `cases`). Each value is a default the app's
+  own environment overrides.
+- **An app on runtime version 9 (v9)** gets the contract's startup environment (`ALTINN_RUNTIME_DIRECTORY`,
+  `ALTINN_KEYS_DIRECTORY`, `ALTINN_ENVIRONMENT=local`, `OTEL_SERVICE_NAME` and friends, from
+  `src/common/app-contract/runtime-versions/9.json`) and a runtime directory: the same platform values as a v8 app's
+  environment, written to `runtime-config/10-common.json` and `20-environment.json` by whether the contract deploys
+  the key in common or per environment, before every run (golden `runtimeVersionCases`). A value from the shell still
+  wins, as for a v8 app. The directory is `<home>/apps/<org>/<app>/runtime` (studioctl) or
+  `<data>/apps/<org>/<app>/runtime` (Aspire), mounted read-only at `/mnt/altinn-runtime` for a container run; its
+  `provisioned-secrets/` is every app's secrets directory.
+
+The platform values both setups get:
+
+- `ASPNETCORE_ENVIRONMENT=Development`, `STUDIOCTL_APP_RUN=1`, `Kestrel__EndPoints__Http__Url` (on `0.0.0.0` while
+  localtest-v2 runs, so the front door reaches the app through the host gateway);
 - every `PlatformSettings__Api*Endpoint` on the public origin (at the default origin
   `http://local.altinn.cloud:8000/<prefix>/api/v1/`; every URL below follows `--host`/`--port`, `PublicHost`/`PublicPort`),
   `ApiPdf2Endpoint` on `http://pdf.local.altinn.cloud:8000/pdf`, `ApiWorkflowEngineEndpoint` on
   `http://workflow-engine.local.altinn.cloud:8000/api/v1/`; `AppSettings__OpenIdWellKnownEndpoint`,
-  `GeneralSettings__ExternalAppBaseUrl` and `GeneralSettings__HostName`; `OTEL_EXPORTER_OTLP_ENDPOINT` (Aspire sets its
-  dashboard's);
+  `GeneralSettings__ExternalAppBaseUrl`, `GeneralSettings__HostName`, `PlatformFrontendSettings__LoginUrl`, and the
+  values that are the same in every environment (`PlatformSettings__Altinn3LibraryApiEndpoint`, the cookie names, the
+  CDN's logo, help illustration and postal codes);
+- OpenTelemetry only while a collector runs (altinn-studio#21524): the localtest runtime's collector for studioctl;
+  Aspire's dashboard for the package. localtest-v2's own receivers are not offered to apps yet (TODO.md task 54);
 - the secrets contract `RUNTIME_APP_SECRETS_DIR`, `RUNTIME_APP_SECRETS_MASKINPORTEN_FILENAME`,
-  `RUNTIME_APP_SECRETS_APPCODES_FILENAME` (and `ALTINN_KEYS_DIRECTORY` for a container run), and
-  `AppSettings__RuntimeSecretsDirectory` with the same directory for app-lib 8, which reads its Maskinporten client
-  from there and not from the three (TODO.md task 67);
+  `RUNTIME_APP_SECRETS_APPCODES_FILENAME` for a v8 app (a v9 app reads the runtime directory's
+  `provisioned-secrets/`), and the local Maskinporten client written into that directory against localtest-v2;
 - **a container run** (`studioctl run --mode container`, against localtest-v2 at the default origin only; golden cases
-  `container` and `container-arbeidsflate`): Kestrel on `http://0.0.0.0:5005`, the secrets directory read-only at
-  `/mnt/app-secrets`, the keys directory at `/mnt/keys`, the certificate directory read-only at `/certs` with the
-  `AccessTokenSettings__*` below pointing there, and the same URLs on the public origin, which resolves inside the
-  container because the public host and its subdomains are mapped to the host gateway (`--add-host
-  <host>:host-gateway`, where the front door publishes the public port, as for the components). The container is on
-  the stack's network ([The runtimes](#the-runtimes)) under the alias `<org>-<app>` and keeps its port on loopback for
-  studioctl-server's discovery; its label `altinn.studio/front-door-url` is the address it is registered at;
+  `container`, `container-arbeidsflate`, `container-localtest-v2*`): Kestrel on `http://0.0.0.0:5005`, the secrets
+  directory read-only at `/mnt/app-secrets`, the runtime directory at `/mnt/altinn-runtime`, the keys directory at
+  `/mnt/keys`, the certificate directory read-only at `/certs` (for a v8 app's `AccessTokenSettings__*`), and the same
+  URLs on the public origin, which resolves inside the container because the public host and its subdomains are mapped
+  to the host gateway (`--add-host <host>:host-gateway`, where the front door publishes the public port, as for the
+  components). The container is on the stack's network ([The runtimes](#the-runtimes)) under the alias `<org>-<app>`
+  and keeps its port on loopback for studioctl-server's discovery; its label `altinn.studio/front-door-url` is the
+  address it is registered at;
 - `AppSettings__AppFrontendAssetBaseUrl` with `--dev-frontend` / `WithFrontendDevServer`;
-- against localtest-v2 only: the certificate (`AccessTokenSettings__AccessTokenSigningCertificateFullPath`,
-  `…KeysFolder`, `…FileName`) and the Arbeidsflate links. With the `arbeidsflate` group up:
+- against localtest-v2 only, the links. With the `arbeidsflate` group up:
   `PlatformFrontendSettings__ArbeidsflateInboxUrl` (`http://af.local.altinn.cloud:8000/`), `…DialogUrl`
   (`…/inbox/{dialogId}`), `…ProfileUrl` (`…/profile`) and `…PartiesUrl` (`…/profile/parties`). Without it (minimal mode
   included): `PlatformFrontendSettings__ArbeidsflateInboxUrl` only, on the front door's Home
@@ -452,13 +471,21 @@ environment ([`internal/cmd/app/env.go`](studioctl/src/cli/internal/cmd/app/env.
   `…AccessManagementUrl` (`…/accessmanagement/ui`); without it both stay unset.
 
 **v9 apps and the platform proxy** (task 71). A v9 app (altinn-studio#22656 and later) sends no platform access token,
-so against this stack's production Register and Profile its platform API endpoints (the nine `PlatformSettings`
-`Api*Endpoint`s a runtime cluster points at its platform proxy) must go to its route on the front door,
-`{{origin}}/platform-proxy/<org>/<app>/`, while the `platform-proxy` group runs; a v8 app signs its own token and works
-either way. Neither runner sets this yet: v9 apps of main read those endpoints from a runtime directory, which the
-vendored studioctl does not write (TODO.md task 71). After the re-baseline the runner decides from whether the running
-stack has the `platform-proxy` container (`localtestv2.State.Runs`); code that exists only to keep v8 apps on direct
-addresses is marked `// v8 compatibility: …`.
+so against this stack's production Register and Profile its nine `PlatformSettings__Api*Endpoint`s (the ones a runtime
+cluster points at its platform proxy) go to its route on the front door,
+`{{origin}}/platform-proxy/<org>/<app>/<api>/api/v1/`, while the running stack has the `platform-proxy` container
+(`localtestv2.State.Runs`; `WithPlatformProxy()` in Aspire). One function decides it, `platformAPIBase` in studioctl's
+`env.go` (`AppEnvironment.PlatformApiBase` in Aspire). Without the group a v9 app gets `403` from Register and Profile
+on the default stack; minimal mode's emulation checks no token.
+
+**v8 compatibility.** The runtime is the same for v8 and v9 apps (goal 3). Code that exists only so that app-lib 8 apps
+work carries the comment `v8 compatibility: <what and why>` (`// v8 compatibility:` in Go and C#), so that
+`git grep -n "v8 compatibility:"` finds every site when v8 support goes. Today that is: `AccessTokenSettings__*` (the
+shared certificate app-lib 8 signs its own platform access token with; its AccessTokenClient 1.1.5 appends `KeysFolder`
+to the parent of its working directory, so the runner computes a traversal from the physical app root);
+`AppSettings__RuntimeSecretsDirectory` (where app-lib 8 reads its Maskinporten client); a v8 app's direct platform
+addresses while the platform proxy runs (it signs its own token, and the proxy signs for `ttd` only); in Aspire,
+`AppSettings__UseOpenTelemetry` for a v8 app.
 
 The Arbeidsflate links are read only by the monorepo backend (`src/App/backend`, app-lib's `PlatformFrontendSettings`)
 and the monorepo frontend, which shows a platform link only when its URL is configured and never derives one from the
