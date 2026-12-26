@@ -327,15 +327,16 @@ export class V9Driver implements Driver {
       await input.blur();
       return;
     }
+    // Each segment commits its value when it loses focus; typing a full segment may move focus on by itself, so
+    // each one is clicked, cleared, typed and left with Tab.
     const parts = text ? timeParts(text) : [];
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < Math.min(n, Math.max(parts.length, text ? 0 : n)); i++) {
       const seg = inputs.nth(i);
       await seg.click();
-      await seg.press('ControlOrMeta+a');
       await seg.press('Backspace');
-      if (parts[i] !== undefined) await seg.pressSequentially(parts[i]);
+      if (parts[i] !== undefined) await seg.pressSequentially(parts[i], { delay: 50 });
+      await this.page.keyboard.press('Tab');
     }
-    await inputs.nth(n - 1).blur();
   }
 
   /**
