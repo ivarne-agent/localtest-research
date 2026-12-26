@@ -111,6 +111,15 @@ link needs the instance's dialog, which only the Dialogporten adapter creates, s
 dialogporten`; Arbeidsflate asks for level 3, so sign in to the app at level 3 to land in the inbox signed in. Verified
 in a browser on 2026-10-23 (screenshots in [`reviews/task28-back-to-inbox/`](reviews/task28-back-to-inbox/)).
 
+**Payments** (task 72). Against localtest-v2 both runners give every app `NetsPaymentSettings__BaseUrl` on the
+front door's fake Nets Easy (`http://local.altinn.cloud:8000/localtest/api/nets/`) and a placeholder
+`NetsPaymentSettings__SecretApiKey`, as environment variables, which win over the app's own appsettings: an app whose
+`appsettings.json` names Nets' production API pays against the fake, and its own key is never sent. The payment task
+sends the browser to the fake's hosted payment page, whose buttons pay, cancel or decline, and back to the app; a test
+can also set the outcome through `localtest/api/nets/payments/{id}/outcome`
+([`localtest/README.md`](localtest/README.md#nets-easy)). The payments are in the front door's memory and are lost when
+it restarts.
+
 ## Where localtest is faster than production
 
 Production runs caches, schedules and queues that make a change visible minutes later; a tester should not wait for

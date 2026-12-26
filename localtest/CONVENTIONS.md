@@ -277,8 +277,10 @@ publishes it as the public port (8000 by default).
 - **Its own endpoints** besides `localtest/api/…`: the old localtest's `/` and `/Home/…`, and under the fixed prefix
   `/mockporten/` a mock of the online test tool's token generator, `GET /mockporten/api/GetPlatformAccessToken`
   (task 66), which signs platform access tokens with the shared certificate, for now also at the root
-  `/api/GetPlatformAccessToken` for Access Management; the org names `localtest` and `mockporten` cannot be registered
-  as apps.
+  `/api/GetPlatformAccessToken` for Access Management; under `localtest/api/nets/` a fake Nets Easy (task 72: the
+  Payment API app-lib calls, a hosted payment page, an inspection API; payments in a process-wide in-memory store, lost
+  on restart), for now also at the root `/v1/payments` for app-lib's absolute paths; the org names `localtest`,
+  `mockporten` and `v1` cannot be registered as apps.
 - **`Secure` is stripped** from `Set-Cookie` on app routes only, because app-lib's `keepAlive` sets the runtime cookie
   `Secure` in every environment; this stays until app-lib honours an explicit localtest environment
   ([`../TODO.md`](../TODO.md) task 22).
@@ -518,6 +520,17 @@ The platform values both setups get:
   and keeps its port on loopback for studioctl-server's discovery; its label `altinn.studio/front-door-url` is the
   address it is registered at;
 - `AppSettings__AppFrontendAssetBaseUrl` with `--dev-frontend` / `WithFrontendDevServer`;
+- against localtest-v2 only, **the stack's fakes of third-party services** (task 72): `NetsPaymentSettings__BaseUrl`
+  on the front door's Nets Easy fake (`http://local.altinn.cloud:8000/localtest/api/nets/`) and
+  `NetsPaymentSettings__SecretApiKey`, a placeholder the fake accepts (`localtest-nets-fake-key`), to every app, v8
+  and v9 alike, as **environment variables** (also for a v9 app: they are the app's own third-party settings, not the
+  platform's runtime configuration; studioctl's `stackFakes`, Aspire's `AppEnvironment.StackFakes`). An environment
+  variable wins over every appsettings file (app-lib 9's `configurationOrder` too), so an app whose own
+  `appsettings.json` names Nets' test or production API, and some real apps' do, cannot reach Nets from the stack, and
+  the key in its settings is never sent; the shell's value, or a v9 app's runtime-directory `app-secrets/secrets.json`
+  (which ranks above environment variables), still wins. Every app gets them, not only one with a payment task, so
+  the safety does not depend on finding the app's Nets settings; for an app without payments the section only
+  registers app-lib's Nets processor, which nothing selects. No terms URL is given: the app's own stays;
 - against localtest-v2 only, the links. With the `arbeidsflate` group up:
   `PlatformFrontendSettings__ArbeidsflateInboxUrl` (`http://af.local.altinn.cloud:8000/`), `…DialogUrl`
   (`…/inbox/{dialogId}`), `…ProfileUrl` (`…/profile`) and `…PartiesUrl` (`…/profile/parties`). Without it (minimal mode

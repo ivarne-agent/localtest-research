@@ -20,6 +20,7 @@ service discovery without pass-through, the `503`s, the registration, the public
 | Storage instances: a query page for Storage's `GET storage/api/v1/instances` with a test user's or a service owner's token, the instance, its data elements, and links to the inbox, the dialog, the app or the receipt while they run | `Home/Instances/` | `/Home/Instances…` ([Storage instances](#storage-instances)) |
 | Authentication: production Authentication's authorization-code flow for a seeded OIDC client, run headlessly; tokens with `pid`, refresh | `Authentication/` | `localtest/api/authentication/` |
 | Test tool: a mock of the online test tool's platform access token generator, signed with the shared certificate, for the components that fetch their tokens from it ([Test tool](#test-tool-mockporten)) | `TokenGenerator/` | `mockporten/api/GetPlatformAccessToken`, for now also `/api/GetPlatformAccessToken` |
+| Nets Easy: a fake of the payment provider apps use (the Payment API app-lib calls, a hosted payment page that sends the browser back to the app, an inspection API for tests), its payments in memory | `Nets/` | `localtest/api/nets/`, for now also `/v1/payments` ([Nets Easy](#nets-easy)) |
 | Minimal mode: the platform services whose address is the front door's own, emulated in memory under their public prefixes (task 35); nothing of it is registered or mapped otherwise | `Emulation/` | the services' own paths ([Minimal mode](#minimal-mode)) |
 
 | File | What |
@@ -32,6 +33,7 @@ service discovery without pass-through, the `503`s, the registration, the public
 | `Home/` | `HomeApi.cs` (the old contract), `AuthenticationClient.cs` (the headless sign-in and the exchanges over HTTP; its upstream half is shared with `Authentication/`), `StudioToken.cs` (Designer's token, for `/Home/GetTestStudioToken` and the provisioning) |
 | `Home/Instances/` | The instances page: `instances.html` (the form, embedded in the binary), `InstancesApi.cs` (the endpoints and the token), `InstanceQuery.cs` (the URL state: Storage's parameters and the token's), `StorageClient.cs`, `InstancesPages.cs` (the HTML), `InstanceLinks.cs` (which links work, the dialog id, the parties' URNs); `Home/TestTokens.cs` holds the tokens `/Home/GetTest…Token` and the page share |
 | `Authentication/` | `AuthenticationApi.cs` (endpoints), `CodeFlow.cs` (the code flow over HTTP), `SeededClients.cs` (the seeded clients' ids, secrets and redirect URIs) |
+| `Nets/` | The fake Nets Easy: `NetsApi.cs` (the Payment API, the page's endpoints, the inspection API, validation, Nets' JSON), `NetsPayments.cs` (the process-wide store `NetsState.Payments` and each payment's state machine), `HostedPaymentPage.cs` (the HTML), `NetsWebhooks.cs` (the app's webhooks) |
 | `TokenGenerator/` | `TokenGeneratorApi.cs`: the test tool's `GetPlatformAccessToken` under `/mockporten/` (and for now at the root), its parameters and basic auth, and the token as `AccessTokenGenerator` writes it |
 | `LocaltestJsonContext.cs` | Source-generated JSON for every feature (Native AOT has no reflection serializer) |
 | `Proxy/PlatformRoutes.cs` | The route table: dedicated hosts and path prefixes to service names, the rewrite, the optional groups for the hints, the public host names |
@@ -42,7 +44,8 @@ service discovery without pass-through, the `503`s, the registration, the public
 | `Emulation/` | The minimal mode: `Emulation.cs` (the two calls `Program.cs` makes), `EmulationMode.cs`, one folder per emulated service, the test-data store with its copies of the Register's format files and seed, the static PDF; [its README](Emulation/README.md) |
 | `Telemetry/` | `FrontDoorTelemetry.cs`: OpenTelemetry (ASP.NET Core and HttpClient instrumentation, the emulated services' spans) only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `LocaltestOtlp.cs`, the stack's one copy of the OTLP helper (the components inline the rule; `../components/shared/Otlp.Tests` tests it; [Telemetry](#telemetry)) |
 | `Dockerfile` | Native AOT publish for the build machine's architecture (`linux-musl-arm64` or `-x64`); listens on 8080 |
-| `tests/` | `Localtest.Tests.csproj`, xunit v3: the route table, the 503s, the registration API against a fake app and a fake platform on loopback ports, the telemetry (`TelemetryTests.cs`, against an in-process stand-in collector; inherited `OTEL_*` variables are cleared first); the instances page (`InstancesPageTests.cs`, against a fake Storage, Authentication and Register); `tests/Emulation/`, the minimal mode (`dotnet test tests`) |
+| `tests/` | `Localtest.Tests.csproj`, xunit v3: the route table, the 503s, the registration API against a fake app and a fake platform on loopback ports, the telemetry (`TelemetryTests.cs`, against an in-process stand-in collector; inherited `OTEL_*` variables are cleared first); the instances page (`InstancesPageTests.cs`, against a fake Storage, Authentication and Register); `tests/Emulation/`, the minimal mode; `NetsTests.cs`, the Nets fake (`dotnet test tests`) |
+| `../smoke/nets.sh` | Against the running stack, either mode: the Nets fake's API as app-lib calls it, a payment paid through the inspection API, one through the hosted page, one cancelled and terminated; 22 checks |
 | `smoke-test.sh` | Against the running stack: the routing contract, the 503, the registration API and the dev-server route, the fake ID-porten and Maskinporten, the test tool's token generator (`/mockporten/`), and the Home contract (sign-in at every level, party cookies, token helpers), and the monitoring routes (with the group on: Grafana's health, an OTLP export through `/otlp`, the Home link, the front door's own server and client span for a forwarded request and none for an export through `/otlp`, read back from VictoriaTraces through Grafana; off: the `503` naming the group and no link, and `/otlp`: an export reaching minimal mode's `otel-files`, or without a receiver the `503` naming the group). 87 checks, 89 with the monitoring group, in both modes; in minimal mode 9 more, one per emulated service (the header and one answer); `PROXY_CHECKS=0` skips the 14 registration checks |
 
 ## Proxy
@@ -82,7 +85,8 @@ In order:
    `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache`. The apps' asset base.
 3. **The localtest app's own endpoints**: `GET /health`, `localtest/api/…` (below), the start page and `/Home/…`
    (Home), and `GET /mockporten/api/GetPlatformAccessToken` with, for now, `GET /api/GetPlatformAccessToken`
-   ([Test tool](#test-tool-mockporten)).
+   ([Test tool](#test-tool-mockporten)), and, for now, the fake Nets Easy's API at `/v1/payments` ([Nets
+   Easy](#nets-easy)).
 4. **The platform proxy's route** (task 71): `/platform-proxy/{org}/{app}/{api}/…` → `platform-proxy` as `/{api}/…`,
    only for a registered app (a 404 problem otherwise; the default stack's 503 when the container is down) of the
    stack's service owner (`Localtest__ServiceOwner`; a 403 problem naming both orgs and the command otherwise), with
@@ -150,7 +154,7 @@ rest from the running app.
 
 | Call | What |
 | --- | --- |
-| `PUT apps/{org}/{app}` with `{ "url": "http://host.docker.internal:5005" }` | Validates (org and app are lower-case letters, digits and hyphens; not an org that is a platform prefix, `localtest`, `mockporten`, `app-frontend` or `health`; the URL is an http(s) origin without a path or query; `400` otherwise), stores the route, then provisions from the app's API under `{url}/{org}/{app}/` (`api/v1/applicationmetadata`, `api/v1/meta/authorizationpolicy`, `api/v1/applicationlanguages`, `api/v1/texts/{lang}`, `testData.json`): the test users to the Register, metadata and texts to Storage, the policy to the PDP, the Resource Registry's subject reload, Access Management's refresh, and Dialogporten's sync when `dialogporten-adapter` has an address. `200` with the route and its provisioning (`state`, `at`, `result`: `textCount`, `hasPolicy`, `hasTestData`, `dialogporten` `Skipped`/`Synced`/`Failed`). A failed provisioning keeps the route and answers `502` problem details naming the failing request (or the service without an address); register again to retry. Idempotent: a repeat provisions again and keeps the registration time |
+| `PUT apps/{org}/{app}` with `{ "url": "http://host.docker.internal:5005" }` | Validates (org and app are lower-case letters, digits and hyphens; not an org that is a platform prefix, `localtest`, `mockporten`, `app-frontend`, `health`, `platform-proxy` or `v1` (the Nets fake's root path); the URL is an http(s) origin without a path or query; `400` otherwise), stores the route, then provisions from the app's API under `{url}/{org}/{app}/` (`api/v1/applicationmetadata`, `api/v1/meta/authorizationpolicy`, `api/v1/applicationlanguages`, `api/v1/texts/{lang}`, `testData.json`): the test users to the Register, metadata and texts to Storage, the policy to the PDP, the Resource Registry's subject reload, Access Management's refresh, and Dialogporten's sync when `dialogporten-adapter` has an address. `200` with the route and its provisioning (`state`, `at`, `result`: `textCount`, `hasPolicy`, `hasTestData`, `dialogporten` `Skipped`/`Synced`/`Failed`). A failed provisioning keeps the route and answers `502` problem details naming the failing request (or the service without an address); register again to retry. Idempotent: a repeat provisions again and keeps the registration time |
 | `DELETE apps/{org}/{app}` | Removes the app's test users from the Register, refreshes Access Management and removes the route; `204`, also when there was no route. Storage, the policy store and the Resource Registry keep the app, as they keep one Designer no longer deploys. A failed deprovisioning still removes the route and answers `502` |
 | `GET apps` | Every route with its address, registration time and last provisioning |
 
@@ -294,6 +298,115 @@ because it is the real tool's default (its `PlatformAccessTokenIssuerName`) and 
 these calls. Differences from the real tool: no `actual_iss` claim (production's tokens have none), no `dump`, `env` not
 checked, and the `400` body is plain text. `tests/TokenGeneratorTests.cs` checks the claims, the signature against the
 certificate's public key with the validator's parameters, the basic auth, `app`, `org` and `ttl`.
+
+## Nets Easy
+
+A fake of Nets Easy (Nexi Checkout), the payment provider app-lib's payment task uses (the owner, 2026-12-26: "Add a
+nets fake (payment) in the front door (similar to the other fakes). Use a global variable to hold payment state needed
+for the Apis."). The app is unchanged: app-lib's own `NetsPaymentProcessor` and `NetsClient` run, and both runners give
+every app on the stack `NetsPaymentSettings__BaseUrl` (`{origin}/localtest/api/nets/`) and a placeholder
+`NetsPaymentSettings__SecretApiKey` ([CONVENTIONS](../CONVENTIONS.md#what-the-app-runner-pushes)). The flow crosses the
+browser, which plain canned routes cannot do ([survey](../browser-tests/fakes/README.md), section 7): the app creates a
+payment, the browser goes to the hosted page, comes back to the `returnUrl` the app sent, and the app asks for the
+status.
+
+**The Payment API** (Payment API v1, the part app-lib 8 and 9 call; both lines send the same requests, v9's `returnUrl`
+without the `#`):
+
+| Endpoint (`localtest/api/nets/`, and for now the root) | What |
+| --- | --- |
+| `POST v1/payments` | Validates as Nets does what the app depends on: an `order` with at least one item (each with `reference`, `name`, `quantity`, `unit` and integer `unitPrice`, `grossTotalAmount`, `netTotalAmount`), an integer `amount` above 0 that is the sum of the items' `grossTotalAmount`, a three-letter `currency`, and a `checkout` with `integrationType` `HostedPaymentPage` and absolute `termsUrl` and `returnUrl` (`cancelUrl` optional). `400 {"errors": {"<field>": ["…"]}}` otherwise, Nets' format. `201 {paymentId, hostedPaymentPageUrl}`: a 32-hex id and `{origin}/localtest/api/nets/hostedpaymentpage/?pid={id}` (the app adds `&language=nb-NO`) |
+| `GET v1/payments/{id}` | `200 {payment: {…}}` in Nets' field names: `paymentId`, `summary` (`reservedAmount` and `chargedAmount` once paid, `{}` before: app-lib calls a payment paid when `chargedAmount` > 0), `consumer` (the one the app sent in `checkout.consumer`, a company's `contact` as `contactDetails`, email and phone number with the person or the contact; `{}` without one), `paymentDetails` (once paid `CARD`, `Visa`, Nets' test card `492500******0004`, `1230`), `orderDetails`, `checkout` (`url`: the hosted page, which app-lib requires; `cancelUrl`), `created`, `charges` (once paid: one charge of the full amount with the order items), `terminated`, `myReference` |
+| `PUT v1/payments/{id}/terminate` | `204`, also again (idempotent); `400` with `errors` for a paid payment (Nets terminates only a checkout that has not completed) |
+
+Every call needs a non-empty `Authorization` header (Nets' secret key, sent without a scheme): `401` otherwise. Any key
+is accepted; none is logged or kept. `404 {message, code, source}` for an unknown payment.
+
+**Why also at the root.** app-lib's `NetsClient` posts and gets with an absolute path (`"/v1/payments"`), which drops
+the base URL's path, and terminates with a relative one (`"v1/payments/{id}/terminate"`), which keeps it. So the same
+handlers answer at `localtest/api/nets/v1/payments…` and at `/v1/payments…`, and `v1` is refused as an app's org. The
+root goes when app-lib joins its paths relatively ([`../upstreaming/app-lib-payments.md`](../upstreaming/app-lib-payments.md)),
+as `/api/GetPlatformAccessToken` goes for the test tool. A dedicated subdomain (`nets.<host>`, at whose root the paths
+would work as at Nets) was not taken: it would add a name to every developer's hosts file and to `env up`'s check.
+
+**The hosted payment page**, `GET localtest/api/nets/hostedpaymentpage/?pid={id}`: the amount, the order reference,
+the merchant reference, the payer the app sent, the order lines (quantity, unit price, VAT, total) and the terms link,
+and three buttons with stable ids for a browser test:
+
+| Button | Does | Then |
+| --- | --- | --- |
+| `#nets-pay` | Charges the full amount (`POST …/hostedpaymentpage/{id}/pay`) | `302` to the payment's `returnUrl`, as Nets sends the browser back once the payment is completed; again: the same redirect, no second charge |
+| `#nets-cancel` | Shown only when the app sent a `cancelUrl`, as at Nets | `302` to `cancelUrl`; nothing is charged, and app-lib sees the payment as not paid (Nets has no "cancelled" state; the app starts a new payment when the user tries again, terminating this one) |
+| `#nets-fail` | A declined card | The page again with a notice (`#nets-notice`): the payer stays, as at Nets, and may pay or cancel |
+
+The state is in `#nets-state` (`data-state`: `created`, `paid`, `cancelled`, `failed`, `terminated`). A paid page has
+no buttons, only `#nets-return` back to the app; a terminated one says so. Nets appends no parameter to the URLs the
+browser goes back to (its documentation names none), and neither does the fake. The page is the front door's plain
+HTML, in English like its other pages; `language` is shown, not applied.
+
+**The state machine.** `created` → `paid` (the page or the inspection API), `cancelled`, `failed` or `terminated`
+(the app). `cancelled` and `failed` may still become `paid` (the payer goes back and pays) or `terminated`; `paid` and
+`terminated` are final. A repeat of the current state is "unchanged" (the same answer, no new charge); any other move
+from a final state is a conflict (`409` on the page and in the inspection API, `400` for terminate). Each payment
+takes its own lock, so concurrent presses charge once.
+
+**The state** is one process-wide, in-memory store, `NetsState.Payments` (a static `ConcurrentDictionary` by payment
+id), as the owner asked: no database and no file. It is **lost when the front door restarts** (`env down` and `env up`,
+a recreated container, an AppHost's restart); an app that then asks for an old payment gets `404`, and app-lib reports
+the payment as failed to retrieve. `DELETE localtest/api/nets/payments` clears it, as the emulated Events and
+Notifications logs are cleared (the front door has no stack-wide reset; `env reset` removes volumes, which this never
+used). The same in both modes, since it is the front door's own.
+
+**The inspection API** (`localtest/api/nets/`, anonymous), for tests:
+
+| Call | What |
+| --- | --- |
+| `GET payments` | Every payment, oldest first, as below |
+| `GET payments/{id}` | `paymentId`, `state`, `created`, `charged`, `terminated`, `amount` (øre), `currency`, `reference` (the order's), `myReference` (the instance guid app-lib sends), `orderLines` (as sent), `returnUrl`, `cancelUrl`, `termsUrl`, `hostedPaymentPageUrl`, `events` (each state change with its time and source: `nets-api`, `page`, `api`), `webhookDeliveries`, and `request`, the create request as sent (webhook secrets shown as `(hidden)`) |
+| `POST payments/{id}/outcome` with `{"outcome": "paid"}` (or `cancelled`, `failed`) | The outcome without the page, so an API-level test can pay: `200` with the payment; `409` when the state does not allow it; `400` for another outcome. Paying here delivers the webhooks as the page does |
+| `DELETE payments` | Clears every payment; `204` |
+
+**Webhooks.** When the create request has `notifications.webHooks`, the fake posts `{id, merchantId, timestamp, event,
+data: {paymentId, order}}` to each hook's `url` with its `authorization` as the `Authorization` header, in the
+background: `payment.created` on create, `payment.checkout.completed` and `payment.charge.created.v2` on payment. Each
+attempt is recorded (`webhookDeliveries`), the secret never logged. app-lib registers its
+`payment.checkout.completed` hook only outside `Development` (an `IsDevelopment()` gate, goal 4), so under the runners'
+default environment no app asks for one and the app learns the outcome from its own `GET` when the browser comes back.
+The hook's URL is on the public origin, which the front door reaches through the host gateway like any container.
+
+**Left out**, because app-lib does not call it: charges (`POST v1/payments/{id}/charges`; app-lib asks for `charge:
+true`), refunds, cancelling a reservation, `PUT …/orderitems`, `…/referenceinformation`, subscriptions, the embedded
+checkout (`integrationType` `EmbeddedCheckout` is refused), payment methods and their fees (accepted and kept, not
+applied), the payer typing consumer data on the page, the page's languages, the checkout's expiry, and the exact
+Nets error texts. A real Nets test card stays a manual check.
+
+**A browser test** (the browser-test library, [`../browser-tests/README.md`](../browser-tests/README.md)) can drive the
+page as it is; what the library would need, proposed and not built here (another branch owns the library):
+
+- an `action` step `pay` with an outcome (`paid`, `cancelled`, `declined`), which on the app's payment page presses the
+  app's pay button, waits for the navigation to `…/localtest/api/nets/hostedpaymentpage/`, presses `#nets-pay`,
+  `#nets-cancel` or `#nets-fail`, and waits for the browser to be back on the app (for `declined`: for `#nets-notice`);
+- an `expect` on the fake: the payment of the current instance (`GET localtest/api/nets/payments`, matched on
+  `myReference`, the instance guid) with its `state`, `amount`, `currency`, `reference` and `orderLines`;
+- `DELETE localtest/api/nets/payments` in the suite's setup when a test counts payments.
+
+Until then, the same with Playwright's own calls:
+
+```ts
+await page.getByRole('button', { name: /betal/i }).click();            // the app's payment page
+await page.waitForURL(/\/localtest\/api\/nets\/hostedpaymentpage\//);
+await expect(page.locator('#nets-amount')).toHaveText('1,250.00 NOK');
+await page.locator('#nets-pay').click();
+await page.waitForURL(/\/ttd\/nets-payment\//);                         // back on the app
+const payments = await (await page.request.get('/localtest/api/nets/payments')).json();
+const payment = payments.find((p) => p.myReference === instanceGuid);
+expect(payment.state).toBe('paid');
+expect(payment.orderLines.map((l) => l.name)).toEqual(['Behandlingsgebyr', 'Tilleggstjeneste']);
+```
+
+`tests/NetsTests.cs` covers the API as app-lib's client calls it (the absolute and relative paths), the validation,
+the 401s and 404s, the page and its redirects, the state machine with its repeats and conflicts, concurrent presses,
+the inspection API, the webhooks and the process-wide store; `../smoke/nets.sh` the same against a stack.
 
 ## Storage instances
 
