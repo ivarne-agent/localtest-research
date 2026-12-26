@@ -76,7 +76,7 @@ jobs:
         working-directory: localtest/aspire/samples/app
         run: |
           dotnet build -c Release AppHost/apphost.cs
-          dotnet build -c Release AppHost/apphost-minimal.cs
+          dotnet build -c Release AppHostMinimal/apphost.cs
           dotnet build -c Release App/App.csproj
           dotnet build -c Release App2/App2.csproj
       - name: Pack
