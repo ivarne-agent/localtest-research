@@ -175,7 +175,7 @@ export function generateAppSchema(baseSchema: Schema, appDir: string): AppSchema
       dataProps[dt.id] = { oneOf: [ref, FILE_PATH], description: `Form data type ${dt.id}: a partial document or a path to an XML or JSON file.` };
       storedProps[dt.id] = { oneOf: [ref, FILE_PATH], description: `The stored ${dt.id} document expected.` };
     } else {
-      const files = { type: 'array', items: { $ref: '#/$defs/relativeFile' }, description: `Attachment data type ${dt.id}: files to upload.` };
+      const files = { type: 'array', items: { $ref: '#/$defs/fileItem' }, description: `Attachment data type ${dt.id}: files to upload (a path, or {file, tag}).` };
       dataProps[dt.id] = files;
       attachmentProps[dt.id] = { type: 'array', items: { type: 'string' }, description: `File names stored as ${dt.id}.` };
       validationProps[dt.id] = { $ref: '#/$defs/messages', description: `Attachment data type ${dt.id}: the message(s) expected at its upload component.` };

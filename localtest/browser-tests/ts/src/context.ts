@@ -29,6 +29,8 @@ export interface RunContext {
   supplied: Map<string, Json>;
   /** Per attachment data type: the file names uploaded so far. */
   uploaded: Map<string, string[]>;
+  /** Per attachment data type: the tags chosen for uploaded files, by file name. */
+  uploadedTags: Map<string, { name: string; tag: string }[]>;
   /** Per data type: paths the data-driven fill found no visible component for, with the reason. */
   unfilled: Map<string, Map<string, string>>;
   timeoutMs: number;

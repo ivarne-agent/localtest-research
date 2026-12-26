@@ -22,7 +22,8 @@
         "components": [
           { "id": "farge", "type": "Checkboxes", "dataModelBindings": { "simpleBinding": "root.farger" } },
           { "id": "navn-igjen", "type": "Input", "dataModelBindings": { "simpleBinding": "root.navn" } },
-          { "id": "adresse", "type": "Address", "dataModelBindings": { "address": "root.gate", "zipCode": "root.postnr" } }
+          { "id": "adresse", "type": "Address", "dataModelBindings": { "address": "root.gate", "zipCode": "root.postnr" } },
+          { "id": "kart", "type": "Map", "dataModelBindings": { "simpleBinding": "root.posisjon" } }
         ]
       }
     ]
@@ -53,8 +54,13 @@
     },
     {
       "name": "a type the fill does not operate",
-      "dataType": "model", "field": "root.gate",
-      "expected": [{ "componentId": "adresse", "page": "side2", "groups": [], "fillable": false }]
+      "dataType": "model", "field": "root.posisjon",
+      "expected": [{ "componentId": "kart", "page": "side2", "groups": [], "fillable": false }]
+    },
+    {
+      "name": "a component with several bindings is a candidate for each (Address)",
+      "dataType": "model", "field": "root.postnr",
+      "expected": [{ "componentId": "adresse", "page": "side2", "groups": [], "fillable": true }]
     },
     { "name": "nothing bound", "dataType": "model", "field": "root.ukjent", "expected": [] }
   ],

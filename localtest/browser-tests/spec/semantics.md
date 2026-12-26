@@ -53,7 +53,8 @@ opened in the app frontend on that task. Then, for each entry of `data`, in the 
 
 - **Attachment data type** (a list of files): the files (paths relative to the test file's folder) are uploaded with the
   upload component for that data type (a `FileUpload` or `FileUploadWithTag` whose `id` is the dataTypeId), on its page.
-  Their file names are added to the uploaded names.
+  Their file names are added to the uploaded names. An item `{ "file", "tag" }` also chooses the tag option with that
+  value for the file and saves it; the stored check then also requires the stored file to carry that tag.
 - **Form data type** (a document): the document (inline, or read from an `.xml` or `.json` file) is merged onto the
   supplied document ([Merging](#merging)) and filled into the form ([Driving the form](#driving-the-form)). Only the
   leaves of this step's document are filled; earlier values stay as they are.
@@ -159,13 +160,15 @@ Fixtures: `compare.json` (`"mode": "exact"` for the exhaustive comparison).
 
 For a field of a data type in a task, the **candidates** are the components in the task's layout set with a
 `dataModelBindings` entry (any key) whose target is that field and data type, in page order (the layout settings'
-`pages.order`, else file name order) and then layout order. A binding is either a field text, whose data type is the
+`pages.order`, or the `order` lists of `pages.groups` one after the other, else file name order) and then layout order. A binding is either a field text, whose data type is the
 layout set's `defaultDataType`, or `{ "field", "dataType" }` (`dataType` defaulting likewise). `RepeatingGroup`
 components are not candidates for fields (their `group` binding names a list). Each candidate carries the repeating
 groups around it, outermost first, found through `children` (a `n:` prefix in a child reference is ignored).
 
 A candidate is **fillable** when its type is one of `Input`, `TextArea`, `Dropdown`, `RadioButtons`, `Checkboxes`,
-`Datepicker`, `MultipleSelect` (compared without case) and it is not `readOnly: true`. Only candidates with as many
+`Datepicker`, `MultipleSelect`, `TimePicker`, `Address`, `PersonLookup`, `OrganisationLookup`, `OrganizationLookup`
+(compared without case) and it is not `readOnly: true`. A candidate carries the `dataModelBindings` key it is bound
+with (`zipCode` of an `Address`). Only candidates with as many
 groups around them as the path has indices are used. Fixtures: `resolve.json` (`resolve`).
 
 ## Driving the form
@@ -182,8 +185,14 @@ group's add button; any later row fails); the component's id in the row is `<id>
 nested). When no candidate is visible, the leaf is not filled (`no visible component for <path>`). That is not a
 failure by itself: the stored check decides.
 
-How a value is entered, per type: the text of the value (`Input`, `TextArea`); `YYYY-MM-DD` typed in the date format
-the frontend shows (`Datepicker`); the option whose value is the value's text (`Dropdown`, `RadioButtons`); each
+How a value is entered, per type: the text of the value (`Input`, `TextArea`); `YYYY-MM-DD` typed in the
+component's `format` (day, month and year tokens such as `DD/MM/YYYY` or `dd.MM.yyyy`), else `DD.MM.YYYY`
+(`Datepicker`); `HH:mm` or `HH:mm:ss` as hours, minutes and seconds (`TimePicker`); the input of the binding key
+(`address`, `careOf`, `zipCode`, `houseNumber`; `postPlace` is looked up by the frontend from the zip code and only
+compared) (`Address`); for a lookup only the key binding is entered (`ssn` of a `PersonLookup`, with the supplied
+`lastName`, else the last word of `fullName`, as the surname the lookup requires; `orgnr` of an
+`OrganisationLookup`) and the search started, after which the frontend sets the other bindings from the registry, so
+their supplied values are compared, not entered; the option whose value is the value's text (`Dropdown`, `RadioButtons`); each
 option whose value is in the list, or in the comma-separated text, checked and the rest unchecked (`Checkboxes`,
 `MultipleSelect`). An option that does not exist fails the step. `null` clears a text field.
 

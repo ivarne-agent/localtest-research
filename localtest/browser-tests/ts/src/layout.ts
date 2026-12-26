@@ -29,7 +29,14 @@ export interface LayoutSet {
 /** Component types the data-driven fill knows how to operate, compared case-insensitively. */
 export const FILLABLE_TYPES = [
   'Input', 'TextArea', 'Dropdown', 'RadioButtons', 'Checkboxes', 'Datepicker', 'MultipleSelect',
+  'TimePicker', 'Address', 'PersonLookup', 'OrganisationLookup', 'OrganizationLookup',
 ];
+
+/**
+ * The binding of a lookup component that starts the lookup; its other bindings are set by the frontend from the
+ * registry's answer, so they are not entered (the stored check compares them).
+ */
+export const LOOKUP_KEY: Record<string, string> = { personlookup: 'ssn', organisationlookup: 'orgnr', organizationlookup: 'orgnr' };
 const GROUP_TYPES = ['RepeatingGroup'];
 
 export function isType(c: Component, ...types: string[]): boolean {

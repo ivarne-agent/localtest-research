@@ -186,10 +186,34 @@
     },
     "files": {
       "type": "array",
-      "description": "Files for an attachment data type, each relative to the test file's folder.",
+      "description": "Files for an attachment data type, each relative to the test file's folder: a path, or {\"file\", \"tag\"} to also choose the file's tag (an upload component with tags, FileUploadWithTag).",
       "items": {
-        "$ref": "#/$defs/relativeFile"
+        "$ref": "#/$defs/fileItem"
       }
+    },
+    "fileItem": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/relativeFile"
+        },
+        {
+          "type": "object",
+          "required": [
+            "file"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/relativeFile"
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The value of the tag option to choose for this file."
+            }
+          }
+        }
+      ]
     },
     "dataMap": {
       "type": "object",

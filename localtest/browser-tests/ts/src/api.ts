@@ -6,7 +6,7 @@ export interface Instance {
   id: string;
   instanceOwner: { partyId: string };
   process?: { currentTask?: { elementId: string } | null; ended?: string | null } | null;
-  data: { id: string; dataType: string; filename?: string | null; contentType?: string }[];
+  data: { id: string; dataType: string; filename?: string | null; contentType?: string; tags?: string[] | null }[];
 }
 
 export interface ValidationIssue {

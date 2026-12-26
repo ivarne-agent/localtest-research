@@ -181,12 +181,14 @@ and a C# runner would use any 2020-12 validator (JsonSchema.Net, for example).
 
 Found on the proving app and by resolving every binding of 59 v9 apps' layouts; use `fill`/`click` for these:
 
-- Attachment **tags** (`FileUpload` with `optionsId`, `FileUploadWithTag`): files are uploaded, tags are not set.
-- Component types not filled from data: `Address`, `Likert`, `List`, `TimePicker`, `Map`, the lookups
-  (`PersonLookup`, `OrganisationLookup`), custom components; read-only components are never filled. About 25 % of the
-  bindings in those apps are on such components or read-only.
+- Filled from data since the app-test round of 2026-12-26: `TimePicker` (`HH:mm`), `Address` (each binding's input;
+  `postPlace` comes from the zip code), `PersonLookup` and `OrganisationLookup` (the key binding is typed and searched;
+  the registry's answer sets the rest), a `Datepicker`'s own `format`, and attachment tags (`{ "file", "tag" }`).
+- Component types not filled from data: `Likert`, `List`, `Map`, custom components (`Custom`, web components),
+  `BrokerFileTransfer`; read-only components are never filled.
 - Repeating group rows are filled in order; a row cannot be skipped. Rows are never removed (lists merge by index).
-- Upload components inside repeating group rows are not found (only a top-level upload whose id is the data type).
+- Upload components inside repeating group rows are not found (only a top-level upload whose id is the data type, or
+  whose `dataTypeId` is).
 
 ## How it is built
 

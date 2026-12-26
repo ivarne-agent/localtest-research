@@ -32,6 +32,18 @@ export function isFormDataType(dt: DataType): boolean {
   return !!dt.appLogic?.classRef;
 }
 
+interface PageSettings {
+  order?: string[];
+  /** Page groups (navigation groups): their `order` lists one after the other are the page order. */
+  groups?: { order?: string[] }[];
+}
+
+export function pageOrder(pages: PageSettings | undefined): string[] | undefined {
+  if (pages?.order?.length) return pages.order;
+  const fromGroups = (pages?.groups ?? []).flatMap((g) => g.order ?? []);
+  return fromGroups.length ? fromGroups : undefined;
+}
+
 function pagesFrom(order: string[] | undefined, layouts: Record<string, unknown>): Page[] {
   const names = order && order.length ? order : Object.keys(layouts);
   return names
@@ -67,7 +79,7 @@ export class DirectorySource implements AppSource {
   private loadSet(folder: string, id: string, dataType?: string): LayoutSet {
     const dir = path.join(this.app, 'ui', folder);
     const settings = existsSync(path.join(dir, 'Settings.json'))
-      ? (this.read(path.join('ui', folder, 'Settings.json')) as { pages?: { order?: string[] }; defaultDataType?: string })
+      ? (this.read(path.join('ui', folder, 'Settings.json')) as { pages?: PageSettings; defaultDataType?: string })
       : {};
     const layouts: Record<string, unknown> = {};
     const ldir = path.join(dir, 'layouts');
@@ -76,7 +88,7 @@ export class DirectorySource implements AppSource {
         layouts[f.slice(0, -5)] = this.read(path.join('ui', folder, 'layouts', f));
       }
     }
-    return { id, defaultDataType: settings.defaultDataType ?? dataType, pages: pagesFrom(settings.pages?.order, layouts) };
+    return { id, defaultDataType: settings.defaultDataType ?? dataType, pages: pagesFrom(pageOrder(settings.pages), layouts) };
   }
   async layoutSet(taskId: string): Promise<LayoutSet | undefined> {
     const setsFile = path.join(this.app, 'ui', 'layout-sets.json');
@@ -132,9 +144,9 @@ export class HttpSource implements AppSource {
     if (layouts.status !== 200 || !layouts.body) return undefined;
     // Served as text (the app passes the file through), so it may need parsing; comments are allowed in it.
     const rawSettings = settings.status === 200 ? settings.body : {};
-    const s = (typeof rawSettings === 'string' ? parseJsonc(rawSettings) : rawSettings) as { pages?: { order?: string[] }; defaultDataType?: string };
+    const s = (typeof rawSettings === 'string' ? parseJsonc(rawSettings) : rawSettings) as { pages?: PageSettings; defaultDataType?: string };
     const body = typeof layouts.body === 'string' ? (parseJsonc(layouts.body) as Record<string, unknown>) : (layouts.body as Record<string, unknown>);
-    return { id: taskId, defaultDataType: s?.defaultDataType ?? dataType, pages: pagesFrom(s?.pages?.order, body) };
+    return { id: taskId, defaultDataType: s?.defaultDataType ?? dataType, pages: pagesFrom(pageOrder(s?.pages), body) };
   }
 }
 

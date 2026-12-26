@@ -177,7 +177,7 @@ async function runOne(browser: Browser, t: TestFile, opts: RunOptions): Promise<
     opts.log(`     app-lib ${meta.altinnNugetVersion ?? '?'} → driver ${driver.name}${dk.note ? ` (${dk.note})` : ''}; layouts from ${model.source.describe()}`);
     const ctx: RunContext = {
       origin: opts.origin, appId: t.doc.app, appBase, testDir: path.dirname(t.file), model, browser, context, page, driver,
-      driverOptions, supplied: new Map(), uploaded: new Map(), unfilled: new Map(), timeoutMs: opts.timeoutMs, notes: [],
+      driverOptions, supplied: new Map(), uploaded: new Map(), uploadedTags: new Map(), unfilled: new Map(), timeoutMs: opts.timeoutMs, notes: [],
     };
     for (const [i, step] of t.doc.steps.entries()) {
       const h = handlerFor(step.type);

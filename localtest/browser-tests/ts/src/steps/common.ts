@@ -23,6 +23,7 @@ export async function createInstance(ctx: RunContext): Promise<Instance> {
   ctx.instance = await api.createInstance(ctx.user!.partyId);
   ctx.supplied.clear();
   ctx.uploaded.clear();
+  ctx.uploadedTags.clear();
   ctx.unfilled.clear();
   ctx.notes.push(`instance ${ctx.instance.id}`);
   return ctx.instance;
@@ -121,6 +122,13 @@ export async function checkStored(ctx: RunContext, expected: Map<string, Json>, 
       const stored = (await refreshInstance(ctx)).data.filter((d) => d.dataType === dt).map((d) => d.filename ?? '');
       const a = [...stored].sort().join(', '), b = [...names].sort().join(', ');
       if (a !== b) problems.push(`${dt}: expected attachments [${b}], stored [${a}]`);
+      const elements = (await refreshInstance(ctx)).data.filter((d) => d.dataType === dt);
+      for (const { name, tag } of ctx.uploadedTags.get(dt) ?? []) {
+        const withName = elements.filter((d) => d.filename === name);
+        if (withName.length && !withName.some((d) => (d.tags ?? []).includes(tag))) {
+          problems.push(`${dt}: ${name}: expected tag ${JSON.stringify(tag)}, stored ${JSON.stringify(withName.map((d) => d.tags ?? []))}`);
+        }
+      }
     }
     if (problems.length === 0) return;
     await new Promise((r) => setTimeout(r, 500));

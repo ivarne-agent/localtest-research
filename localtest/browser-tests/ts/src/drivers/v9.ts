@@ -5,10 +5,34 @@ import type { Driver, DriverOptions, ErrorReportEntry, FillHints } from './drive
 
 const css = (s: string) => s.replace(/(["\\])/g, '\\$1');
 
-export function isoToDisplayDate(v: string): string {
+/**
+ * `YYYY-MM-DD` as typed into a Datepicker: in the component's `format` (`DD/MM/YYYY`, `dd.MM.yyyy`, `MM/DD/YYYY`; day,
+ * month and year tokens in either case), else `DD.MM.YYYY`, the frontend's default for nb.
+ */
+export function isoToDisplayDate(v: string, format?: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
-  return m ? `${m[3]}.${m[2]}.${m[1]}` : v;
+  if (!m) return v;
+  const f = typeof format === 'string' && /y{2,4}/i.test(format) ? format : 'DD.MM.YYYY';
+  return f.replace(/y{4}|y{2}|d{1,2}|M{1,2}/gi, (tok) => {
+    const k = tok[0].toLowerCase();
+    if (k === 'y') return tok.length === 2 ? m[1].slice(2) : m[1];
+    if (k === 'd') return m[3];
+    return m[2];
+  });
 }
+
+/** `HH:mm` or `HH:mm:ss` (24 h) → its parts. */
+export function timeParts(v: string): string[] {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(v.trim());
+  if (!m) throw new Error(`time ${JSON.stringify(v)} is not HH:mm or HH:mm:ss`);
+  return [m[1].padStart(2, '0'), m[2], ...(m[3] ? [m[3]] : [])];
+}
+
+/** Address binding key → the input's id prefix in the frontend. */
+const ADDRESS_INPUT: Record<string, string> = {
+  address: 'address_address_', careOf: 'address_care_of_', zipCode: 'address_zip_code_', postPlace: 'address_post_place_',
+  houseNumber: 'address_house_number_',
+};
 
 function valueList(v: Json): string[] {
   if (Array.isArray(v)) return v.map((x) => String(x));
@@ -154,8 +178,22 @@ export class V9Driver implements Driver {
       await input.click();
       await input.press('ControlOrMeta+a');
       await input.press('Backspace');
-      if (value) await input.pressSequentially(isoToDisplayDate(String(value)));
+      if (value) await input.pressSequentially(isoToDisplayDate(String(value), hints?.component?.format as string | undefined));
       await input.blur();
+    } else if (t === 'timepicker') {
+      await this.fillTime(id, root, value);
+    } else if (t === 'address') {
+      const prefix = ADDRESS_INPUT[hints?.bindingKey ?? ''];
+      if (!prefix) throw new Error(`${id}: Address has no input for binding ${hints?.bindingKey}`);
+      const input = this.page.locator(`#${css(prefix + id)}`);
+      if (!(await input.isEditable())) {
+        // postPlace is read-only: the frontend looks it up from the zip code.
+        return;
+      }
+      await input.fill(value === null ? '' : String(value));
+      await input.blur();
+    } else if (t === 'personlookup' || t === 'organisationlookup' || t === 'organizationlookup') {
+      await this.lookup(t, id, root, value, hints);
     } else if (t === 'dropdown' || t === 'multipleselect') {
       const input = this.page.locator(`#${css(id)}`);
       for (const v of valueList(value)) {
@@ -192,7 +230,72 @@ export class V9Driver implements Driver {
     this.lastActivity = Date.now();
   }
 
-  async upload(componentId: string, files: string[]): Promise<void> {
+  /** TimePicker: one text input (older frontends) gets `HH:mm`; segment inputs (hours, minutes, seconds) get a part each. */
+  private async fillTime(id: string, root: Locator, value: Json): Promise<void> {
+    const inputs = root.locator('input:not([type=hidden])');
+    const n = await inputs.count();
+    const text = value === null ? '' : String(value);
+    if (n <= 1) {
+      const input = n ? inputs.first() : this.page.locator(`#${css(id)}`);
+      await input.click();
+      await input.press('ControlOrMeta+a');
+      await input.press('Backspace');
+      if (text) await input.pressSequentially(text);
+      await input.blur();
+      return;
+    }
+    const parts = text ? timeParts(text) : [];
+    for (let i = 0; i < n; i++) {
+      const seg = inputs.nth(i);
+      await seg.click();
+      await seg.press('ControlOrMeta+a');
+      await seg.press('Backspace');
+      if (parts[i] !== undefined) await seg.pressSequentially(parts[i]);
+    }
+    await inputs.nth(n - 1).blur();
+  }
+
+  /**
+   * A person or organisation lookup: the key binding (ssn, orgnr) is typed, with the surname for a person (the
+   * supplied lastName, else the last word of fullName), and the search button pressed; the frontend then sets the
+   * other bindings from the registry. A value for another binding is not entered.
+   */
+  private async lookup(t: string, id: string, root: Locator, value: Json, hints?: FillHints): Promise<void> {
+    const key = t === 'personlookup' ? 'ssn' : 'orgnr';
+    if (hints?.bindingKey !== key) return;
+    if (value === null || value === '') {
+      const clear = root.locator('button').nth(1);
+      if (await clear.isVisible().catch(() => false)) await clear.click();
+      return;
+    }
+    await this.page.locator(`#${css(id)}_${key}`).fill(String(value));
+    if (t === 'personlookup') {
+      const s = hints.siblings ?? {};
+      const surname = s.lastName ?? (typeof s.fullName === 'string' ? s.fullName.trim().split(/\s+/).pop() : undefined);
+      if (!surname) throw new Error(`${id}: a person lookup needs the surname: supply lastName or fullName beside ssn`);
+      await this.page.locator(`#${css(id)}_name`).fill(String(surname));
+    }
+    await root.locator('button').first().click();
+    this.lastActivity = Date.now();
+    // Found: the key input turns read-only or is replaced by the result; not found: an error is shown and the stored
+    // check reports the binding. Either way, wait for the answer.
+    await this.page.waitForLoadState('networkidle', { timeout: this.opts.timeoutMs }).catch(() => undefined);
+    await this.page
+      .waitForFunction((sel) => {
+        const el = document.querySelector(sel) as HTMLInputElement | null;
+        return !el || el.readOnly || el.disabled;
+      }, `[id="${id}_${key}"]`, { timeout: 5000 })
+      .catch(() => undefined);
+  }
+
+  async upload(componentId: string, files: string[], tags?: (string | undefined)[]): Promise<void> {
+    if (tags?.some((x) => x !== undefined)) {
+      for (const [i, f] of files.entries()) {
+        await this.upload(componentId, [f]);
+        if (tags[i] !== undefined) await this.chooseTag(componentId, tags[i]!);
+      }
+      return;
+    }
     const before = await this.page.locator(`[data-componentid="${css(componentId)}"] [data-testid="status-success"]`).count();
     await this.page.locator(`input[type=file]#${css(componentId)}`).setInputFiles(files);
     this.lastActivity = Date.now();
@@ -203,6 +306,25 @@ export class V9Driver implements Driver {
         { timeout: this.opts.timeoutMs },
       )
       .catch(() => undefined);
+  }
+
+  /** The open edit window of the file just uploaded: choose the tag option, save, and wait for the window to close. */
+  private async chooseTag(componentId: string, tag: string): Promise<void> {
+    const root = this.comp(componentId);
+    const input = root.locator('input[id^="attachment-tag-dropdown-"]').last();
+    await input.waitFor({ timeout: this.opts.timeoutMs }).catch(() => {
+      throw new Error(`${componentId}: no tag choice was shown after the upload (is it a FileUploadWithTag?)`);
+    });
+    await input.click();
+    const opt = root.locator(`u-option[value="${css(tag)}"], [role="option"][value="${css(tag)}"], [role="option"][data-value="${css(tag)}"]`).first();
+    await opt.waitFor({ state: 'attached', timeout: this.opts.timeoutMs }).catch(() => {
+      throw new Error(`${componentId}: no tag option with value ${JSON.stringify(tag)}`);
+    });
+    await opt.click();
+    const save = root.locator('button[id^="attachment-save-tag-button-"]').last();
+    await save.click();
+    this.lastActivity = Date.now();
+    await save.waitFor({ state: 'detached', timeout: this.opts.timeoutMs }).catch(() => undefined);
   }
 
   async componentMessages(componentId: string): Promise<string[]> {

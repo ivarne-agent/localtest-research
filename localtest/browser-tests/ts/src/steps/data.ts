@@ -2,8 +2,8 @@
 import path from 'node:path';
 import { isFormDataType } from '../app.ts';
 import type { RunContext } from '../context.ts';
-import { mergeDocuments, type Json } from '../document.ts';
-import { findAttachmentComponent, findSubmitButton, indexedId, type LayoutSet } from '../layout.ts';
+import { getPath, isObject, mergeDocuments, type Json } from '../document.ts';
+import { bindingTargets, findAttachmentComponent, findSubmitButton, indexedId, type LayoutSet } from '../layout.ts';
 import { planFill, type FillOp } from '../plan.ts';
 import { registerStep, type Step } from '../registry.ts';
 import {
@@ -22,6 +22,24 @@ interface DataStep extends Step {
     text?: string[];
     process?: string;
   };
+}
+
+/** A field without indices → its path in the given rows: `a.list.x` in rows [2] of group `a.list` → `a.list[2].x`. */
+function withRows(field: string, groupFields: string[], rows: number[]): string {
+  let out = field;
+  groupFields.forEach((g, k) => {
+    if (rows[k] !== undefined && (out === g || out.startsWith(`${g}.`))) out = `${g}[${rows[k]}]${out.slice(g.length)}`;
+  });
+  return out;
+}
+
+interface FileItem {
+  file: string;
+  tag?: string;
+}
+
+function isFileList(v: Json): v is (string | { file: string; tag?: string })[] {
+  return Array.isArray(v) && v.every((x) => typeof x === 'string' || (isObject(x) && typeof x.file === 'string'));
 }
 
 function markUnfilled(ctx: RunContext, dt: string, p: string, why: string): void {
@@ -48,7 +66,13 @@ async function fillOne(ctx: RunContext, task: string, set: LayoutSet, dt: string
     const id = indexedId(c.componentId, op.rows);
     if (!(await ctx.driver.isVisible(id))) continue;
     const def = set.pages[c.pageIndex].components[c.componentIndex];
-    await ctx.driver.fill(c.componentType, id, op.value, { component: def });
+    // The supplied values of the component's other bindings, at the same rows (a person lookup needs the surname).
+    const siblings: Record<string, Json | undefined> = {};
+    for (const b of bindingTargets(def, set.defaultDataType)) {
+      if (b.key === c.bindingKey || b.dataType !== dt) continue;
+      siblings[b.key] = getPath(ctx.supplied.get(dt), withRows(b.field, c.groups.map((g) => g.field), op.rows));
+    }
+    await ctx.driver.fill(c.componentType, id, op.value, { component: def, bindingKey: c.bindingKey, siblings });
     ctx.unfilled.get(dt)?.delete(op.path);
     return;
   }
@@ -67,12 +91,17 @@ registerStep<DataStep>({
 
     for (const [dt, value] of Object.entries(s.data)) {
       const meta = await ctx.model.dataType(dt);
-      if (Array.isArray(value) && value.every((v) => typeof v === 'string') && !isFormDataType(meta)) {
+      if (isFileList(value) && !isFormDataType(meta)) {
         const comp = findAttachmentComponent(set, dt);
         if (!comp) fail(`no upload component for attachment data type ${dt} in task ${s.task}`);
         await ctx.driver.gotoPage(s.task, comp.page);
-        const files = (value as string[]).map((f) => path.resolve(ctx.testDir, f));
-        await ctx.driver.upload(comp.componentId, files);
+        const items: FileItem[] = value.map((x) => (typeof x === 'string' ? { file: x } : (x as unknown as FileItem)));
+        const files = items.map((x) => path.resolve(ctx.testDir, x.file));
+        const tags = items.map((x) => x.tag);
+        await ctx.driver.upload(comp.componentId, files, tags.some((x) => x !== undefined) ? tags : undefined);
+        for (const x of items) {
+          if (x.tag !== undefined) ctx.uploadedTags.set(dt, [...(ctx.uploadedTags.get(dt) ?? []), { name: path.basename(x.file), tag: x.tag }]);
+        }
         ctx.uploaded.set(dt, [...(ctx.uploaded.get(dt) ?? []), ...files.map((f) => path.basename(f))]);
         continue;
       }

@@ -12,6 +12,10 @@ export interface ErrorReportEntry {
 export interface FillHints {
   /** The component's layout definition, for type-specific details (formatting, options). */
   component?: Record<string, unknown>;
+  /** The dataModelBindings key the value is for (components with several bindings: Address, the lookups). */
+  bindingKey?: string;
+  /** The supplied values of the component's other bindings, by key (a person lookup needs the surname beside the ssn). */
+  siblings?: Record<string, Json | undefined>;
 }
 
 export interface Driver {
@@ -29,7 +33,8 @@ export interface Driver {
   /** Close the group row editors that are open, keeping what was entered. */
   closeRows(): Promise<void>;
   fill(componentType: string, componentId: string, value: Json, hints?: FillHints): Promise<void>;
-  upload(componentId: string, files: string[]): Promise<void>;
+  /** Upload files with an upload component; with `tags`, choose each file's tag (FileUploadWithTag, FileUpload with optionsId). */
+  upload(componentId: string, files: string[], tags?: (string | undefined)[]): Promise<void>;
   /** The validation messages shown at a component. */
   componentMessages(componentId: string): Promise<string[]>;
   /** The error report shown after a failed submit, null when none is shown. */
