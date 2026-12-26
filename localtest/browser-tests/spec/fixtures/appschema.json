@@ -5,7 +5,7 @@
     { "name": "partial document: required and constraints do not apply", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": { "Innledning": { "Alder": 12 } }, "vedlegg": ["files/a.pdf"] } }] } },
     { "name": "null clears a field", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": { "Innledning": { "Navn": null } } } }] } },
     { "name": "a document file path", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": "data/m.xml" }, "expect": { "stored": { "model": "expected/m.json" } } }] } },
-    { "name": "validation keys: plain and indexed paths", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": {}, "expect": { "validation": { "model": { "Innledning.Alder": "for ung", "Rader[3].Tekst": ["a", "b"] } } } }] } }
+    { "name": "validation keys: plain and indexed paths", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": {}, "expect": { "validation": { "model": { "Innledning.Alder": "for ung", "Rader[3].Merknad": ["a", "b"] } } } }] } }
   ],
   "invalid": [
     { "name": "misspelt model field", "errorAt": "/steps/0/data/model/Innledning", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": { "Innledning": { "Navnn": "Ola" } } } }] } },

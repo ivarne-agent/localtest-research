@@ -17,6 +17,6 @@
         "Alder": { "type": "integer", "minimum": 18 }
       }
     },
-    "Rad": { "type": "object", "properties": { "Tekst": { "type": "string", "pattern": "^[A-Z]" } } }
+    "Rad": { "type": "object", "properties": { "Merknad": { "type": "string", "pattern": "^[A-Z]" } } }
   }
 }
