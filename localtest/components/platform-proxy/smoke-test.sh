@@ -184,7 +184,9 @@ PY
     "[v for k, v in d['headers'] if k.lower() == 'ocp-apim-subscription-key'] == ['localtest'] and not [k for k, v in d['headers'] if k.lower().startswith('l5d-')]" <"$T/captured.json"
   local token mock
   token=$(python3 -c 'import json,sys; print(next(v for k, v in json.load(open(sys.argv[1]))["headers"] if k.lower() == "platformaccesstoken"))' "$T/captured.json")
-  mock=$(curl -s -u localtest:localtest "$BASE/mockporten/api/GetPlatformAccessToken?env=localtest&app=$APP&org=$ORG" | tr -d '"')
+  # The test tool's generator issues as platform or ttd only; the header (kid, x5t) is the certificate's, the same for
+  # every issuer.
+  mock=$(curl -s -u localtest:localtest "$BASE/mockporten/api/GetPlatformAccessToken?env=localtest&app=$APP&org=ttd" | tr -d '"')
   echo "     the minted token's header: $(jwt_part "$token" 0)"
   echo "     the minted token's claims: $(jwt_part "$token" 1)"
   jwt_part "$token" 1 | check "its claims: iss $ORG, urn:altinn:app $APP, aud platform.altinn.no, valid 5 minutes" \
