@@ -43,6 +43,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 72 | [Browser tests for apps](#72-browser-tests-for-apps) | in progress (landed on main at `ea6f1089`; the owner's requirements of 2026-12-26 in section 72): 4 of 4 tests pass on `expression-validation-test` once the app gets its frontend from app-dist; the PDF text check loses `l` (Inter `cv05`); v8 driver, `action`, `fill` and `click` never run; not wired into studioctl or Aspire | medium | yes |
 | 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | unapproved (found 2026-12-26 by task 72): a v9 service task whose first attempt fails never recovers on Storage `2db1d2d` | medium | yes |
 | 74 | [A Nets Easy fake in the front door](#74-a-nets-easy-fake-in-the-front-door) | in progress (2026-12-26; the owner: "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global variable to hold payment state needed for the Apis."): built on branch `nets-fake`, not pushed; needs an images build and a pin before a stack without `--dev-localtest` has it; see section 72 | medium | yes |
+| 75 | [Test data with invalid check digits](#75-test-data-with-invalid-check-digits) | approved in principle, not started (the owner, 2026-12-26: "Seems like we need 2, but that ends up being a task for later"): the Register replaces an invalid number with the nearest valid one at load instead of skipping the party | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -623,6 +624,29 @@ has no Nets checks, `smoke/nets.sh` is them.
   README, "Nets Easy"); the library is another branch's.
 - The owner's decisions: every app gets the Nets settings (not only one with a payment task); the root `/v1/payments`
   until app-lib joins its paths relatively (or a `nets.` subdomain instead); the webhook's `IsDevelopment()` gate.
+
+## 75. Test data with invalid check digits
+
+Found 2026-12-26 by task 72: 32 of the 47 `testData.json` files in the downloaded v9 apps hold at least one national
+identity number or organisation number that fails the mod-11 check (15 distinct values; about half are the old
+localtest's built-in users and organisations copied from the docs example). The loader skips such a party
+(`components/register/fakes/Altinn.Register.Localtest/Persistence/RegisterStore.cs`, the two `TryParse` sites), so the
+app has no users to sign in as. It blocked 10 of the 35 apps task 72 tried.
+
+Decided route: substitute at load. An invalid number becomes the nearest valid one by the seed's rule
+(`components/register/testdata/README.md`, "Identifier mapping"; `01039012345` becomes `01839012345`), with a load
+warning and the old-to-new mapping listed in `GET register/api/localtest/apps`. No vendored code changes, and it keeps
+working with the published production images.
+
+Rejected route: accepting the numbers as written. The check is in `Altinn.Register.Contracts`, which Authentication,
+Authorization, Access Management, its UI and Profile take as a NuGet package, and Access Management, the PEP library,
+Correspondence and Dialogporten have their own mod-11 code. It would need a directive or a package override in every
+service and cannot work with production images (goal 1).
+
+To do first: count the apps whose own code or tests depend on the exact invalid number (prefill shows the new number;
+a comparison against a hard-coded number fails). Then: the substitution with its clash handling (the new number must
+not be another party's), the mapping in the localtest API, the browser-test library resolving a user by the number in
+the app's file, `testdata/README.md` and the Register README.
 
 ## Open follow-ups of done tasks
 
