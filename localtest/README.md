@@ -11,7 +11,7 @@ runner sets) are in [`CONVENTIONS.md`](CONVENTIONS.md).
 
 **Two runtimes, one manifest.** The stack runs under studioctl (`studioctl env up -r localtest-v2`, [Run it](#run-it))
 or as container resources of a .NET Aspire AppHost through the hosting package
-[`aspire/Altinn.App.Aspire/`](aspire/Altinn.App.Aspire/README.md) (`AddAltinnLocaltest()` or `AddAltinnLocaltestMinimal()`, `AddAltinnApp<T>()`). Both
+[`aspire/Altinn.App.Aspire/`](aspire/Altinn.App.Aspire/README.md) (`AddAltinnLocaltest()` or `AddAltinnLocaltestMinimal()`, `AddAltinnApp()`). Both
 are thin loaders of the [manifest](studioctl/src/cli/internal/localtestv2/manifest/README.md): the same containers,
 environment, `services__*` variables, volumes and certificate, and the localtest container as the front door, the only
 published port (8000 onto its 8080). Routes, the `503` pages and the app registration therefore behave the same under
@@ -42,7 +42,7 @@ port 8000.
 | `localtest/` | The localtest app (C#, Native AOT): the front door in both runtimes (routes by host and path prefix to the services by name, the `503` pages, the app registration that routes and provisions an app, the frontend dev server's route, `Secure` removed from an app's cookies; [`CONVENTIONS.md`](CONVENTIONS.md#the-front-door)), the fake ID-porten (test-user picker, end-session endpoint) and Maskinporten that production Authentication trusts, the old localtest's start page and `/Home` test helpers, and a headless code-flow helper (`localtest/api/authentication/token`) for production Authentication's OIDC tokens with `pid` |
 | `testdata/` | The `testData.json` format the stack reads (the Register's seed and every app's file): field reference, consumers, merge rules and the JSON Schema `test-users.schema.v3.json` |
 | `certs/` | The shared test certificate apps and components sign platform access tokens with; the components validate them with the production token handlers |
-| `aspire/Altinn.App.Aspire/` | The Aspire hosting package: the manifest's containers as persistent containers of an AppHost, `AddAltinnApp<Projects.App>(localtest)` with `studioctl run`'s environment and the front-door registration; published to GitHub Packages by `.github/workflows/aspire-package.yml` |
+| `aspire/Altinn.App.Aspire/` | The Aspire hosting package: the manifest's containers as persistent containers of an AppHost, `AddAltinnApp(localtest, "../App/App.csproj")` with `studioctl run`'s environment and the front-door registration; published to GitHub Packages by `.github/workflows/aspire-package.yml` |
 | `aspire/samples/app/` | The Aspire sample: the `ttd/testapp` fixture completed into an app on app-lib 8.12.15 (`App/`) and the single-file AppHosts that run it with a second copy, on the full stack (`AppHost/apphost.cs`) and in minimal mode (`AppHostMinimal/apphost.cs`) |
 | `studioctl/` | The studioctl source vendored from `Altinn/altinn-studio` with the `localtest-v2` runtime on top, built from here until it is upstreamed (see its [README](studioctl/README.md) and [UPSTREAM.md](studioctl/UPSTREAM.md)) |
 | `tools/bump-tag.sh` | Moves every research image's `sha-<commit>` pin in the manifest to one build ([`CONVENTIONS.md`](CONVENTIONS.md#tags)) |

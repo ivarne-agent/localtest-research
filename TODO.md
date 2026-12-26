@@ -502,6 +502,19 @@ exits without it), so the capture's token checks did not run. A v9 app of main (
 
 ## Open follow-ups of done tasks
 
+- **The Aspire package follows Aspire's conventions (2026-12-26, branch `aspire-conventions`).** The owner's decision on
+  the open questions of the move to 17: "Don't add any compatibility code and follow aspire conventions wherever
+  relevant. Just don't try to invent new fixed ports when we don't need to". Removed: `AddAltinnApp<TProject>` (the
+  obsolete SDK's `Projects.*`), the `DOTNET_ASPIRE_CONTAINER_RUNTIME` fallback (Aspire 13's name) and the move of an
+  earlier package's secrets folder; the samples' dashboard ports stay the Aspire CLI's, named nowhere as the
+  package's. `dotnet test` 255 (no test was about the generic form alone). Left for the owner, each a public API
+  change or a change at run time (package README, "Aspire conventions"): name-first `AddAltinnApp(name, projectPath,
+  localtest)` and required names; fluent `WithImageTag`/`WithPublicOrigin`/`WithPostgresHostPort`/`WithDataDirectory`
+  instead of the options callbacks, without `Groups` (after `one-service-owner` lands); `PostgresHostPort` on Aspire's
+  allocation (null: allocated); the container runtime resolved as Aspire 17 detects it (`IContainerRuntimeResolver`)
+  instead of defaulting to `docker`; the front door's dashboard link on the public origin; a public deferred
+  `PlatformUri`. Kept by design: persistent full stack, its volumes, the package's own password file.
+
 - **The Aspire package on Aspire 17.0.2 (2026-12-26, task 52's follow-up: the OTLP key fixed upstream for 17).**
   Moved from 13.6.2 (no 14 to 16 were released). The apps are added with `AddDotnetProject` (`AddProject` is obsolete;
   new dependency `Aspire.Hosting.Dotnet`, `AddAltinnApp` returns `IResourceBuilder<DotnetProjectResource>`), the
@@ -514,7 +527,7 @@ exits without it), so the capture's token checks did not run. A v9 app of main (
   161 spans in eight resources in the dashboard; `dotnet test` 255. Left: the smoke suites against the 17 stack; `/otlp`
   under Aspire is still an image change (the API key header); a C# AppHost now needs the Aspire CLI (installed, or
   fetched through `dnx`), and its dashboard ports are the CLI's fixed defaults (17193, 21293, 22086), changeable in
-  `aspire.config.json` (goal 5: decide whether the samples should name free ports there). Details: the package README,
+  `aspire.config.json` (decided 2026-12-26: the samples keep the CLI's defaults, entry above). Details: the package README,
   "Aspire 17".
 
 - **The Aspire package decides the app's setup as studioctl does (2026-12-25).** It compiles studioctl-server's

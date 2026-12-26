@@ -403,8 +403,9 @@ in both runners. A new host port:
 | studioctl's login callback (`studioctl auth`) | a free loopback port | none | the browser redirect | |
 
 **Open** (not small in both runners): the frontend dev server's 8080 cannot be changed under studioctl (a
-`--dev-frontend` port option; Aspire has its parameter); `PostgresHostPort` has no free-port form and studioctl no
-Postgres port at all; a fixed app port (`--random-host-port=false`) fails without naming the port.
+`--dev-frontend` port option; Aspire has its parameter); `PostgresHostPort` has no free-port form (under Aspire it could simply
+take Aspire's allocation: [package README, "Aspire conventions"](aspire/Altinn.App.Aspire/README.md#aspire-conventions))
+and studioctl no Postgres port at all; a fixed app port (`--random-host-port=false`) fails without naming the port.
 
 ## The certificate
 
