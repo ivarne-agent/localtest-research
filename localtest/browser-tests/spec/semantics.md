@@ -68,7 +68,10 @@ Then, in this order:
    unless `expect.stored` or `expect.storedExact` gives the expected document for that data type, which is used
    instead (for values the backend calculates). Both may also name data types the step did not supply. `stored`
    compares as a subset, `storedExact` exhaustively ([Comparing documents](#comparing-documents)); a data type is
-   under one of them, not both (the step fails). The check of the supplied document is always a subset. For each attachment data
+   under one of them, not both (the step fails). The check of the supplied document is always a subset. When the check
+   passes, an explicit expectation is merged into the supplied document, so later steps compare against what is
+   stored now (a value the backend set or cleared). A row deletion at an index the supplied document has no row for
+   (a row the app made) takes that list out of the supplied document, since what it holds afterwards is not known. For each attachment data
    type uploaded to so far, the file names stored must equal the uploaded names (as multisets). A mismatch at a path
    that was not filled is reported as `no visible component for <path> (...)`; it passes when the stored value equals
    the supplied one anyway (the backend set it). The check is retried until it passes or the timeout (default 30 s)

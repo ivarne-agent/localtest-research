@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 // action, expect, and the escape hatches fill and click.
-import type { Json } from '../document.ts';
+import { mergeDocuments, type Json } from '../document.ts';
 import { findActionButton, findComponent, type LayoutSet } from '../layout.ts';
 import { pdfText } from '../pdf.ts';
 import { registerStep, type Step } from '../registry.ts';
@@ -64,6 +64,8 @@ registerStep<ExpectStep>({
     if (s.stored || s.storedExact) {
       const { docs, exact } = storedExpectations(ctx, s.stored, s.storedExact);
       await checkStored(ctx, docs, exact);
+      // What is stored now: later data steps compare against it.
+      for (const [dt, doc] of docs) if (ctx.supplied.has(dt)) ctx.supplied.set(dt, mergeDocuments(ctx.supplied.get(dt), doc));
     }
     for (const [dt, names] of Object.entries(s.attachments ?? {})) {
       const stored = (await refreshInstance(ctx)).data.filter((d) => d.dataType === dt).map((d) => d.filename ?? '');

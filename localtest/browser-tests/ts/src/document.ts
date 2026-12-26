@@ -176,3 +176,30 @@ export function getPath(doc: Json | undefined, path: string): Json | undefined {
   }
   return cur;
 }
+
+/** A copy of `doc` without the value at `path` (a key of an object, reached through objects and list rows). */
+export function withoutPath(doc: Json | undefined, path: string): Json | undefined {
+  const segs = parsePath(path);
+  const walk = (cur: Json | undefined, i: number): Json | undefined => {
+    if (i >= segs.length) return undefined;
+    const seg = segs[i];
+    let v: Json | undefined = cur;
+    if (seg.key) {
+      if (!isObject(cur)) return cur;
+      if (seg.index === undefined && i === segs.length - 1) {
+        const { [seg.key]: _gone, ...rest } = cur;
+        return rest;
+      }
+      v = cur[seg.key];
+      if (seg.index === undefined) return { ...cur, [seg.key]: walk(v, i + 1) as Json };
+    }
+    if (seg.index !== undefined) {
+      if (!Array.isArray(v)) return cur;
+      const list = [...v];
+      list[seg.index] = walk(list[seg.index], i + 1) as Json;
+      return seg.key && isObject(cur) ? { ...cur, [seg.key]: list } : list;
+    }
+    return cur;
+  };
+  return walk(doc, 0);
+}

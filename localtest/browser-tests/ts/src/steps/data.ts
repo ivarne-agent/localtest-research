@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { isFormDataType } from '../app.ts';
 import type { RunContext } from '../context.ts';
-import { getPath, isObject, mergeDocuments, type Json } from '../document.ts';
+import { getPath, isObject, mergeDocuments, withoutPath, type Json } from '../document.ts';
 import { bindingTargets, findAttachmentComponent, findSubmitButtons, indexedId, resolveGroup, type LayoutSet } from '../layout.ts';
 import { planFill, type FillOp } from '../plan.ts';
 import { registerStep, type Step } from '../registry.ts';
@@ -106,9 +106,17 @@ registerStep<DataStep>({
       }
       if (!isFormDataType(meta)) fail(`${dt} is an attachment data type: give it a list of files`);
       const doc = loadDocument(ctx, value);
-      ctx.supplied.set(dt, mergeDocuments(ctx.supplied.get(dt), doc));
-      touched.set(dt, ctx.supplied.get(dt)!);
       const plan = planFill(set, dt, doc);
+      const before = ctx.supplied.get(dt);
+      let merged: Json | undefined = mergeDocuments(before, doc);
+      // A deleted row the steps never supplied (the app made it): what the list holds afterwards is not known from
+      // the supplied documents, so the list is no longer part of them.
+      for (const d of plan.deletions) {
+        const list = getPath(before, d.path);
+        if (d.row !== undefined && !(Array.isArray(list) && d.row < list.length)) merged = withoutPath(merged, d.path);
+      }
+      ctx.supplied.set(dt, merged ?? {});
+      touched.set(dt, ctx.supplied.get(dt)!);
       for (const u of plan.unfillable) {
         markUnfilled(ctx, dt, u.path, `no visible component for ${u.path} (${u.reason})`);
         ctx.notes.push(`not filled: ${dt}.${u.path} (${u.reason})`);
@@ -132,6 +140,8 @@ registerStep<DataStep>({
     const explicit = storedExpectations(ctx, s.expect?.stored, s.expect?.storedExact);
     for (const [dt, doc] of explicit.docs) expected.set(dt, doc);
     await checkStored(ctx, expected, explicit.exact);
+    // An explicit expectation is what is stored now: later steps compare against it (a value the backend changed).
+    for (const [dt, doc] of explicit.docs) ctx.supplied.set(dt, mergeDocuments(ctx.supplied.get(dt), doc));
 
     // The last submit button on a page the frontend shows (a page can be hidden by an expression).
     const submitButton = async () => {

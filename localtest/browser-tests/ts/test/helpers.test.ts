@@ -23,3 +23,10 @@ describe('pageOrder', () => {
   it('groups one after the other', () => assert.deepEqual(pageOrder({ groups: [{ order: ['a'] }, { order: ['b', 'c'] }] }), ['a', 'b', 'c']));
   it('neither', () => assert.equal(pageOrder({}), undefined));
 });
+
+import { withoutPath } from '../src/document.ts';
+describe('withoutPath', () => {
+  it('drops a key', () => assert.deepEqual(withoutPath({ a: { b: [1], c: 2 } }, 'a.b'), { a: { c: 2 } }));
+  it('inside a row', () => assert.deepEqual(withoutPath({ l: [{ x: 1, y: [2] }] }, 'l[0].y'), { l: [{ x: 1 }] }));
+  it('a missing path leaves it', () => assert.deepEqual(withoutPath({ a: 1 }, 'b.c'), { a: 1 }));
+});
