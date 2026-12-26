@@ -40,6 +40,8 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 66 | [A test-tool token generator mock in the front door](#66-a-test-tool-token-generator-mock-in-the-front-door) | in progress: the mock is done (2026-10-29, pinned `sha-8023057`); the upstream follow-up waits on [altinn-auth#4764](https://github.com/Altinn/altinn-auth/pull/4764) (open); see section 66 | small | yes |
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"); 67a done (2026-10-30, pinned `sha-d3bbf4a`); 67b opened as [altinn-studio#21647](https://github.com/Altinn/altinn-studio/pull/21647) and closed 2026-11-11 unmerged; 67c pushed to the app-lib-dotnet fork for the owner to open; see section 67 | medium | yes |
 | 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | done (2026-12-26, pinned `sha-21cc6a4`): in the default stack, one configurable service owner per stack (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd") with the refusal of other orgs, every app (v8 included) through its route; follow-ups in section 71 | medium | yes |
+| 72 | [Browser tests for apps](#72-browser-tests-for-apps) | in progress (landed on main at `ea6f1089`; the owner's requirements of 2026-12-26 in section 72): 4 of 4 tests pass on `expression-validation-test` once the app gets its frontend from app-dist; the PDF text check loses `l` (Inter `cv05`); v8 driver, `action`, `fill` and `click` never run; not wired into studioctl or Aspire | medium | yes |
+| 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | unapproved (found 2026-12-26 by task 72): a v9 service task whose first attempt fails never recovers on Storage `2db1d2d` | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -529,6 +531,58 @@ another agent's app test data in between (not reset: the volumes are shared).
   pointed at a missing file (2026-12-25), so the certificate mount, the three variables and the `KeysFolder` traversal
   (`// v8 compatibility:` in both runners) could go.
 - **Not run**: the stack under Aspire with `ServiceOwner` set (unit tests and the golden comparison only), Cypress.
+
+## 72. Browser tests for apps
+
+**Goal (the owner, 2026-12-26).** Tests as JSON files, each with a list of steps that each have a `type`; data-model
+centric, keyed by `dataTypeId`; a JSON Schema, including a per-app schema regenerated on every run; TypeScript first,
+with C# still possible; no Node required for app developers.
+
+**Done (landed on main at `ea6f1089`, `localtest/browser-tests/`).** The language-neutral spec (`spec/test.schema.json`,
+`spec/semantics.md`, the fixtures), the TypeScript runner with Playwright and its unit tests on the fixtures, the
+per-app schema written beside the tests on every run with `--app-dir` (`--check-schema` for CI), the container image
+for developers without Node, and four tests for the monorepo's `ttd/expression-validation-test` (run from source with
+`--frontend-version 9.0.0-preview.20`). Proven on the studioctl stack of 2026-12-26 with Node and with the image: three
+of the four passed (`fill-and-submit`, `validation-then-fix`, `attachment`); `submit-to-pdf` stayed on the PDF service
+task. All four pass (2026-12-26, the pdf-task branch) when the app is started with
+`AppSettings__AppFrontendAssetBaseUrl=https://altinn.studio/designer/app-dist/9.0.0-preview.20`: an app built from
+source serves no frontend, and pdf3 opens the app's page without the runner's `?frontendVersion=` (the README). The same
+app on the NuGet `9.0.0-preview.20` packages (which bundle the frontend) passes `submit-to-pdf` with no setting: the
+process ends and the PDF holds the name and the employer.
+
+**Open.**
+
+- **The PDF text check loses every `l` in a v9 PDF.** The app frontend sets `font-feature-settings: "cv05"` (Inter's
+  `l` with a tail); Chromium writes that alternate glyph with a ToUnicode entry of U+E050 (private use), and pdfjs's
+  default text normalisation drops private-use characters, so "Altinn" reads "A tinn" (`pdftotext` reads it right). The
+  joining of items with a space then splits the word too. Fix in `ts/src/pdf.ts`: `getTextContent({
+  disableNormalization: true })`, join items with `''` and a newline after `hasEOL`, and in `contains` let a
+  private-use character in the PDF match any one expected character (or map U+E050 to `l`, which covers only Inter
+  `cv05`). Owned by the `browser-tests-apps` branch.
+- **Stubbed, never run:** the v8 driver (`ts/src/drivers/v8.ts`, marked `v8 compatibility`, never run against an app-lib
+  8 app), the `action` step (`sign`, `confirm`, `reject`, server actions), the `fill` and `click` escape hatches.
+- **Not wired into the runners (goal 2):** a `studioctl app test` and an Aspire resource running the same image; what
+  each would take is in the README's "Not wired into the runners yet".
+- The limits of the data-driven fill (the README's list: attachment tags, several component types, group rows, uploads
+  in group rows) are design limits to revisit with the owner, not bugs.
+
+## 73. Storage vendor sync for the workflow step lookup
+
+**Found (2026-12-26, task 72).** App-lib 9 (since altinn-studio#22336, 2026-12-12; in `9.0.0-preview.20` and main) asks
+Storage, before it retries a workflow step that an earlier attempt may have committed, with an empty
+`POST storage/api/v1/instances/{party}/{guid}/mutations` under `Idempotency-Key` and `If-Instance-Version-Match`. The
+vendored Storage (`2db1d2d`, 2026-12-04) answers 400 `invalid_mutation_request` "The mutation request must contain at
+least one operation."; upstream answers it as a lookup (204, or the replay) since
+[altinn-storage#1251](https://github.com/Altinn/altinn-storage/pull/1251) (`14dde00`, 2026-12-08). So any v9 workflow
+callback step (the `pdf` service task among them) whose first attempt fails is retried for good and never completes: proven with the NuGet
+`9.0.0-preview.20` app and pdf3 stopped for one attempt; after pdf3 was back every retry failed on the lookup. A first
+attempt that succeeds never asks, which is why the released apps went through.
+
+**Work.** Sync `components/storage/vendor` to upstream `main` (`9c257e5`, 2026-12-10: six commits, `src/Storage` +3435
+-509 lines, including the Yuniql migration `v0.40` and #1254's problem-details and authorization changes), as
+`docs/vendor-sync.md` describes; check the `LOCALTEST` sites and fakes against #1254's controller changes; then the
+levels of `docs/verify-after-sync.md` for a component, plus the browser tests' `submit-to-pdf` with pdf3 stopped for the
+first attempt (the step must complete once pdf3 is back). New images need the images workflow started by hand and a pin.
 
 ## Open follow-ups of done tasks
 

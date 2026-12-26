@@ -422,6 +422,12 @@ source needs the flag), then `ls -R "$STUDIOCTL_HOME/apps/<org>/<app>/runtime"` 
 platform proxy its first platform call (Register `partylist`) fails, and the instance answers 404 "Unknown party";
 with the proxy (in the default stack since task 71) the instance answers 201, and the app's log shows every platform
 call through its proxy route answered 200 or 201. In minimal mode the front door answers the route: 201 as well.
+To take such an app through its PDF service task, start it with
+`AppSettings__AppFrontendAssetBaseUrl=https://altinn.studio/designer/app-dist/<frontend version>` (an app built from
+source serves no frontend, so pdf3 times out on `#readyForPrint`, and on Storage `2db1d2d` the step then never
+recovers: TODO task 73). **Expected** (2026-12-26, `9.0.0-preview.20`): the browser tests' four tests for
+`expression-validation-test` pass, the process ends, and the PDF holds the form's values
+([`browser-tests/README.md`](../browser-tests/README.md)).
 
 **The app's telemetry** (task 54). While the stack has an OTLP receiver (`--with monitoring`, or minimal mode), an app
 started with `run` sends its traces, metrics and logs to it over gRPC (`"$S" app env` shows

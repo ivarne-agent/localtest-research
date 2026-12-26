@@ -36,10 +36,24 @@ in the task's layouts and fills them, page by page, so a test survives layout ch
 ```
 
 Working tests against a real app: [`tests/ttd/expression-validation-test/`](tests/ttd/expression-validation-test)
-(an in-repo test app of the monorepo, run from source, so it needs `--frontend-version`). `submit-to-pdf.json` fails on
-the stack of 2026-12-26: after the submit the process stays on the PDF service task (`PdfTask_Task_1`), because the
-app's workflow-engine callback gets 400 from Storage in `InstanceDataUnitOfWork.LookUpCommittedWorkflowOwnedAggregate`
-(app-lib main against the pinned Storage); the other three pass.
+(an in-repo test app of the monorepo, run from source). All four pass on the stack of 2026-12-26 when the app is started
+with the frontend from app-dist (below).
+
+**An app built from source serves no app frontend**, because the bundled frontend comes only with the NuGet package.
+`--frontend-version` fixes the runner's browser alone: the PDF generator (pdf3) opens the app's page itself, without the
+query parameter, gets 404 for `altinn-app-frontend.js`, waits 30 s for `#readyForPrint` and fails, so the process stays
+on the PDF service task. Start such an app with the frontend base URL instead, which app-lib honours in Development and
+which reaches pdf3 too; `--frontend-version` is then not needed:
+
+```sh
+AppSettings__AppFrontendAssetBaseUrl=https://altinn.studio/designer/app-dist/9.0.0-preview.20 \
+  studioctl run -d --runtime-version 9
+```
+
+After that first failure the process never recovers on the pinned Storage, even once pdf3 works: every retry of the
+step first asks Storage whether an earlier attempt committed (an empty mutation under an idempotency key), which
+Storage `2db1d2d` answers 400 "The mutation request must contain at least one operation." The lookup arrived upstream in
+[altinn-storage#1251](https://github.com/Altinn/altinn-storage/pull/1251) (2026-12-08); see `TODO.md` task 73.
 
 ## Step types
 
@@ -67,7 +81,8 @@ Points worth knowing:
 
 ## Run it
 
-Start the stack and the app (`studioctl env up`, `studioctl run`; or an Aspire AppHost), then from `ts/`:
+Start the stack and the app (`studioctl env up`, `studioctl run`, with `AppSettings__AppFrontendAssetBaseUrl` for an app
+built from source as above; or an Aspire AppHost), then from `ts/`:
 
 ```sh
 npm ci
