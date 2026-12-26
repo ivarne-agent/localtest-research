@@ -34,6 +34,8 @@ export interface RunContext {
   /** Per data type: paths the data-driven fill found no visible component for, with the reason. */
   unfilled: Map<string, Map<string, string>>;
   timeoutMs: number;
+  /** Where this test's failure artifacts go. */
+  artifactsDir?: string;
   /** Notes for the step's result line (what was skipped, what was assumed). */
   notes: string[];
 }

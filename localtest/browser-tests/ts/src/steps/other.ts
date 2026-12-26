@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 // action, expect, and the escape hatches fill and click.
 import type { Json } from '../document.ts';
 import { findActionButton, findComponent, type LayoutSet } from '../layout.ts';
@@ -74,9 +76,15 @@ registerStep<ExpectStep>({
         await new Promise((r) => setTimeout(r, 500));
       }
       if (!el) fail(`no ${s.pdf.dataTypeId} data element on the instance`);
-      const text = await pdfText(await ctx.api!.dataBytes(ctx.instance.id, el.id));
+      const bytes = await ctx.api!.dataBytes(ctx.instance.id, el.id);
+      const text = await pdfText(bytes);
       const flat = text.replace(/\s+/g, ' ');
       const missing = (s.pdf.contains ?? []).filter((t) => !flat.includes(t.replace(/\s+/g, ' ')));
+      if (missing.length && ctx.artifactsDir) {
+        mkdirSync(ctx.artifactsDir, { recursive: true });
+        writeFileSync(path.join(ctx.artifactsDir, `${s.pdf.dataTypeId}.pdf`), bytes);
+        ctx.notes.push(`PDF kept as ${path.join(ctx.artifactsDir, `${s.pdf.dataTypeId}.pdf`)}`);
+      }
       if (missing.length) fail(`the PDF lacks ${JSON.stringify(missing)}; its text starts ${JSON.stringify(flat.slice(0, 300))}`);
       ctx.notes.push(`PDF ${el.id}, ${flat.length} characters of text`);
     }
