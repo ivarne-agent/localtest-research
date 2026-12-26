@@ -1,0 +1,6 @@
+{
+  "name": "A response is json or file, not both",
+  "app": "ttd/some-app",
+  "fakes": { "skatt": { "env": "SkattClient__BaseUrl", "routes": { "GET /x": { "json": {}, "file": "x.json" } } } },
+  "steps": [{ "type": "signIn", "userId": 1337 }]
+}

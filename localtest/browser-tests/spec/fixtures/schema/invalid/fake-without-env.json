@@ -1,0 +1,6 @@
+{
+  "name": "A fake names the app's setting",
+  "app": "ttd/some-app",
+  "fakes": { "skatt": { "routes": { "GET /x": { "json": {} } } } },
+  "steps": [{ "type": "signIn", "userId": 1337 }]
+}

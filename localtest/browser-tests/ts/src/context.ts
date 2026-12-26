@@ -4,6 +4,7 @@ import type { AppApi, Instance } from './api.ts';
 import type { AppModel } from './app.ts';
 import type { Json } from './document.ts';
 import type { Driver, DriverOptions } from './drivers/driver.ts';
+import type { FakeSet } from './fakes.ts';
 
 export interface User {
   userId: number;
@@ -37,6 +38,8 @@ export interface RunContext {
   timeoutMs: number;
   /** Where this test's failure artifacts go. */
   artifactsDir?: string;
+  /** The test's fakes (its top-level `fakes`, changed by `fake` steps) and the requests they got. */
+  fakes: FakeSet;
   /** Notes for the step's result line (what was skipped, what was assumed). */
   notes: string[];
 }

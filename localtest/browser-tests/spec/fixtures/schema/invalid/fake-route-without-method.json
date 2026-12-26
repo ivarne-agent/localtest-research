@@ -1,0 +1,6 @@
+{
+  "name": "A route key needs a method",
+  "app": "ttd/some-app",
+  "fakes": { "skatt": { "env": "SkattClient__BaseUrl", "routes": { "/api/v1/person": { "json": {} } } } },
+  "steps": [{ "type": "signIn", "userId": 1337 }]
+}

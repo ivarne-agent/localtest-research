@@ -3,6 +3,22 @@
   "$defs": {
     "action": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "action": {
+                "const": "pay"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "action": {
           "description": "The process action (sign, confirm, reject, pay, ...) or a server action's id.",
@@ -23,6 +39,14 @@
             }
           },
           "type": "object"
+        },
+        "outcome": {
+          "description": "For action pay: what the payer does on the payment provider's page (the stack's Nets Easy fake): pay, cancel (back to the app unpaid) or have the card declined (the payer stays on the page).",
+          "enum": [
+            "paid",
+            "cancelled",
+            "declined"
+          ]
         },
         "task": {
           "$ref": "#/$defs/taskId"
@@ -140,6 +164,10 @@
             "stored": {
               "$ref": "#/$defs/storedMap"
             },
+            "storedExact": {
+              "$ref": "#/$defs/storedMap",
+              "description": "Keyed by dataTypeId: the stored document must equal this one exactly (no other non-empty leaf, no other list row). A dataTypeId is under `stored` or `storedExact`, not both."
+            },
             "text": {
               "$ref": "#/$defs/text"
             },
@@ -172,9 +200,9 @@
       "description": "Keyed by the app's dataTypeIds.",
       "properties": {
         "Vedlegg": {
-          "description": "Attachment data type Vedlegg: files to upload.",
+          "description": "Attachment data type Vedlegg: files to upload (a path, or {file, tag}).",
           "items": {
-            "$ref": "#/$defs/relativeFile"
+            "$ref": "#/$defs/fileItem"
           },
           "type": "array"
         },
@@ -192,9 +220,9 @@
           ]
         },
         "vedlegg-cv": {
-          "description": "Attachment data type vedlegg-cv: files to upload.",
+          "description": "Attachment data type vedlegg-cv: files to upload (a path, or {file, tag}).",
           "items": {
-            "$ref": "#/$defs/relativeFile"
+            "$ref": "#/$defs/fileItem"
           },
           "type": "array"
         }
@@ -227,6 +255,38 @@
         "comment": {
           "$ref": "#/$defs/comment"
         },
+        "payment": {
+          "additionalProperties": false,
+          "description": "The instance's payment at the stack's payment provider fake (Nets Easy), matched on the instance (myReference); the latest one when there are several.",
+          "minProperties": 1,
+          "properties": {
+            "amount": {
+              "description": "In the currency's minor unit (øre).",
+              "type": "integer"
+            },
+            "currency": {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            "orderLines": {
+              "description": "The order lines sent, compared as a subset document (by index).",
+              "items": {
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "state": {
+              "enum": [
+                "created",
+                "paid",
+                "cancelled",
+                "failed",
+                "terminated"
+              ]
+            }
+          },
+          "type": "object"
+        },
         "pdf": {
           "$ref": "#/$defs/pdf"
         },
@@ -235,6 +295,10 @@
         },
         "stored": {
           "$ref": "#/$defs/storedMap"
+        },
+        "storedExact": {
+          "$ref": "#/$defs/storedMap",
+          "description": "Keyed by dataTypeId: the stored document must equal this one exactly (no other non-empty leaf, no other list row). A dataTypeId is under `stored` or `storedExact`, not both."
         },
         "text": {
           "$ref": "#/$defs/text"
@@ -248,10 +312,158 @@
       ],
       "type": "object"
     },
+    "fake": {
+      "additionalProperties": false,
+      "description": "Adds or replaces routes of a declared fake from this step on; null removes a route.",
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "name": {
+          "$ref": "#/$defs/fakeName"
+        },
+        "routes": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/fakeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/fakeRouteKey"
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "fake"
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "routes"
+      ],
+      "type": "object"
+    },
+    "fakeDeclaration": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "env": {
+          "description": "The app's configuration key that holds the service's base URL, as an environment variable (`Section__Key`, for example `SkattClient__BaseUrl`). The app is started with it set to the fake's base URL, which ends in /.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "type": "string"
+        },
+        "routes": {
+          "$ref": "#/$defs/fakeRoutes"
+        }
+      },
+      "required": [
+        "env"
+      ],
+      "type": "object"
+    },
+    "fakeName": {
+      "description": "A fake's name: lower-case letters, digits and -. It is the first path segment of the fake's base URL.",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "type": "string"
+    },
+    "fakeResponse": {
+      "additionalProperties": false,
+      "description": "What the fake answers: a static file (relative to the test file, content type from its extension) or inline JSON, or neither (an empty body).",
+      "not": {
+        "required": [
+          "json",
+          "file"
+        ]
+      },
+      "properties": {
+        "contentType": {
+          "description": "Overrides the content type from the file's extension (or application/json for json).",
+          "type": "string"
+        },
+        "file": {
+          "description": "The body: a file, relative to the test file's folder.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "json": {
+          "description": "The body, as JSON."
+        },
+        "status": {
+          "description": "Default 200.",
+          "maximum": 599,
+          "minimum": 100,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "fakeRouteKey": {
+      "pattern": "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /\\S*$",
+      "type": "string"
+    },
+    "fakeRoutes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/fakeResponse"
+      },
+      "description": "Route → response. The key is a method, one space and a path below the fake's base, such as `GET /api/v1/person/*` (`*` any characters but /, `**` any characters). Matched against the percent-decoded path without the query; an exact path wins over a pattern, then the pattern with more literal characters, then the route set last.",
+      "propertyNames": {
+        "$ref": "#/$defs/fakeRouteKey"
+      },
+      "type": "object"
+    },
+    "fakes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/fakeDeclaration"
+      },
+      "description": "Fakes of the external HTTP services the app calls, by name. The runner serves them and starts the app with each fake's `env` set to the fake's base URL (`<fakes address>/<name>/`). A request to a fake that no route answers fails the test. See semantics.md, \"Fakes\".",
+      "propertyNames": {
+        "$ref": "#/$defs/fakeName"
+      },
+      "type": "object"
+    },
+    "fileItem": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/relativeFile"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/relativeFile"
+            },
+            "tag": {
+              "description": "The value of the tag option to choose for this file.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "file"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "files": {
-      "description": "Files for an attachment data type, each relative to the test file's folder.",
+      "description": "Files for an attachment data type, each relative to the test file's folder: a path, or {\"file\", \"tag\"} to also choose the file's tag (an upload component with tags, FileUploadWithTag).",
       "items": {
-        "$ref": "#/$defs/relativeFile"
+        "$ref": "#/$defs/fileItem"
       },
       "type": "array"
     },
@@ -425,10 +637,7 @@
                   },
                   "vedlegg": {
                     "items": {
-                      "type": [
-                        "null",
-                        "string"
-                      ]
+                      "type": "string"
                     },
                     "type": [
                       "array",
@@ -484,10 +693,7 @@
             },
             "vedlegg": {
               "items": {
-                "type": [
-                  "null",
-                  "string"
-                ]
+                "type": "string"
               },
               "type": [
                 "array",
@@ -670,6 +876,18 @@
           "then": {
             "$ref": "#/$defs/click"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "fake"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/fake"
+          }
         }
       ],
       "properties": {
@@ -681,7 +899,8 @@
             "action",
             "expect",
             "fill",
-            "click"
+            "click",
+            "fake"
           ],
           "type": "string"
         }
@@ -728,6 +947,10 @@
       "additionalProperties": false,
       "description": "Keyed by dataTypeId: for a form data type data model path → message(s), for an attachment data type the message(s) at its upload component. {} means no errors.",
       "properties": {
+        "$task": {
+          "$ref": "#/$defs/messages",
+          "description": "Message(s) of errors not at a field: a task validator's (missing signatures, say), or one about a form data element as a whole. Each must be reported; with it, such errors are expected."
+        },
         "Vedlegg": {
           "$ref": "#/$defs/messages",
           "description": "Attachment data type Vedlegg: the message(s) expected at its upload component."
@@ -741,21 +964,24 @@
             "anyOf": [
               {
                 "enum": [
+                  "root",
                   "root.SF_skjul-arbeidsgiver",
                   "root.SF_skjul-felter",
                   "root.SF_skjul-prosjekt",
                   "root.SF_validate-tags",
                   "root.alder",
+                  "root.arbeidserfaring",
                   "root.bosted",
                   "root.epost",
                   "root.etternavn",
                   "root.fornavn",
                   "root.kjonn",
-                  "root.telefonnummer"
+                  "root.telefonnummer",
+                  "root.vedlegg"
                 ]
               },
               {
-                "pattern": "^(root\\.arbeidserfaring\\[\\d+\\]\\.arbeidsgiver|root\\.arbeidserfaring\\[\\d+\\]\\.beskrivelse|root\\.arbeidserfaring\\[\\d+\\]\\.fortsattAnsatt|root\\.arbeidserfaring\\[\\d+\\]\\.fra|root\\.arbeidserfaring\\[\\d+\\]\\.prosjekter\\[\\d+\\]\\.beskrivelse|root\\.arbeidserfaring\\[\\d+\\]\\.prosjekter\\[\\d+\\]\\.tittel|root\\.arbeidserfaring\\[\\d+\\]\\.stilling|root\\.arbeidserfaring\\[\\d+\\]\\.til|root\\.arbeidserfaring\\[\\d+\\]\\.vedlegg\\[\\d+\\]|root\\.vedlegg\\[\\d+\\])$"
+                "pattern": "^(root\\.arbeidserfaring\\[\\d+\\]|root\\.arbeidserfaring\\[\\d+\\]\\.arbeidsgiver|root\\.arbeidserfaring\\[\\d+\\]\\.beskrivelse|root\\.arbeidserfaring\\[\\d+\\]\\.fortsattAnsatt|root\\.arbeidserfaring\\[\\d+\\]\\.fra|root\\.arbeidserfaring\\[\\d+\\]\\.prosjekter|root\\.arbeidserfaring\\[\\d+\\]\\.prosjekter\\[\\d+\\]|root\\.arbeidserfaring\\[\\d+\\]\\.prosjekter\\[\\d+\\]\\.beskrivelse|root\\.arbeidserfaring\\[\\d+\\]\\.prosjekter\\[\\d+\\]\\.tittel|root\\.arbeidserfaring\\[\\d+\\]\\.stilling|root\\.arbeidserfaring\\[\\d+\\]\\.til|root\\.arbeidserfaring\\[\\d+\\]\\.vedlegg|root\\.arbeidserfaring\\[\\d+\\]\\.vedlegg\\[\\d+\\]|root\\.vedlegg\\[\\d+\\])$"
               }
             ]
           },
@@ -782,6 +1008,9 @@
     },
     "description": {
       "type": "string"
+    },
+    "fakes": {
+      "$ref": "#/$defs/fakes"
     },
     "name": {
       "description": "What the test shows, in one sentence.",

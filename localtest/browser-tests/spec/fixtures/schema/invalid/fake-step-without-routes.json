@@ -1,0 +1,6 @@
+{
+  "name": "A fake step changes at least one route",
+  "app": "ttd/some-app",
+  "fakes": { "skatt": { "env": "SkattClient__BaseUrl" } },
+  "steps": [{ "type": "fake", "name": "skatt", "routes": {} }]
+}

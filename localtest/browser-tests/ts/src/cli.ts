@@ -10,12 +10,26 @@ import { loadBaseSchema } from './schema.ts';
 import { discoverOrigin } from './stack.ts';
 
 const USAGE = `usage:
-  run <test.json|dir>... [--base-url <origin>] [--app-dir <app checkout>] [--frontend-version <v>]
-      [--driver v9|v8] [--timeout <seconds>] [--artifacts <dir>] [--browser-path <chromium>] [--headed] [--ignore-https-errors]
-      [--check-schema] [--report <file.json>]
+  run <test.json|dir>... --app-dir <app checkout> [--app-mode process|container] [--runtime-version N]
+      [--app-env KEY=VALUE]... [--app-startup-timeout <seconds>] [--fakes-listen host:port] [--fakes-url <url>]
+      [--base-url <origin>] [--frontend-version <v>] [--driver v9|v8] [--timeout <seconds>] [--artifacts <dir>]
+      [--browser-path <chromium>] [--headed] [--ignore-https-errors] [--check-schema] [--report <file.json>]
+  run <test.json|dir>... --app-running [--app-dir <app checkout>] [...]
   schema --app-dir <app checkout> --out <dir>
 
+The runner starts the app with studioctl (and stops it), with each test's fakes in its environment;
+--app-running tests an app that runs already (tests that declare fakes then fail).
 The origin is --base-url, else LOCALTEST_ORIGIN, else 'studioctl env status -json'.`;
+
+function parseEnv(list: string[] | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of list ?? []) {
+    const i = e.indexOf('=');
+    if (i < 1) throw new Error(`--app-env must be KEY=VALUE, not ${e}`);
+    out[e.slice(0, i)] = e.slice(i + 1);
+  }
+  return out;
+}
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
@@ -35,6 +49,13 @@ async function main(argv: string[]): Promise<number> {
       'check-schema': { type: 'boolean', default: false },
       report: { type: 'string' },
       out: { type: 'string' },
+      'app-running': { type: 'boolean', default: false },
+      'app-mode': { type: 'string', default: 'process' },
+      'runtime-version': { type: 'string' },
+      'app-env': { type: 'string', multiple: true },
+      'app-startup-timeout': { type: 'string' },
+      'fakes-listen': { type: 'string' },
+      'fakes-url': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -59,6 +80,16 @@ async function main(argv: string[]): Promise<number> {
     console.error(USAGE);
     return 2;
   }
+  const appMode = values['app-mode'];
+  if (appMode !== 'process' && appMode !== 'container') {
+    console.error(`--app-mode must be process or container, not ${appMode}`);
+    return 2;
+  }
+  if (!values['app-running'] && !values['app-dir']) {
+    console.error('the runner starts the app: pass --app-dir <app checkout>, or --app-running to test an app that runs already\n');
+    console.error(USAGE);
+    return 2;
+  }
   const { origin, how } = discoverOrigin(values['base-url']);
   console.log(`stack: ${origin} (from ${how})`);
   const results = await runTests({
@@ -73,6 +104,13 @@ async function main(argv: string[]): Promise<number> {
     headed: values.headed!,
     ignoreHttpsErrors: values['ignore-https-errors'],
     schemaMode: values['check-schema'] ? 'check' : 'write',
+    appRunning: values['app-running'],
+    appMode,
+    runtimeVersion: values['runtime-version'],
+    appEnv: parseEnv(values['app-env']),
+    appStartupTimeoutS: values['app-startup-timeout'] ? Number(values['app-startup-timeout']) : undefined,
+    fakesListen: values['fakes-listen'],
+    fakesUrl: values['fakes-url'],
     log: (l) => console.log(l),
   });
   const failed = results.filter((r) => !r.ok);

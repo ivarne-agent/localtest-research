@@ -6,11 +6,15 @@ import { AppModel, appIdOf, DirectorySource, HttpSource } from './app.ts';
 import { APP_SCHEMA_FILE, generateAppSchema } from './appschema.ts';
 import { StepFailure, type RunContext } from './context.ts';
 import { DRIVERS, driverKey } from './drivers/detect.ts';
+import { AppLauncher } from './applaunch.ts';
+import { describeRequest, FakeSet, type FakeDeclaration, type FakeResponseSpec } from './fakes.ts';
+import { FakeServer } from './fakeserver.ts';
 import { handlerFor, type Step } from './registry.ts';
 import { compile, loadBaseSchema, type Validate } from './schema.ts';
 import './steps/session.ts';
 import './steps/data.ts';
 import './steps/other.ts';
+import './steps/fake.ts';
 
 export interface RunOptions {
   paths: string[];
@@ -24,6 +28,25 @@ export interface RunOptions {
   headed: boolean;
   /** Accept any TLS certificate in the browser (behind a TLS-intercepting proxy whose CA the browser lacks). */
   ignoreHttpsErrors?: boolean;
+  /**
+   * Test the app as it runs (started by someone else) instead of starting it. Its environment cannot be set, so a
+   * test that declares fakes fails.
+   */
+  appRunning?: boolean;
+  /** How the runner starts the app with studioctl: process (default) or container. */
+  appMode?: 'process' | 'container';
+  /** studioctl run --runtime-version, for an app whose files don't show its library version. */
+  runtimeVersion?: string;
+  /** Extra environment for the app on every start. */
+  appEnv?: Record<string, string>;
+  /** studioctl run --startup-timeout, in seconds. */
+  appStartupTimeoutS?: number;
+  /** The studioctl binary (default STUDIOCTL, else studioctl on PATH). */
+  studioctl?: string;
+  /** host:port the fakes listen on (default 127.0.0.1:0, 0.0.0.0:0 for an app in a container). */
+  fakesListen?: string;
+  /** The base the app reaches the fakes at (default http://<the origin's host>:<the fakes' port>). */
+  fakesUrl?: string;
   /** write: regenerate the per-app schema and write it when it changed; check: fail when the file differs. */
   schemaMode: 'write' | 'check';
   log: (line: string) => void;
@@ -31,8 +54,33 @@ export interface RunOptions {
 
 interface TestFile {
   file: string;
-  doc: { name: string; app: string; steps: Step[] };
+  doc: { name: string; app: string; fakes?: Record<string, FakeDeclaration>; steps: Step[] };
   raw: unknown;
+}
+
+function declaresFakes(t: TestFile): boolean {
+  return Object.keys(t.doc.fakes ?? {}).length > 0;
+}
+
+/** Everything about a test's fakes that can be checked before the app starts: names, route keys, files. */
+export function checkFakes(doc: TestFile['doc'], testDir: string): string[] {
+  try {
+    const set = new FakeSet(doc.fakes, testDir);
+    for (const [i, step] of doc.steps.entries()) {
+      if (step.type !== 'fake') continue;
+      try {
+        set.apply(step.name as string, step.routes as Record<string, FakeResponseSpec | null>, testDir);
+      } catch (e) {
+        return [`/steps/${i} ${(e as Error).message}`];
+      }
+    }
+    const envs = Object.values(doc.fakes ?? {}).map((d) => d.env);
+    const twice = envs.find((e, i) => envs.indexOf(e) !== i);
+    if (twice) return [`/fakes two fakes set ${twice}`];
+  } catch (e) {
+    return [`/fakes ${(e as Error).message}`];
+  }
+  return [];
 }
 
 export interface StepResult {
@@ -127,7 +175,8 @@ export async function runTests(opts: RunOptions): Promise<TestResult[]> {
   for (const [app, list] of byApp) {
     const { validate, problems } = appSchema(opts, app, new Set(list.map((t) => path.dirname(t.file))), base);
     for (const t of list) {
-      const errors = [...problems, ...validate(t.raw)];
+      const schemaErrors = validate(t.raw);
+      const errors = [...problems, ...schemaErrors, ...(schemaErrors.length ? [] : checkFakes(t.doc, path.dirname(t.file)))];
       if (errors.length) {
         results.push({ file: t.file, name: t.doc?.name ?? path.basename(t.file), ok: false, steps: [], error: `invalid test file:\n    ${errors.join('\n    ')}` });
         opts.log(`FAIL ${path.relative(process.cwd(), t.file)}: invalid test file\n    ${errors.join('\n    ')}`);
@@ -136,19 +185,83 @@ export async function runTests(opts: RunOptions): Promise<TestResult[]> {
   }
   if (runnable.length === 0) return results;
 
+  const mode = opts.appMode ?? 'process';
+  let launcher: AppLauncher | undefined;
+  if (!opts.appRunning) {
+    if (!opts.appDir) throw new Error('the runner starts the app and needs its checkout: pass --app-dir, or --app-running to test an app that runs already');
+    launcher = new AppLauncher({
+      appDir: path.resolve(opts.appDir), mode, runtimeVersion: opts.runtimeVersion, extraEnv: opts.appEnv ?? {},
+      startupTimeoutS: opts.appStartupTimeoutS, studioctl: opts.studioctl ?? process.env.STUDIOCTL ?? 'studioctl', log: opts.log,
+    }, async (appId) => (await fetch(`${opts.origin}/${appId}/api/v1/applicationmetadata`).catch(() => undefined))?.status === 200);
+  }
+  let server: FakeServer | undefined;
+  let fakesUrl = '';
+  if (runnable.some(declaresFakes)) {
+    server = new FakeServer({ listen: opts.fakesListen ?? (mode === 'container' ? '0.0.0.0:0' : '127.0.0.1:0') });
+    const bound = await server.start();
+    // The app reaches the platform at the public origin's host, on the host and in a container alike (in a container
+    // that name is mapped to the host gateway), so the fakes are on that host at their own port.
+    fakesUrl = (opts.fakesUrl ?? `http://${new URL(opts.origin).hostname}:${bound.port}`).replace(/\/+$/, '');
+    opts.log(`fakes: listening on ${bound.host}:${bound.port}; the app is given ${fakesUrl}/<fake>/`);
+  }
+  const stopAll = async () => {
+    await launcher?.stop();
+    await server?.stop();
+  };
+  const onSignal = () => {
+    stopAll().finally(() => process.exit(130));
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+
   const browser = await chromium.launch({
     executablePath: opts.browserPath || process.env.CHROME_PATH || undefined,
     headless: !opts.headed,
   });
   try {
-    for (const t of runnable) results.push(await runOne(browser, t, opts));
+    for (const t of runnable) {
+      const fakes = new FakeSet(t.doc.fakes, path.dirname(t.file));
+      const pre = await prepareApp(t, opts, launcher, fakes.appEnv(fakesUrl));
+      if (pre) {
+        opts.log(`\nTEST ${path.relative(process.cwd(), t.file)}: ${t.doc.name}\n  FAIL ${pre}`);
+        results.push({ file: t.file, name: t.doc.name, ok: false, steps: [], error: pre });
+        continue;
+      }
+      if (server) server.current = fakes;
+      try {
+        results.push(await runOne(browser, t, opts, fakes));
+      } finally {
+        if (server) server.current = undefined;
+      }
+    }
   } finally {
     await browser.close();
+    process.removeListener('SIGINT', onSignal);
+    process.removeListener('SIGTERM', onSignal);
+    await stopAll();
+    if (server?.stray.length) opts.log(`note: the fakes got ${server.stray.length} request(s) between tests: ${server.stray.slice(0, 5).join(', ')}`);
   }
   return results;
 }
 
-async function runOne(browser: Browser, t: TestFile, opts: RunOptions): Promise<TestResult> {
+/** Starts (or restarts) the app for a test; returns why the test cannot run, or undefined. */
+async function prepareApp(t: TestFile, opts: RunOptions, launcher: AppLauncher | undefined, env: Record<string, string>): Promise<string | undefined> {
+  if (!launcher) {
+    return declaresFakes(t)
+      ? `the test declares fakes (${Object.keys(t.doc.fakes!).join(', ')}), whose addresses the app must be started with; with --app-running the runner does not start the app. Run without --app-running and with --app-dir`
+      : undefined;
+  }
+  const dirApp = appIdOf(opts.appDir!);
+  if (dirApp !== t.doc.app) return `cannot start ${t.doc.app}: --app-dir is ${dirApp}`;
+  try {
+    await launcher.ensure(t.doc.app, env);
+  } catch (e) {
+    return (e as Error).message;
+  }
+  return undefined;
+}
+
+async function runOne(browser: Browser, t: TestFile, opts: RunOptions, fakes: FakeSet): Promise<TestResult> {
   const rel = path.relative(process.cwd(), t.file);
   opts.log(`\nTEST ${rel}: ${t.doc.name}`);
   const appBase = `${opts.origin}/${t.doc.app}`;
@@ -177,7 +290,7 @@ async function runOne(browser: Browser, t: TestFile, opts: RunOptions): Promise<
     opts.log(`     app-lib ${meta.altinnNugetVersion ?? '?'} → driver ${driver.name}${dk.note ? ` (${dk.note})` : ''}; layouts from ${model.source.describe()}`);
     const ctx: RunContext = {
       origin: opts.origin, appId: t.doc.app, appBase, testDir: path.dirname(t.file), model, browser, context, page, driver,
-      driverOptions, supplied: new Map(), uploaded: new Map(), uploadedTags: new Map(), unfilled: new Map(), timeoutMs: opts.timeoutMs, notes: [], artifactsDir: path.join(opts.artifactsDir, slug(`${path.basename(t.file, '.json')}`)),
+      driverOptions, fakes, supplied: new Map(), uploaded: new Map(), uploadedTags: new Map(), unfilled: new Map(), timeoutMs: opts.timeoutMs, notes: [], artifactsDir: path.join(opts.artifactsDir, slug(`${path.basename(t.file, '.json')}`)),
     };
     for (const [i, step] of t.doc.steps.entries()) {
       const h = handlerFor(step.type);
@@ -203,6 +316,17 @@ async function runOne(browser: Browser, t: TestFile, opts: RunOptions): Promise<
     result.ok = false;
     result.error = (e as Error).message;
     opts.log(`  FAIL ${(e as Error).message}`);
+  }
+  // Always on: a request to a fake that no route answered fails the test, also when a step failed first.
+  const undeclared = fakes.undeclared();
+  if (undeclared.length) {
+    const lines = undeclared.map(describeRequest);
+    const msg = `the app made ${undeclared.length} request(s) the test's fakes do not declare:\n      ${lines.join('\n      ')}`;
+    result.ok = false;
+    result.error = result.error ? `${result.error}\n${msg}` : msg;
+    opts.log(`  FAIL fakes       ${msg}`);
+  } else if (fakes.requests.length) {
+    opts.log(`  ok   fakes       ${fakes.requests.length} request(s), all declared`);
   }
   if (!result.ok) {
     const dir = path.join(opts.artifactsDir, slug(`${path.basename(t.file, '.json')}`));

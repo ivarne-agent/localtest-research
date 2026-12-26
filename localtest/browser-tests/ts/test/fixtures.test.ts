@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { generateAppSchema } from '../src/appschema.ts';
 import { compareDocuments, compareDocumentsExact } from '../src/compare.ts';
+import { appEnvFor, describeRequest, FakeSet } from '../src/fakes.ts';
 import { leaves, mergeDocuments, type Json } from '../src/document.ts';
 import { indexedId, resolveField, type LayoutSet } from '../src/layout.ts';
 import { planFill } from '../src/plan.ts';
@@ -125,4 +126,37 @@ describe('payment', () => {
   for (const c of load('payment.json').cases) {
     it(c.name, () => assert.equal((paymentFor(c.payments, c.guid) as { paymentId?: string } | undefined)?.paymentId ?? null, c.expected));
   }
+});
+
+describe('fakes', () => {
+  const f = load('fakes.json');
+  for (const s of f.scenarios) {
+    it(s.name, () => {
+      const set = new FakeSet(s.fakes, FIX);
+      for (const a of s.actions) {
+        if (a.fake) {
+          set.apply(a.fake.name, a.fake.routes, FIX);
+          continue;
+        }
+        const r = set.handle(a.request.method, a.request.url, {}, Buffer.alloc(0));
+        const e = a.expect;
+        assert.equal(r.status, e.status, `${a.request.method} ${a.request.url}: status`);
+        if ('route' in e) assert.equal(set.requests.at(-1)!.route, e.route, `${a.request.method} ${a.request.url}: route`);
+        if (e.contentType) assert.equal(r.headers['content-type'], e.contentType);
+        for (const [k, v] of Object.entries(e.headers ?? {})) assert.equal(r.headers[k], v);
+        if ('json' in e) assert.deepEqual(JSON.parse(r.body.toString('utf8')), e.json);
+        if ('body' in e) assert.equal(r.body.toString('utf8'), e.body);
+      }
+      assert.deepEqual(set.undeclared().map(describeRequest), s.undeclared);
+    });
+  }
+  for (const c of f.errors) {
+    it(`error: ${c.name}`, () => {
+      assert.throws(() => {
+        const set = new FakeSet(c.fakes, FIX);
+        if (c.fake) set.apply(c.fake.name, c.fake.routes, FIX);
+      });
+    });
+  }
+  for (const c of f.appEnv) it(`appEnv: ${c.name}`, () => assert.deepEqual(appEnvFor(c.fakes, c.fakesUrl), c.expected));
 });
