@@ -159,7 +159,8 @@ export class V9Driver implements Driver {
   private async showTable(gid: string): Promise<boolean> {
     const body = this.page.locator(`#group-${css(gid)}-table-body`);
     if ((await body.count()) > 0) return true;
-    const save = this.page.locator(`#save-button-${css(gid)}`);
+    // The open row's save button: save-button-<group>-<row> (the row's indexed id).
+    const save = this.page.locator(`button[id^="save-button-${css(gid)}-"]:visible, button[id="save-button-${css(gid)}"]:visible`).first();
     if (await save.isVisible().catch(() => false)) {
       await save.click();
       await body.waitFor({ timeout: 5000 }).catch(() => undefined);
