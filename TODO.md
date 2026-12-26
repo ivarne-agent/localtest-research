@@ -607,11 +607,18 @@ variable to hold payment state needed for the Apis."
   (the monorepo's `payment-test`) paid by API in minimal mode to the end event. Details: the front door README's
   "Verified (2026-12-26)".
 
+**Pinned (2026-12-26, `sha-3a3afe6`).** The images workflow on `3a3afe6c` (run 51879276126) succeeded, all 22
+research images for linux/amd64 and linux/arm64; `tools/bump-tag.sh sha-3a3afe6` (the golden diff only the tags);
+studioctl `CI=true go test ./...` and the Aspire tests (265) pass. Pinned check (verify-after-sync 5.2, studioctl of the
+pin commit, no `--dev-` flag): the default stack (14 containers) root 29, front door 86 (the known `FRONTEND_DIST`
+FAIL), authentication 43, authorization 39, Register 15, events 37, the proxy's suite 22, `smoke/nets.sh` 22; a v9 app
+of main (`expression-validation-test`) 201; the app-lib 8 sample to a one-page PDF. Minimal mode: root 26, front door
+103 (the known FAIL), Register 7, `smoke/nets.sh` 22; the v9 app 201, the sample's PDF. All equal to the last pinned
+check (authorization 39 again: its FAIL then was another agent's data in the shared volumes); the front door's suite
+has no Nets checks, `smoke/nets.sh` is them.
+
 **Open.**
 
-- An images build (`gh workflow run images.yml --ref main` after the merge) and a pin (`tools/bump-tag.sh`): until
-  then only `--dev-localtest` has the fake, while the runners already point apps at it (a pinned front door answers
-  `/localtest/api/nets/…` with its 404, and a payment fails with "Failed to create payment").
 - The browser-test library: an `action` step `pay` and an `expect` on the fake's payment (proposal in the front door's
   README, "Nets Easy"); the library is another branch's.
 - The owner's decisions: every app gets the Nets settings (not only one with a payment task); the root `/v1/payments`
