@@ -74,7 +74,8 @@ Then, in this order:
    and the process must still be on `task`.
 3. **Validation**, when `expect.validation` is present ([Validation](#validation)).
 4. **Text**, when `expect.text` is present: each text must be visible, on the current page or else on some page of
-   the task (pages visited in page order).
+   the task (pages visited in page order). Visible text includes the values shown in text fields, since that is what
+   a user sees there.
 5. **Submit**, when `submit` is true: the submit button is clicked and the process must leave `task` (or reach
    `expect.process`, `"ended"` or a task id). When it does not, the step fails with the error report's messages.
 
@@ -179,7 +180,9 @@ option whose value is in the list, or in the comma-separated text, checked and t
 
 ## Validation
 
-`expect.validation` maps a form dataTypeId to paths and, for each path, the message or messages expected there.
+`expect.validation` maps a form dataTypeId to paths and, for each path, the message or messages expected there; an
+attachment dataTypeId maps straight to the message or messages expected at its upload component (shown at the
+component, or error report entries linking to it), and then no error on that data type is unexpected.
 
 - **Expected messages:** for each path, the visible candidates (any type) bound to it are found as for filling; the
   messages they show (errors, warnings and information) and, after a refused submit, the error report entries that

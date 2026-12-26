@@ -1,9 +1,13 @@
 {
   "$schema": "./app-tests.schema.json",
-  "name": "Upload a CV as an attachment beside the form, and submit",
+  "name": "Upload a CV beside the form: the attachment is stored; submit is refused until it has a document type",
   "app": "ttd/expression-validation-test",
   "steps": [
-    { "type": "signIn", "userId": 1337, "party": "self" },
+    {
+      "type": "signIn",
+      "userId": 1337,
+      "party": "self"
+    },
     {
       "type": "data",
       "task": "Task_1",
@@ -19,11 +23,24 @@
             "bosted": "0301"
           }
         },
-        "vedlegg-cv": ["files/cv.pdf"]
+        "vedlegg-cv": [
+          "files/cv.pdf"
+        ]
       },
-      "expect": { "validation": {} },
-      "submit": true
+      "expect": {
+        "cannotSubmit": true,
+        "validation": {
+          "vedlegg-cv": "Du må velge dokumenttype"
+        }
+      }
     },
-    { "type": "expect", "process": "ended", "attachments": { "vedlegg-cv": ["cv.pdf"] } }
+    {
+      "type": "expect",
+      "attachments": {
+        "vedlegg-cv": [
+          "cv.pdf"
+        ]
+      }
+    }
   ]
 }

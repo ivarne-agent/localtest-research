@@ -75,6 +75,15 @@ export class V9Driver implements Driver {
             `bundle the frontend (an in-repo test app built from source) needs --frontend-version <published version>`,
         );
       });
+    // The page renders in stages (options, expressions); wait for the requests to settle and the components to stop changing.
+    await this.page.waitForLoadState('networkidle', { timeout: t }).catch(() => undefined);
+    let last = -1;
+    for (let i = 0; i < 40; i++) {
+      const n = await this.page.locator('[data-componentid]').count();
+      if (n === last) break;
+      last = n;
+      await this.page.waitForTimeout(250);
+    }
   }
 
   async gotoPage(task: string, pageId: string): Promise<void> {
@@ -99,7 +108,9 @@ export class V9Driver implements Driver {
 
   async isVisible(componentId: string): Promise<boolean> {
     const c = this.comp(componentId);
-    return (await c.count()) > 0 && (await c.isVisible());
+    if ((await c.count()) === 0) return false;
+    // The wrapper can have no box of its own (display: contents); then it is visible when something in it is.
+    return (await c.isVisible()) || (await c.locator('*:visible').count()) > 0;
   }
 
   async ensureRow(groupId: string, outer: number[], row: number, firstChildId: string): Promise<void> {
@@ -234,7 +245,15 @@ export class V9Driver implements Driver {
   }
 
   async hasText(text: string): Promise<boolean> {
-    return this.page.getByText(text, { exact: false }).first().isVisible().catch(() => false);
+    if (await this.page.getByText(text, { exact: false }).first().isVisible().catch(() => false)) return true;
+    // What a user sees in a field is its value, which is not text content.
+    return this.page.evaluate((t) => {
+      const norm = (s: string) => s.replace(/\s+/g, ' ');
+      return [...document.querySelectorAll('input, textarea')].some((e) => {
+        const el = e as HTMLInputElement;
+        return el.type !== 'hidden' && el.offsetParent !== null && norm(el.value).includes(norm(t));
+      });
+    }, text);
   }
 
   async waitForSaved(): Promise<void> {

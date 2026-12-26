@@ -3,7 +3,10 @@
   "name": "An e-mail outside altinn.no and a phone number not starting with 9 stop the submit; fixed, it goes through",
   "app": "ttd/expression-validation-test",
   "steps": [
-    { "type": "signIn", "userId": 1337 },
+    {
+      "type": "signIn",
+      "userId": 1337
+    },
     {
       "type": "data",
       "task": "Task_1",
@@ -34,10 +37,23 @@
     {
       "type": "data",
       "task": "Task_1",
-      "data": { "skjema": { "root": { "epost": "kari@altinn.no", "telefonnummer": 91234567, "alder": 19 } } },
-      "expect": { "validation": {}, "stored": { "skjema": "expected/kari.xml" } },
+      "data": {
+        "skjema": {
+          "root": {
+            "epost": "kari@altinn.no",
+            "telefonnummer": 91234567,
+            "alder": 19
+          }
+        }
+      },
+      "expect": {
+        "validation": {},
+        "stored": {
+          "skjema": "expected/kari.xml"
+        },
+        "process": "PdfTask_Task_1"
+      },
       "submit": true
-    },
-    { "type": "expect", "process": "ended" }
+    }
   ]
 }

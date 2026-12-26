@@ -35,7 +35,11 @@ in the task's layouts and fills them, page by page, so a test survives layout ch
 }
 ```
 
-Working tests against a real app: [`tests/ttd/expression-validation-test/`](tests/ttd/expression-validation-test).
+Working tests against a real app: [`tests/ttd/expression-validation-test/`](tests/ttd/expression-validation-test)
+(an in-repo test app of the monorepo, run from source, so it needs `--frontend-version`). `submit-to-pdf.json` fails on
+the stack of 2026-12-26: after the submit the process stays on the PDF service task (`PdfTask_Task_1`), because the
+app's workflow-engine callback gets 400 from Storage in `InstanceDataUnitOfWork.LookUpCommittedWorkflowOwnedAggregate`
+(app-lib main against the pinned Storage); the other three pass.
 
 ## Step types
 
@@ -82,6 +86,7 @@ node src/cli.ts run ../tests/ttd/expression-validation-test \
 | `--check-schema`           | Fail when the committed `app-tests.schema.json` differs from the generated one, instead of writing it (for CI).                                                                               |
 | `--report <file>`          | Also write the results as JSON.                                                                                                                                                               |
 | `--browser-path`, `--headed` | A Chromium to use (default `CHROME_PATH`, else Playwright's); show the browser.                                                                                                             |
+| `--ignore-https-errors`    | Accept any certificate in the browser, behind a TLS-intercepting proxy whose CA the browser lacks.                                                                                           |
 
 Output is a line per step (`ok`/`FAIL`/`skip`, the time, notes such as fields that were not filled), a summary, and
 exit code 0 when every test passed, 1 when one failed, 2 on a usage or setup error. The runner does not care which
@@ -101,8 +106,9 @@ share the host's network:
 podman run --rm --network host \
   -v "$PWD/localtest/browser-tests/tests:/work/tests" \
   -v "$HOME/code/altinn-studio/src/test/apps/expression-validation-test:/work/app:ro" \
+  -v "$PWD/test-results:/results" \
   localtest-browser-tests run tests/ttd/expression-validation-test --app-dir app \
-  --base-url http://local.altinn.cloud:8000 --artifacts tests/.results
+  --base-url http://local.altinn.cloud:8000 --frontend-version 9.0.0-preview.20 --artifacts /results
 ```
 
 or join the stack's network and map the host names to the host, as the stack's own containers do:
@@ -113,7 +119,12 @@ podman run --rm --network localtest-v2_network \
   -v … (as above) localtest-browser-tests run … --base-url http://local.altinn.cloud:8000
 ```
 
-`--base-url` is needed in the container (studioctl is not in it); `studioctl env status` prints the origin. A read-only
+Both were run on Podman 5.7 (rootful, arm64) against a studioctl stack on 2026-12-26 with the same results as Node.
+Behind a TLS-intercepting proxy (this sandbox) the image's Chromium does not trust the proxy's CA, so the frontend
+from altinn.studio does not load; `--ignore-https-errors` lets it (a local test tool; leave it off elsewhere). On
+Docker Desktop (macOS, Windows) `--network host` is not expected to reach the host's loopback; the second form with
+`host-gateway` should (not tried). `--base-url` is needed in the container (studioctl is not in it); `studioctl env status` prints the origin. The
+artifacts mount must be writable by the image's user (`pwuser`). A read-only
 tests mount works: the runner then warns that it could not write `app-tests.schema.json` and validates against the
 generated schema in memory; put `--artifacts` on a writable mount.
 
@@ -146,6 +157,17 @@ and a property a step type does not have; property descriptions on hover.
 
 It is standard JSON Schema 2020-12; the runner validates every test against the same schema with Ajv before running,
 and a C# runner would use any 2020-12 validator (JsonSchema.Net, for example).
+
+## Limits of the data-driven fill
+
+Found on the proving app and by resolving every binding of 59 v9 apps' layouts; use `fill`/`click` for these:
+
+- Attachment **tags** (`FileUpload` with `optionsId`, `FileUploadWithTag`): files are uploaded, tags are not set.
+- Component types not filled from data: `Address`, `Likert`, `List`, `TimePicker`, `Map`, the lookups
+  (`PersonLookup`, `OrganisationLookup`), custom components; read-only components are never filled. About 25 % of the
+  bindings in those apps are on such components or read-only.
+- Repeating group rows are filled in order; a row cannot be skipped. Rows are never removed (lists merge by index).
+- Upload components inside repeating group rows are not found (only a top-level upload whose id is the data type).
 
 ## How it is built
 

@@ -15,7 +15,7 @@ interface DataStep extends Step {
   data: Record<string, Json>;
   submit?: boolean;
   expect?: {
-    validation?: Record<string, Record<string, string | string[]>>;
+    validation?: Record<string, Record<string, string | string[]> | string | string[]>;
     cannotSubmit?: boolean;
     stored?: Record<string, Json>;
     text?: string[];

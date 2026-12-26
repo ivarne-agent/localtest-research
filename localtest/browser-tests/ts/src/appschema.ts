@@ -154,11 +154,12 @@ export function generateAppSchema(baseSchema: Schema, appDir: string): AppSchema
       const files = { type: 'array', items: { $ref: '#/$defs/relativeFile' }, description: `Attachment data type ${dt.id}: files to upload.` };
       dataProps[dt.id] = files;
       attachmentProps[dt.id] = { type: 'array', items: { type: 'string' }, description: `File names stored as ${dt.id}.` };
+      validationProps[dt.id] = { $ref: '#/$defs/messages', description: `Attachment data type ${dt.id}: the message(s) expected at its upload component.` };
     }
   }
   defs.dataMap = { type: 'object', description: 'Keyed by the app\'s dataTypeIds.', properties: dataProps, additionalProperties: false };
   defs.storedMap = { type: 'object', description: 'Keyed by the app\'s form dataTypeIds.', properties: storedProps, additionalProperties: false };
-  defs.validation = { type: 'object', description: 'Keyed by form dataTypeId, then data model path. {} means no errors.', properties: validationProps, additionalProperties: false };
+  defs.validation = { type: 'object', description: 'Keyed by dataTypeId: for a form data type data model path → message(s), for an attachment data type the message(s) at its upload component. {} means no errors.', properties: validationProps, additionalProperties: false };
   defs.attachmentsMap = { type: 'object', description: 'Keyed by attachment dataTypeId.', properties: attachmentProps, additionalProperties: false };
 
   const sorted = sortKeys(s) as Schema;

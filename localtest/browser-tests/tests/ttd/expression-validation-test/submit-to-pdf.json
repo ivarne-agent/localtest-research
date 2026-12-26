@@ -1,0 +1,53 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "Submit, wait for the process to end, and find the name in the PDF",
+  "app": "ttd/expression-validation-test",
+  "steps": [
+    {
+      "type": "signIn",
+      "userId": 1337,
+      "party": "self"
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "skjema": {
+          "root": {
+            "fornavn": "Ola",
+            "etternavn": "Nordmann",
+            "alder": 42,
+            "kjonn": "1",
+            "epost": "ola.nordmann@altinn.no",
+            "telefonnummer": 98765432,
+            "bosted": "0301",
+            "arbeidserfaring": [
+              {
+                "arbeidsgiver": "Digdir",
+                "fra": "2019-01-01",
+                "til": "2023-06-30",
+                "stilling": "Utvikler",
+                "beskrivelse": "Lagde skjema"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "validation": {}
+      },
+      "submit": true
+    },
+    {
+      "type": "expect",
+      "process": "ended",
+      "pdf": {
+        "dataTypeId": "ref-data-as-pdf",
+        "contains": [
+          "Nordmann",
+          "Digdir"
+        ]
+      }
+    }
+  ]
+}

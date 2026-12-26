@@ -22,6 +22,8 @@ export interface RunOptions {
   artifactsDir: string;
   browserPath?: string;
   headed: boolean;
+  /** Accept any TLS certificate in the browser (behind a TLS-intercepting proxy whose CA the browser lacks). */
+  ignoreHttpsErrors?: boolean;
   /** write: regenerate the per-app schema and write it when it changed; check: fail when the file differs. */
   schemaMode: 'write' | 'check';
   log: (line: string) => void;
@@ -150,7 +152,7 @@ async function runOne(browser: Browser, t: TestFile, opts: RunOptions): Promise<
   const rel = path.relative(process.cwd(), t.file);
   opts.log(`\nTEST ${rel}: ${t.doc.name}`);
   const appBase = `${opts.origin}/${t.doc.app}`;
-  const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, ignoreHTTPSErrors: !!opts.ignoreHttpsErrors });
   await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
   const page = await context.newPage();
   page.setDefaultTimeout(opts.timeoutMs);

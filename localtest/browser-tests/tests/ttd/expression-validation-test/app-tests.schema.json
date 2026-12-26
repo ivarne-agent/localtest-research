@@ -726,8 +726,12 @@
     },
     "validation": {
       "additionalProperties": false,
-      "description": "Keyed by form dataTypeId, then data model path. {} means no errors.",
+      "description": "Keyed by dataTypeId: for a form data type data model path → message(s), for an attachment data type the message(s) at its upload component. {} means no errors.",
       "properties": {
+        "Vedlegg": {
+          "$ref": "#/$defs/messages",
+          "description": "Attachment data type Vedlegg: the message(s) expected at its upload component."
+        },
         "skjema": {
           "additionalProperties": {
             "$ref": "#/$defs/messages"
@@ -756,6 +760,10 @@
             ]
           },
           "type": "object"
+        },
+        "vedlegg-cv": {
+          "$ref": "#/$defs/messages",
+          "description": "Attachment data type vedlegg-cv: the message(s) expected at its upload component."
         }
       },
       "type": "object"

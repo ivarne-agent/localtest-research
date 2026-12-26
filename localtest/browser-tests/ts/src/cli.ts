@@ -11,7 +11,7 @@ import { discoverOrigin } from './stack.ts';
 
 const USAGE = `usage:
   run <test.json|dir>... [--base-url <origin>] [--app-dir <app checkout>] [--frontend-version <v>]
-      [--driver v9|v8] [--timeout <seconds>] [--artifacts <dir>] [--browser-path <chromium>] [--headed]
+      [--driver v9|v8] [--timeout <seconds>] [--artifacts <dir>] [--browser-path <chromium>] [--headed] [--ignore-https-errors]
       [--check-schema] [--report <file.json>]
   schema --app-dir <app checkout> --out <dir>
 
@@ -31,6 +31,7 @@ async function main(argv: string[]): Promise<number> {
       artifacts: { type: 'string', default: 'test-results' },
       'browser-path': { type: 'string' },
       headed: { type: 'boolean', default: false },
+      'ignore-https-errors': { type: 'boolean', default: false },
       'check-schema': { type: 'boolean', default: false },
       report: { type: 'string' },
       out: { type: 'string' },
@@ -70,6 +71,7 @@ async function main(argv: string[]): Promise<number> {
     artifactsDir: path.resolve(values.artifacts!),
     browserPath: values['browser-path'],
     headed: values.headed!,
+    ignoreHttpsErrors: values['ignore-https-errors'],
     schemaMode: values['check-schema'] ? 'check' : 'write',
     log: (l) => console.log(l),
   });

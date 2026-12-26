@@ -6,7 +6,7 @@ import { isFormDataType } from '../app.ts';
 import { compareDocuments } from '../compare.ts';
 import { StepFailure, type RunContext } from '../context.ts';
 import { stripIndices, type Json } from '../document.ts';
-import { bindingTargets, indexedId, resolveField, type LayoutSet } from '../layout.ts';
+import { bindingTargets, findAttachmentComponent, indexedId, resolveField, type LayoutSet } from '../layout.ts';
 import { xmlToJson } from '../xml.ts';
 
 export function fail(msg: string): never {
@@ -192,12 +192,28 @@ export async function checkValidation(
   ctx: RunContext,
   task: string,
   set: LayoutSet,
-  expected: Record<string, Record<string, string | string[]>>,
+  expected: Record<string, Record<string, string | string[]> | string | string[]>,
   report: { message: string; componentId?: string }[] | null,
 ): Promise<void> {
   const problems: string[] = [];
   const listed = new Set<string>();
+  const listedUploads = new Map<string, string>();
   for (const [dt, fields] of Object.entries(expected)) {
+    if (typeof fields === 'string' || Array.isArray(fields)) {
+      // An attachment data type: the messages at its upload component.
+      const comp = findAttachmentComponent(set, dt);
+      if (!comp) {
+        problems.push(`${dt}: no upload component for this data type in ${task}`);
+        continue;
+      }
+      listedUploads.set(comp.componentId, dt);
+      await ctx.driver.gotoPage(task, comp.page);
+      const shown = [...(await ctx.driver.componentMessages(comp.componentId)), ...(report ?? []).filter((r) => r.componentId === comp.componentId).map((r) => r.message)];
+      for (const w of Array.isArray(fields) ? fields : [fields]) {
+        if (!shown.some((x) => messageMatches(w, x))) problems.push(`${dt}: expected ${JSON.stringify(w)}, shown ${JSON.stringify(shown)}`);
+      }
+      continue;
+    }
     for (const [p, msgs] of Object.entries(fields)) {
       listed.add(`${dt}:${p}`);
       const want = Array.isArray(msgs) ? msgs : [msgs];
@@ -227,9 +243,11 @@ export async function checkValidation(
   for (const issue of await ctx.api!.validate(inst.id)) {
     if (issue.severity !== 1) continue;
     const dt = inst.data.find((d) => d.id === issue.dataElementId)?.dataType;
+    if (dt && [...listedUploads.values()].includes(dt)) continue;
     errors.push({ dataType: dt, path: issue.field ?? undefined, message: issue.description || issue.customTextKey || issue.code || '?', source: `backend ${issue.source ?? ''}`.trim() });
   }
   for (const r of report ?? []) {
+    if (r.componentId && listedUploads.has(r.componentId)) continue;
     const paths = r.componentId ? pathsForComponent(set, r.componentId) : [];
     if (paths.length === 0) errors.push({ message: r.message, source: 'error report' });
     else if (!paths.some((p) => listed.has(`${p.dataType}:${p.path}`))) errors.push({ ...paths[0], message: r.message, source: 'error report' });

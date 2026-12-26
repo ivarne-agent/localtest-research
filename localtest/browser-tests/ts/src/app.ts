@@ -130,7 +130,9 @@ export class HttpSource implements AppSource {
     const settings = await this.fetchJson(`${this.base}/api/layoutsettings/${encodeURIComponent(setId)}`);
     const layouts = await this.fetchJson(`${this.base}/api/layouts/${encodeURIComponent(setId)}`);
     if (layouts.status !== 200 || !layouts.body) return undefined;
-    const s = (settings.status === 200 ? settings.body : {}) as { pages?: { order?: string[] }; defaultDataType?: string };
+    // Served as text (the app passes the file through), so it may need parsing; comments are allowed in it.
+    const rawSettings = settings.status === 200 ? settings.body : {};
+    const s = (typeof rawSettings === 'string' ? parseJsonc(rawSettings) : rawSettings) as { pages?: { order?: string[] }; defaultDataType?: string };
     const body = typeof layouts.body === 'string' ? (parseJsonc(layouts.body) as Record<string, unknown>) : (layouts.body as Record<string, unknown>);
     return { id: taskId, defaultDataType: s?.defaultDataType ?? dataType, pages: pagesFrom(s?.pages?.order, body) };
   }

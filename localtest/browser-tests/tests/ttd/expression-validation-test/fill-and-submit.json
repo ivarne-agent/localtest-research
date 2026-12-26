@@ -1,9 +1,13 @@
 {
   "$schema": "./app-tests.schema.json",
-  "name": "Fill in the CV with one job, submit, and find the name in the PDF",
+  "name": "Fill in the CV with one job and submit",
   "app": "ttd/expression-validation-test",
   "steps": [
-    { "type": "signIn", "userId": 1337, "party": "self" },
+    {
+      "type": "signIn",
+      "userId": 1337,
+      "party": "self"
+    },
     {
       "type": "data",
       "task": "Task_1",
@@ -29,9 +33,14 @@
           }
         }
       },
-      "expect": { "validation": {}, "text": ["Ola"] },
+      "expect": {
+        "validation": {},
+        "text": [
+          "Ola"
+        ],
+        "process": "PdfTask_Task_1"
+      },
       "submit": true
-    },
-    { "type": "expect", "process": "ended", "pdf": { "dataTypeId": "ref-data-as-pdf", "contains": ["Nordmann", "Digdir"] } }
+    }
   ]
 }
