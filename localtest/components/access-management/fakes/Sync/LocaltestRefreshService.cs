@@ -112,6 +112,7 @@ public sealed class LocaltestRefreshService(
             if (!entityIds.Contains(user.PartyUuid))
             {
                 logger.LogWarning("Localtest refresh: user {UserId} (party {Party}) is not in the register import, skipped", user.UserId, user.PartyUuid);
+                summary.NotImported.Add($"user {user.UserId}");
                 continue;
             }
 
@@ -120,6 +121,7 @@ public sealed class LocaltestRefreshService(
                 if (!entityIds.Contains(party.PartyUuid))
                 {
                     logger.LogWarning("Localtest refresh: party {Party} of user {UserId} is not in the register import, skipped", party.PartyUuid, user.UserId);
+                    summary.NotImported.Add($"party {party.PartyUuid} of user {user.UserId}");
                     continue;
                 }
 
@@ -148,6 +150,7 @@ public sealed class LocaltestRefreshService(
             if (!entityIds.Contains(systemUser.Id) || !entityIds.Contains(systemUser.OwnerPartyUuid))
             {
                 logger.LogWarning("Localtest refresh: system user {SystemUser} (owner {Owner}) is not in the register import, skipped", systemUser.Id, systemUser.OwnerPartyUuid);
+                summary.NotImported.Add($"system user {systemUser.Id}");
                 continue;
             }
 
@@ -314,6 +317,13 @@ public sealed class LocaltestRefreshService(
         public List<string> UnknownRoleCodes { get; } = [];
 
         public List<string> UnknownPackages { get; } = [];
+
+        /// <summary>
+        /// The test users, their parties and the system users the Register serves but Access Management's import does
+        /// not hold, so none of their roles or packages were written. Empty unless the import failed: production's
+        /// import logs a failed batch and goes on, so this is where the failure becomes visible to the app runner.
+        /// </summary>
+        public List<string> NotImported { get; } = [];
     }
 
     /// <summary>The part of the Register's <c>test-users</c> payload this refresh reads.</summary>

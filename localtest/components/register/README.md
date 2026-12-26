@@ -113,6 +113,16 @@ register is rebuilt with it once.
 Identical duplicates (same JSON) are fine; an entry that reuses a user id, party id, fødselsnummer or organisation
 number with a different definition is skipped (first definition wins) and listed under `conflicts`.
 
+**A seed number under another party** (task 76). In the apps-only mode the seed is left out, so an app's file may give
+an organisation number or fødselsnummer of the seed another party (another `partyUuid`, or another `partyId` and so
+another derived UUID). The Register serves it as written, but Access Management keeps the parties it imported before
+(the seed's, at start) and refuses a second organisation with the same name and number (a unique index on its
+entities); the failed import batch takes that file's persons with it, so they get no roles and every instantiation is
+`403` (the PDP's `NotApplicable`). The rebuild lists each such entry under `warnings` of `GET apps` (`app {org}/{app}:
+organisation … is party … here and party … in the seed …`, the seed's identity to copy), and Access Management's
+refresh answers `409`, which fails the app's provisioning ([`../access-management/README.md`](../access-management/README.md#the-refresh-fails-when-the-import-is-incomplete-task-76)).
+A file that copies a seed organisation with the seed's `partyId` and no `partyUuid` gets the same derived UUID and is fine.
+
 | Setting | Default | |
 | --- | --- | --- |
 | `Localtest:Register:TestDataPath` | `/testdata/testData.json` | Seed file |

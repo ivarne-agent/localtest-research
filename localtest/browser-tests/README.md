@@ -115,6 +115,14 @@ Output is a line per step (`ok`/`FAIL`/`skip`, the time, notes such as fields th
 exit code 0 when every test passed, 1 when one failed, 2 on a usage or setup error. The runner does not care which
 runner started the stack: it needs only the origin.
 
+After `studioctl run` the tests need no wait of their own: it returns only once the front door lists the app as
+provisioned (`GET localtest/api/apps`). An Aspire app resource turns healthy first and is provisioned on that event, so
+a job that starts the tests when the resource is healthy waits for the `altinn.provisioning` property, or for that
+listing, too (a few seconds; until then sign-in of the app's own test users answers `404`). When an instantiation is
+refused (`403`), the failing step says what the stack knows (`src/diagnose.ts`): the app's provisioning state, the
+Register's warnings and conflicts for the app's test data, and the PDP's decision for `instantiate` from
+`authorization/api/localtest/decision`. A `403` that stays is not a race (task 76).
+
 ### Without Node: the container
 
 ```sh

@@ -673,6 +673,69 @@ a comparison against a hard-coded number fails). Then: the substitution with its
 not be another party's), the mapping in the localtest API, the browser-test library resolving a user by the number in
 the app's file, `testdata/README.md` and the Register README.
 
+## 76. The 403 on the first instantiation: a seed number under another party
+
+Found 2026-12-26 (branch `first-403`) while chasing task 72's "403 right after start", which had blocked two downloaded
+apps and spoiled reruns of two others. **It is not a race.** For the two blocked apps (same test data: two persons and
+Digitaliseringsdirektoratet, 991825827, under another `partyId` and its own `partyUuid`) the 403 is permanent: reproduced on a
+fresh `--with monitoring` stack, 30 tries over 30 s after `studioctl run` returned, again 70 s and 140 s later, and after
+two periodic Register syncs of Access Management.
+
+The chain, with the evidence: the app is the only registered one and posted test data, so the Register serves its data
+only (the seed left out) and gives 991825827 the app's UUID; Access Management imported the seed's Digdir
+(`…000500006`) at start and keeps it. Step 4's import then fails the whole entity batch (`23505: duplicate key value
+violates unique constraint "ix_entity_name_refid_typeid_variantid"`, Key (name, refid, typeid, variantid) =
+(Digitaliseringsdirektoratet, 991825827, …)); the persons were in that batch, so the refresh logs `user … is not in
+the register import, skipped` and `0 role assignments`, and still answered `200`, so the provisioning said `succeeded`.
+`policyinformation/roles-and-accesspackages` for the user answers `{"roles":[],"accessPackages":[]}`, and
+`authorization/api/localtest/decision` for `instantiate` answers `NotApplicable` (the policy's only user rule is
+`urn:altinn:rolecode` `priv`). Proof by override: the same file posted to the Register with the org on the seed's
+`partyId` and `partyUuid` (a run-time override, the app unchanged) makes the refresh write 2 role assignments, and the
+next instantiation passes authorization (it then fails in the workflow engine: that preview of app-lib lacks the
+`lockToken` the engine sends, a separate version skew). Of the downloaded apps' `testData.json` files, those two apps
+(and their branches) and one more give a seed organisation number another UUID; files that copy a seed organisation with
+the seed's `partyId` and no `partyUuid` get the same derived UUID and are fine.
+
+**Which kind:** (d), something in those apps' test data, made invisible by a stack defect: the runners already wait for
+the readiness signal (`studioctl run` for the front door's `provisioning.state` `succeeded`, Aspire's `altinn.provisioning`
+property and health), but the signal said `succeeded` for a provisioning whose step 4 had silently imported nothing.
+
+**Done on the branch:** Access Management's refresh lists the parties it could not find in the import (`notImported`)
+and answers `409` with a short `detail` (the provisioning then fails with it, studioctl's wait reports it, Aspire's app
+turns `Degraded`); the Register warns at the rebuild about an app entry that gives a seed number another party
+(`warnings` of `GET register/api/localtest/apps`, with the seed's identity to copy); the browser-test library explains a
+`403` at instantiation (provisioning state, the Register's warnings for the app, the PDP's decision; `src/diagnose.ts`,
+unit-tested). Both component changes need the next images build (or `--dev-access-management`, `--dev-register`).
+
+**Not reproduced: the reruns of the other two apps.** No 403 for seed users: a seed user instantiated in an app started
+right after a clashing app had been stopped, and 75 refreshes across a periodic Register sync all wrote the seed's 152
+role assignments. The previous run's logs are gone. What the probes did show, for a developer who clicks quickly:
+
+- While the front door has the route but the provisioning has not finished (about 1 s here), instantiation answers
+  `403` (the app's policy is not pushed yet; a deprovision removes it) and the app's own test users cannot sign in
+  (`LogInTestUser` `404`). `studioctl run` returns after it. In one run the sign-in `404` lasted 2.3 s past the
+  provisioning's `succeeded` while a probe had asked during the window (a negative cache somewhere; not traced).
+- The PDP caches a user's roles (empty too) for a minute (`RolesAndAccPkgs`, `RoleCacheTimeout` 1): a decision asked
+  between steps 1 and 4 would keep a new user at `403` for a minute after the provisioning. Not observed, since sign-in
+  is refused until then.
+- An Aspire app is healthy before it is provisioned (provisioning runs on its ready event), so `WaitFor(app)` alone does
+  not cover the window.
+
+**Options for the owner (not done):**
+
+1. Make such data work instead of failing: (a) the Register keeps the seed's identity for a seed number in the
+   apps-only mode (the app's party id would change: tests and prefill that name it break), or skips the entry with a
+   conflict (Digdir then comes back as the seed's through the service-owner list); (b) the Access Management fake
+   removes an imported party the Register no longer serves when its number comes back under another UUID (cascades its
+   assignments and delegations). (a) fits task 75's substitution with its mapping in the localtest API.
+2. A failed provisioning is retried by studioctl-server on every discovery pass and `studioctl run` waits its whole
+   startup timeout before it reports the failure; a `409` from the refresh will not pass on a retry, so the wait could
+   stop at the first `failed` that is not a transport error.
+3. Aspire: a health check or a `WaitForProvisioned` that a test resource can wait for (goal 2: studioctl's `run` waits).
+
+**Not verified:** the two component changes on a stack (built and compiled, not run as images); whether the earlier
+reruns' 403 had another cause.
+
 ## Open follow-ups of done tasks
 
 - **The Aspire package follows Aspire's conventions (2026-12-26, branch `aspire-conventions`).** The owner's decision on

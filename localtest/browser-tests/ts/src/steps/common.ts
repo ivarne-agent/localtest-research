@@ -1,13 +1,14 @@
 // What several step types share: the instance, the task, documents, stored data, validation and texts.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Instance } from '../api.ts';
+import { HttpError, type Instance } from '../api.ts';
 import { isFormDataType } from '../app.ts';
 import { compareDocuments, compareDocumentsExact } from '../compare.ts';
 import { StepFailure, type RunContext } from '../context.ts';
 import { stripIndices, type Json } from '../document.ts';
 import { bindingTargets, findAttachmentComponent, indexedId, resolveField, resolveGroup, type Candidate, type LayoutSet } from '../layout.ts';
 import { errorPathListed } from '../validation.ts';
+import { explainForbidden } from '../diagnose.ts';
 import { PageHidden } from '../drivers/driver.ts';
 import { xmlToJson } from '../xml.ts';
 
@@ -33,7 +34,14 @@ export function requireApi(ctx: RunContext) {
 
 export async function createInstance(ctx: RunContext): Promise<Instance> {
   const api = requireApi(ctx);
-  ctx.instance = await api.createInstance(ctx.user!.partyId);
+  const user = ctx.user!;
+  try {
+    ctx.instance = await api.createInstance(user.partyId);
+  } catch (e) {
+    if (!(e instanceof HttpError) || e.status !== 403) throw e;
+    const why = await explainForbidden(ctx.origin, ctx.appId, user.userId, user.partyId, user.authenticationLevel);
+    fail(`${e.message}\n${why.map((l) => `  ${l}`).join('\n')}`);
+  }
   ctx.supplied.clear();
   ctx.uploaded.clear();
   ctx.uploadedTags.clear();

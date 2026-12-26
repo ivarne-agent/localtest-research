@@ -36,7 +36,7 @@ registerStep<SignInStep>({
     const token = (await ctx.context.cookies()).find((c) => c.name === 'AltinnStudioRuntime')?.value;
     if (!token) fail('sign-in set no AltinnStudioRuntime cookie');
     const partyId = select.split('.')[1];
-    ctx.user = { userId: s.userId, partyId, token };
+    ctx.user = { userId: s.userId, partyId, token, authenticationLevel: Number(level) };
     ctx.api = new AppApi(ctx.appBase, token);
     ctx.notes.push(`party ${partyId}`);
     // The next step opens the app as this user.

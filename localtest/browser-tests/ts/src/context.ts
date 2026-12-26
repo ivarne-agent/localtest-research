@@ -9,6 +9,7 @@ export interface User {
   userId: number;
   partyId: string;
   token: string;
+  authenticationLevel?: number;
 }
 
 export interface RunContext {

@@ -27,6 +27,7 @@ public sealed class RegisterStoreProvider
     private readonly SemaphoreSlim _lock = new(1, 1);
     private ImmutableList<RegisteredApp> _apps = [];
     private ImmutableArray<string> _conflicts = [];
+    private ImmutableArray<string> _identityWarnings = [];
     private volatile RegisterStore _current;
 
     public RegisterStoreProvider(
@@ -48,7 +49,7 @@ public sealed class RegisterStoreProvider
 
     public RegisterStore Current => _current;
 
-    public RegistrationState State => new(_apps, _conflicts, _current.Warnings, _current.Users.Length, _current.Parties.Length);
+    public RegistrationState State => new(_apps, _conflicts, [.. _identityWarnings, .. _current.Warnings], _current.Users.Length, _current.Parties.Length);
 
     /// <summary>
     /// Registers an app with the test data the app runner posted (the app's <c>App/wwwroot/testData.json</c> as is),
@@ -116,6 +117,12 @@ public sealed class RegisterStoreProvider
         }
 
         _current = Build(sources, seed, out _conflicts);
+        _identityWarnings = appsOnly ? [.. SeedIdentityChanges(withData, seed)] : [];
+        foreach (var warning in _identityWarnings)
+        {
+            _logger.LogWarning("{Warning}", warning);
+        }
+
         _logger.LogInformation(
             "Localtest register rebuilt from {Sources} and the service owners: {Users} users, {Parties} parties, {Conflicts} conflicts",
             appsOnly ? "registered apps only" : "seed and registered apps",
@@ -123,6 +130,44 @@ public sealed class RegisterStoreProvider
             _current.Parties.Length,
             _conflicts.Length);
         return State;
+    }
+
+    /// <summary>
+    /// In the apps-only mode the seed is left out, so an app may give an organisation number or national identity
+    /// number of the seed another party (another <c>partyUuid</c>, or another <c>partyId</c> and so another derived
+    /// UUID). The Register serves it as written, but the services that keep their data across registrations already
+    /// hold the seed's party under that number: Access Management's import refuses a second organisation with the same
+    /// name and number (a unique index), the whole batch with it, and that batch's test users get no roles. Found
+    /// 2026-12-26 (TODO.md task 76); the warning names the entry and the seed's identity to copy.
+    /// </summary>
+    private static IEnumerable<string> SeedIdentityChanges(IEnumerable<RegisteredApp> apps, TestDataFile seed)
+    {
+        var seedOrgs = seed.Orgs.GroupBy(o => o.OrgNumber).ToDictionary(g => g.Key, g => g.First());
+        var seedPersons = seed.Persons.Where(p => !string.IsNullOrEmpty(p.Ssn)).GroupBy(p => p.Ssn!).ToDictionary(g => g.Key, g => g.First());
+        foreach (var app in apps)
+        {
+            foreach (var org in app.Data!.Orgs)
+            {
+                if (!string.IsNullOrEmpty(org.OrgNumber) && seedOrgs.TryGetValue(org.OrgNumber, out var known) && Uuid(org.PartyUuid, org.PartyId) != Uuid(known.PartyUuid, known.PartyId))
+                {
+                    yield return $"app {app.Org}/{app.App}: organisation {org.OrgNumber} is party {org.PartyId} ({Uuid(org.PartyUuid, org.PartyId)}) "
+                        + $"here and party {known.PartyId} ({Uuid(known.PartyUuid, known.PartyId)}) in the seed; Access Management keeps the seed's "
+                        + "party and its Register import fails, so this data's users get no roles. Give the entry the seed's partyId and partyUuid, or leave it out";
+                }
+            }
+
+            foreach (var person in app.Data.Persons)
+            {
+                if (!string.IsNullOrEmpty(person.Ssn) && seedPersons.TryGetValue(person.Ssn, out var known) && Uuid(person.PartyUuid, person.PartyId) != Uuid(known.PartyUuid, known.PartyId))
+                {
+                    yield return $"app {app.Org}/{app.App}: person {person.Ssn} is party {person.PartyId} ({Uuid(person.PartyUuid, person.PartyId)}) "
+                        + $"here and party {known.PartyId} ({Uuid(known.PartyUuid, known.PartyId)}) in the seed; Access Management keeps the seed's "
+                        + "party and its Register import may fail, so this data's users may get no roles. Give the entry the seed's partyId and partyUuid";
+                }
+            }
+        }
+
+        static Guid Uuid(Guid? uuid, int partyId) => uuid ?? RegisterStore.UuidFromPartyId(partyId);
     }
 
     private TestDataFile LoadSeed()
