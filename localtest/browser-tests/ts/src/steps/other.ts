@@ -3,7 +3,7 @@ import path from 'node:path';
 // action, expect, and the escape hatches fill and click.
 import { mergeDocuments, type Json } from '../document.ts';
 import { findActionButton, findComponent, tabsAround, type LayoutSet } from '../layout.ts';
-import { pdfText } from '../pdf.ts';
+import { pdfContains, pdfText } from '../pdf.ts';
 import { registerStep, type Step } from '../registry.ts';
 import type { RunContext } from '../context.ts';
 import {
@@ -82,7 +82,7 @@ registerStep<ExpectStep>({
       const bytes = await ctx.api!.dataBytes(ctx.instance.id, el.id);
       const text = await pdfText(bytes);
       const flat = text.replace(/\s+/g, ' ');
-      const missing = (s.pdf.contains ?? []).filter((t) => !flat.includes(t.replace(/\s+/g, ' ')));
+      const missing = (s.pdf.contains ?? []).filter((t) => !pdfContains(text, t));
       if (missing.length && ctx.artifactsDir) {
         mkdirSync(ctx.artifactsDir, { recursive: true });
         writeFileSync(path.join(ctx.artifactsDir, `${s.pdf.dataTypeId}.pdf`), bytes);

@@ -114,3 +114,8 @@ describe('validation', () => {
     it(c.name, () => assert.equal(errorPathListed(c.listed, c.dataType, c.path, c.rowless), c.expected));
   }
 });
+
+import { pdfContains } from '../src/pdf.ts';
+describe('pdf', () => {
+  for (const c of load('pdf.json').cases) it(c.name, () => assert.equal(pdfContains(c.text, c.expected), c.result));
+});

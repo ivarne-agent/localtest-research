@@ -1,0 +1,12 @@
+{
+  "description": "pdfContains(text, expected): whether a PDF's extracted text holds the expected text (expect.pdf.contains). White space is collapsed in both; a private-use character (U+E000-U+F8FF) in the PDF text matches any one character of the expected text, because a font's alternate glyph (the app frontend's Inter 'l' with cv05) has no Unicode mapping and comes out as one. semantics.md, 'expect'.",
+  "cases": [
+    { "name": "plain substring", "text": "Navn Ola Nordmann", "expected": "Ola Nordmann", "result": true },
+    { "name": "white space collapsed", "text": "Navn  Ola\n Nordmann", "expected": "Ola Nordmann", "result": true },
+    { "name": "missing", "text": "Navn Kari", "expected": "Ola", "result": false },
+    { "name": "a private-use glyph stands for one character", "text": "So\ue050kraft Energi AS", "expected": "Solkraft Energi", "result": true },
+    { "name": "several private-use glyphs", "text": "Atinn Testavdeing", "expected": "Altinn Testavdeling", "result": true },
+    { "name": "a private-use glyph is exactly one character", "text": "So\ue050\ue050kraft", "expected": "Solkraft", "result": false },
+    { "name": "other characters still must match", "text": "So\ue050kraft", "expected": "Solkrage", "result": false }
+  ]
+}

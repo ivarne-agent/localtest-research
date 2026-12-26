@@ -105,7 +105,9 @@ confirmation page's button when the task has no layouts. No button fails the ste
 Assertions without driving the form: `process` (`"ended"` or a task id; waits up to the timeout), `stored` and
 `storedExact` (as in `data`, explicit documents only), `attachments` (dataTypeId → the stored file names, any order), `pdf` (the data
 element of `dataTypeId` must exist, waiting up to the timeout; its text, with runs of white space collapsed to one
-space, must contain each of `contains`, also white-space collapsed), `text` (visible on the current page).
+space, must contain each of `contains`, also white-space collapsed; a private-use character (U+E000 to U+F8FF) in the
+PDF text matches any one character, since a font's alternate glyph without a Unicode mapping comes out as one: the app
+frontend's Inter "l" (feature cv05) is written as U+E050; fixture `pdf.json`), `text` (visible on the current page).
 
 ### fill and click (escape hatches)
 
