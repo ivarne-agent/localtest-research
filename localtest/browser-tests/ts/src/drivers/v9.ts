@@ -147,7 +147,11 @@ export class V9Driver implements Driver {
     const save = this.page.locator(`#save-button-${css(gid)}`);
     if (await save.isVisible().catch(() => false)) {
       await save.click();
-      await body.waitFor({ timeout: this.opts.timeoutMs }).catch(() => undefined);
+      await body.waitFor({ timeout: 5000 }).catch(() => undefined);
+      if ((await body.count()) === 0 && (await save.isVisible().catch(() => false))) {
+        const msgs = await this.page.locator(`[id^="group-edit-container-${css(gid)}-"] [id$="-validations"]`).allInnerTexts().catch(() => []);
+        throw new Error(`group ${gid}: the open row could not be closed (validateOnSaveRow refused it${msgs.length ? `: ${msgs.join('; ').replace(/\s+/g, ' ')}` : ''}); supply its required fields first`);
+      }
     }
     return (await body.count()) > 0;
   }
