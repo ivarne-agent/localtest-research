@@ -256,7 +256,8 @@ func (s *Service) runEnv(
 			return nil, err
 		}
 	}
-	values := localPlatformValues(current, topology, appFrontendAssetBaseUrl, onStack, appID)
+	frontend := appFrontendOf(current, appFrontendAssetBaseUrl, setup, onStack)
+	values := localPlatformValues(current, topology, frontend, onStack, appID)
 	if err = writeRuntimeDirectory(paths.runtimeDir, versionSetup, values); err != nil {
 		return nil, fmt.Errorf("write the runtime directory: %w", err)
 	}
@@ -335,6 +336,7 @@ func newStackRun(state localtestv2.State, signing accessTokenSigning, otlpEndpoi
 		accessManagement: accessManagementUp(state),
 		serviceOwner:     state.Origin().ServiceOwner,
 		minimal:          state.Minimal,
+		appFrontend:      manifest.MustDefault().AppFrontend.AssetBaseURL(),
 	}
 }
 

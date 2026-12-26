@@ -34,6 +34,9 @@ type stackRun struct {
 	// otlpEndpoint is the stack's OTLP/gRPC receiver as the app reaches it (localtestv2.State.AppOTLPEndpoint), and ""
 	// while the stack runs none. It replaces the localtest runtime's collector for a run against localtest-v2.
 	otlpEndpoint string
+	// appFrontend is the manifest's published app frontend (manifest.AppFrontend), for an app that serves none of its
+	// own (appFrontendOf).
+	appFrontend string
 	// arbeidsflate is set while localtest-v2 runs the arbeidsflate group, the local Arbeidsflate the inbox links go to.
 	arbeidsflate bool
 	// accessManagement is set while localtest-v2 runs the access-management group, the Access Management GUI (am.ui)
@@ -155,6 +158,29 @@ func stackFakes(topology envtopology.Local, stack *stackRun) map[string]string {
 	}
 }
 
+// envAppFrontendAssetBaseURL is where the app's index page loads the app frontend from instead of its own
+// /{org}/{app}/altinn-app-frontend/. App-lib 9 honours it only in Development (HomeController).
+const envAppFrontendAssetBaseURL = "AppSettings__AppFrontendAssetBaseUrl"
+
+// appFrontendOf is the AppSettings:AppFrontendAssetBaseUrl a run on a runtime version gets, "" for none; first wins:
+// devFrontend (--dev-frontend, the frontend dev server), the shell's variable (kept by localPlatformValues), and against
+// localtest-v2 the manifest's published app frontend for an app that serves none of its own. From v9 the frontend comes
+// with the Altinn.App.Api package; an app that builds the library from source (setup.LibraryFromSource: the monorepo's
+// test apps) has no /{org}/{app}/altinn-app-frontend/, so its page loads nothing, in the developer's browser and in
+// pdf3, whose PDF of the page then never gets ready. Such an app gets the manifest's version on app-dist: an address on
+// the internet that the browser and pdf3's Chromium reach alike, whatever the environment's name or ports. An app with
+// the package keeps its bundled frontend. The runtime configuration ranks above the app's appsettings files, so a value
+// there does not win over any of these.
+func appFrontendOf(current []string, devFrontend string, setup LocalSetup, stack *stackRun) string {
+	if devFrontend != "" {
+		return devFrontend
+	}
+	if stack == nil || !setup.LibraryFromSource || newAppEnv(current).values[envAppFrontendAssetBaseURL] != "" {
+		return ""
+	}
+	return stack.appFrontend
+}
+
 // addStackFakes sets stackFakes unless the shell has them.
 func (e appEnv) addStackFakes(topology envtopology.Local, stack *stackRun) {
 	for key, value := range stackFakes(topology, stack) {
@@ -262,7 +288,7 @@ func (e appEnv) addPlatformDefaults(
 		api = apiBase
 	}
 	if appFrontendAssetBaseUrl != "" {
-		e.values["AppSettings__AppFrontendAssetBaseUrl"] = appFrontendAssetBaseUrl
+		e.values[envAppFrontendAssetBaseURL] = appFrontendAssetBaseUrl
 	}
 	e.setDefault("AppSettings__OpenIdWellKnownEndpoint", endpoints.platform+"/authentication/api/v1/openid/")
 	e.setDefault("GeneralSettings__ExternalAppBaseUrl", topology.AppBaseURL())

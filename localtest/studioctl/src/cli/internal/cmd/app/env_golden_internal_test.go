@@ -11,6 +11,7 @@ import (
 
 	"altinn.studio/studioctl/internal/envtopology"
 	"altinn.studio/studioctl/internal/localtestv2"
+	"altinn.studio/studioctl/internal/localtestv2/manifest"
 )
 
 // envUpdateGolden regenerates the golden file: STUDIOCTL_UPDATE_GOLDEN=1 go test ./internal/cmd/app/.
@@ -51,6 +52,9 @@ type goldenAppEnvCase struct {
 	Arbeidsflate bool `json:"arbeidsflate,omitempty"`
 	// AccessManagement is set when localtest-v2 runs the access-management group (the Access Management GUI).
 	AccessManagement bool `json:"accessManagement,omitempty"`
+	// LibraryFromSource is set for a runtime version case whose app builds the library from source, and serves no app
+	// frontend of its own (appFrontendOf).
+	LibraryFromSource bool `json:"libraryFromSource,omitempty"`
 }
 
 // goldenSigning is a case's certificate, as the runner finds it. Empty for a run without localtest-v2.
@@ -75,6 +79,7 @@ func (c goldenAppEnvCase) stackRun() *stackRun {
 		arbeidsflate:     c.Arbeidsflate,
 		accessManagement: c.AccessManagement,
 		otlpEndpoint:     c.OTLPEndpoint,
+		appFrontend:      manifest.MustDefault().AppFrontend.AssetBaseURL(),
 	}
 }
 
@@ -164,6 +169,21 @@ func goldenRuntimeVersionCases() []goldenAppEnvCase {
 			Name: "native-localtest-v2-receiver-inherited", OTLPEndpoint: goldenReceiverOnHost, Current: inherited,
 		}),
 		container(goldenAppEnvCase{Name: "container-localtest-v2-receiver", OTLPEndpoint: goldenCollectorInNetwork}),
+		native(goldenAppEnvCase{Name: "native-library-source", LibraryFromSource: true}),
+		onStack(goldenAppEnvCase{Name: "native-localtest-v2-library-source", LibraryFromSource: true}),
+		onStack(goldenAppEnvCase{
+			Name: "native-localtest-v2-library-source-custom-origin", IngressPort: "18000", PublicHost: "origin.test",
+			LibraryFromSource: true,
+		}),
+		onStack(goldenAppEnvCase{
+			Name: "native-localtest-v2-library-source-shell", LibraryFromSource: true,
+			Current: []string{"AppSettings__AppFrontendAssetBaseUrl=http://localhost:5173"},
+		}),
+		onStack(goldenAppEnvCase{
+			Name: "native-localtest-v2-library-source-frontend-option", LibraryFromSource: true,
+			AppFrontendAssetBaseURL: "http://localhost:8080/",
+		}),
+		container(goldenAppEnvCase{Name: "container-localtest-v2-library-source", LibraryFromSource: true}),
 	}
 }
 
@@ -313,7 +333,10 @@ func TestTheAppEnvironmentMatchesTheGoldenFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, c := range got.RuntimeVersionCases {
-		values := localPlatformValues(c.Current, c.topology(), c.AppFrontendAssetBaseURL, c.stackRun(), goldenAppID)
+		setup := RuntimeVersionSetup(9)
+		setup.LibraryFromSource = c.LibraryFromSource
+		frontend := appFrontendOf(c.Current, c.AppFrontendAssetBaseURL, setup, c.stackRun())
+		values := localPlatformValues(c.Current, c.topology(), frontend, c.stackRun(), goldenAppID)
 		got.RuntimeVersionCases[i].RuntimeConfiguration = runtimeConfiguration(versionSetup, values)
 		entries, envErr := newRuntimeVersionRunEnv(c.Current, versionSetup, goldenAppID, localChoices{
 			runtimeDir:   c.RuntimeDir,
