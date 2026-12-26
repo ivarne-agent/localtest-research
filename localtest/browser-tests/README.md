@@ -190,7 +190,8 @@ Found on the proving app and by resolving every binding of 59 v9 apps' layouts; 
   the registry's answer sets the rest), a `Datepicker`'s own `format`, and attachment tags (`{ "file", "tag" }`).
 - Component types not filled from data: `Likert`, `List`, `Map`, custom components (`Custom`, web components),
   `BrokerFileTransfer`; read-only components are never filled.
-- Repeating group rows are filled in order; a row cannot be skipped (`{}` leaves a row as it is).
+- Repeating group rows are filled in order; a row cannot be skipped (`{}` leaves a row as it is). Groups in all three
+  edit modes (`showTable`, `hideTable`, `showAll`) are driven; `hideTable` rows are closed with their save button first.
 - Upload components inside repeating group rows are not found (only a top-level upload whose id is the data type, or
   whose `dataTypeId` is).
 

@@ -137,12 +137,37 @@ export class V9Driver implements Driver {
     return (await c.isVisible()) || (await c.locator('*:visible').count()) > 0;
   }
 
+  /**
+   * Make the group's table show: with `edit.mode: hideTable` the table is replaced by the open row's editor, so close
+   * that with its save button first. Returns false when the group renders no table (`showAll`: every row open).
+   */
+  private async showTable(gid: string): Promise<boolean> {
+    const body = this.page.locator(`#group-${css(gid)}-table-body`);
+    if ((await body.count()) > 0) return true;
+    const save = this.page.locator(`#save-button-${css(gid)}`);
+    if (await save.isVisible().catch(() => false)) {
+      await save.click();
+      await body.waitFor({ timeout: this.opts.timeoutMs }).catch(() => undefined);
+    }
+    return (await body.count()) > 0;
+  }
+
+  /** The open row editors of a group (one per row in showAll mode). */
+  private editors(gid: string): Locator {
+    return this.page.locator(`[id^="group-edit-container-${css(gid)}-"]`);
+  }
+
   async ensureRow(groupId: string, outer: number[], row: number, firstChildId: string): Promise<void> {
     if (await this.isVisible(firstChildId)) return;
     const gid = [groupId, ...outer].join('-');
+    const hasTable = await this.showTable(gid);
+    if (!hasTable && (await this.editors(gid).count()) > row) {
+      throw new Error(`group ${gid}: row ${row} is open but ${firstChildId} is not visible`);
+    }
+    if (await this.isVisible(firstChildId)) return;
     const body = this.page.locator(`#group-${css(gid)}-table-body`);
     const rows = body.locator(':scope > tr');
-    const existing = (await body.count()) ? await rows.count() : 0;
+    const existing = (await body.count()) ? await rows.count() : await this.editors(gid).count();
     if (row < existing) {
       await rows.nth(row).locator('button').first().click();
     } else if (row === existing) {
@@ -156,7 +181,10 @@ export class V9Driver implements Driver {
   async deleteRow(groupId: string, outer: number[], row: number | undefined): Promise<void> {
     await this.waitForSaved();
     const gid = [groupId, ...outer].join('-');
-    const rows = this.page.locator(`#group-${css(gid)}-table-body > tr`);
+    const hasTable = await this.showTable(gid);
+    // showAll mode: no table, every row is an open editor with its own delete button.
+    const rowSel = hasTable ? `#group-${gid}-table-body > tr` : `[id^="group-edit-container-${gid}-"]`;
+    const rows = this.page.locator(hasTable ? `#group-${css(gid)}-table-body > tr` : `[id^="group-edit-container-${css(gid)}-"]`);
     const count = await rows.count();
     if (row === undefined) {
       for (let i = count - 1; i >= 0; i--) await this.deleteRow(groupId, outer, i);
@@ -165,7 +193,7 @@ export class V9Driver implements Driver {
     if (row >= count) throw new Error(`group ${gid} has ${count} row(s); there is no row ${row} to delete`);
     const tr = rows.nth(row);
     const button = tr
-      .locator('button[popovertarget^="delete-warning-popover-"]')
+      .locator('button[popovertarget^="delete-warning-popover-"], button[data-testid="delete-button"]')
       .or(tr.getByRole('button', { name: /slett|delete|fjern/i }))
       .first();
     if ((await button.count()) === 0) {
@@ -177,7 +205,7 @@ export class V9Driver implements Driver {
     const confirm = this.page.locator('[id^="delete-warning-popover-"] button').filter({ hasText: /slett|delete|ja|yes/i }).first();
     if (await confirm.isVisible({ timeout: 1000 }).catch(() => false)) await confirm.click();
     await this.page
-      .waitForFunction(([sel, n]) => document.querySelectorAll(sel).length < n, [`#group-${gid}-table-body > tr`, count] as const, { timeout: this.opts.timeoutMs })
+      .waitForFunction(([sel, n]) => document.querySelectorAll(sel).length < n, [rowSel, count] as const, { timeout: this.opts.timeoutMs })
       .catch(() => {
         throw new Error(`group ${gid}: row ${row} was not deleted (still ${count} row(s))`);
       });

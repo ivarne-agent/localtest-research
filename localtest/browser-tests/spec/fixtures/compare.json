@@ -11,6 +11,7 @@
     { "name": "empty does not equal a value", "expected": { "a": null }, "actual": { "a": "x" }, "mismatches": ["a"] },
     { "name": "missing stored value", "expected": { "a": "x" }, "actual": {}, "mismatches": ["a"] },
     { "name": "date equals the same date at midnight", "expected": { "d": "2024-01-15" }, "actual": { "d": "2024-01-15T00:00:00Z" }, "mismatches": [] },
+    { "name": "date equals local midnight with an offset (Datepicker timeStamp)", "expected": { "d": "2024-01-15" }, "actual": { "d": "2024-01-15T00:00:00.000+01:00" }, "mismatches": [] },
     { "name": "date does not equal another time of day", "expected": { "d": "2024-01-15" }, "actual": { "d": "2024-01-15T12:00:00" }, "mismatches": ["d"] },
     { "name": "text is exact (case and spaces)", "expected": { "a": "Ola" }, "actual": { "a": "ola " }, "mismatches": ["a"] },
     { "name": "lists compare by index and length", "expected": { "l": [{ "x": 1 }, { "x": 2 }] }, "actual": { "l": [{ "x": 1 }] }, "mismatches": ["l"] },

@@ -159,7 +159,8 @@ must be equal in `actual`; fields only in `actual` are ignored.
   an empty and a non-empty value differ); either is a boolean and both are the boolean or its text `true`/`false`
   (lower case); both are numbers or decimal texts (optional sign, digits with an optional fraction, optional exponent)
   with the same numeric value; both are a date `YYYY-MM-DD` or that date at midnight (`T00:00`, `T00:00:00`, optional
-  fraction of zeros, optional `Z` or `+00:00`) with the same date; otherwise the text is exactly the same
+  fraction of zeros, optional `Z` or any offset such as `+01:00`: a Datepicker with `timeStamp` stores local midnight) with
+  the same date; otherwise the text is exactly the same
   (case and white space count).
 
 `compareExact(expected, actual)` is the **exhaustive** comparison (`storedExact`): the differences of `compare`, then
