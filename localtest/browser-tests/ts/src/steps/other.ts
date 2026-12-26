@@ -5,7 +5,7 @@ import { pdfText } from '../pdf.ts';
 import { registerStep, type Step } from '../registry.ts';
 import type { RunContext } from '../context.ts';
 import {
-  checkStored, checkTexts, currentTask, fail, loadDocument, openTask, processState, refreshInstance, requireApi, waitForProcess,
+  checkStored, checkTexts, currentTask, fail, storedExpectations, openTask, processState, refreshInstance, requireApi, waitForProcess,
 } from './common.ts';
 
 interface ActionStep extends Step {
@@ -45,6 +45,7 @@ interface ExpectStep extends Step {
   pdf?: { dataTypeId: string; contains?: string[] };
   text?: string[];
   stored?: Record<string, Json>;
+  storedExact?: Record<string, Json>;
   attachments?: Record<string, string[]>;
 }
 
@@ -58,10 +59,9 @@ registerStep<ExpectStep>({
       const state = processState(await refreshInstance(ctx));
       if (state !== s.process) await waitForProcess(ctx, s.process, state);
     }
-    if (s.stored) {
-      const m = new Map<string, Json>();
-      for (const [dt, d] of Object.entries(s.stored)) m.set(dt, loadDocument(ctx, d));
-      await checkStored(ctx, m);
+    if (s.stored || s.storedExact) {
+      const { docs, exact } = storedExpectations(ctx, s.stored, s.storedExact);
+      await checkStored(ctx, docs, exact);
     }
     for (const [dt, names] of Object.entries(s.attachments ?? {})) {
       const stored = (await refreshInstance(ctx)).data.filter((d) => d.dataType === dt).map((d) => d.filename ?? '');

@@ -7,7 +7,7 @@ import { findAttachmentComponent, findSubmitButton, indexedId, type LayoutSet } 
 import { planFill, type FillOp } from '../plan.ts';
 import { registerStep, type Step } from '../registry.ts';
 import {
-  checkStored, checkTexts, checkValidation, fail, loadDocument, openTask, processState, refreshInstance, waitForProcess,
+  checkStored, checkTexts, checkValidation, fail, loadDocument, storedExpectations, openTask, processState, refreshInstance, waitForProcess,
 } from './common.ts';
 
 interface DataStep extends Step {
@@ -18,6 +18,7 @@ interface DataStep extends Step {
     validation?: Record<string, Record<string, string | string[]> | string | string[]>;
     cannotSubmit?: boolean;
     stored?: Record<string, Json>;
+    storedExact?: Record<string, Json>;
     text?: string[];
     process?: string;
   };
@@ -90,8 +91,9 @@ registerStep<DataStep>({
     await ctx.driver.waitForSaved();
 
     const expected = new Map(touched);
-    for (const [dt, doc] of Object.entries(s.expect?.stored ?? {})) expected.set(dt, loadDocument(ctx, doc));
-    await checkStored(ctx, expected);
+    const explicit = storedExpectations(ctx, s.expect?.stored, s.expect?.storedExact);
+    for (const [dt, doc] of explicit.docs) expected.set(dt, doc);
+    await checkStored(ctx, expected, explicit.exact);
 
     const submitButton = () => {
       const b = findSubmitButton(set);

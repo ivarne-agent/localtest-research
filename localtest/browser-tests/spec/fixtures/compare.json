@@ -1,5 +1,5 @@
 {
-  "description": "compareDocuments(expected, actual): the mismatching paths, [] when equal. expectedXml/actualXml are parsed as semantics.md 'XML documents' says before comparing. semantics.md, 'Comparing documents'.",
+  "description": "compareDocuments(expected, actual): the mismatching paths, [] when equal; with \"mode\": \"exact\" the exhaustive comparison (subset differences first, then the unexpected stored paths in document order). expectedXml/actualXml are parsed as semantics.md 'XML documents' says before comparing. semantics.md, 'Comparing documents'.",
   "cases": [
     { "name": "subset: extra stored fields are ignored", "expected": { "a": 1 }, "actual": { "a": 1, "b": 2 }, "mismatches": [] },
     { "name": "number equals its decimal text", "expected": { "a": 42 }, "actual": { "a": "42" }, "mismatches": [] },
@@ -28,6 +28,16 @@
       "expected": { "root": { "jobb": [{ "firma": "A" }, { "firma": "B" }] } },
       "actualXml": "<skjema><root><jobb><firma>A</firma></jobb><jobb><firma>C</firma></jobb></root></skjema>",
       "mismatches": ["root.jobb[1].firma"]
-    }
+        },
+    { "name": "exact: equal documents", "mode": "exact", "expected": { "a": 1, "b": { "c": "x" } }, "actual": { "a": "1", "b": { "c": "x" } }, "mismatches": [] },
+    { "name": "exact: an extra stored leaf differs", "mode": "exact", "expected": { "a": 1 }, "actual": { "a": 1, "b": 2 }, "mismatches": ["b"] },
+    { "name": "exact: an empty extra leaf is not a difference", "mode": "exact", "expected": { "a": 1 }, "actual": { "a": 1, "b": null, "c": "", "d": [], "e": {}, "f": { "g": null } }, "mismatches": [] },
+    { "name": "exact: nested extra leaves are listed with their paths", "mode": "exact", "expected": { "p": { "navn": "Ola" } }, "actual": { "p": { "navn": "Ola", "adresse": { "gate": "Storgata 1", "postnr": "0001" } }, "q": { "r": true } }, "mismatches": ["p.adresse.gate", "p.adresse.postnr", "q.r"] },
+    { "name": "exact: an extra row differs (as a length difference)", "mode": "exact", "expected": { "l": [{ "x": 1 }] }, "actual": { "l": [{ "x": 1 }, { "x": 2 }] }, "mismatches": ["l"] },
+    { "name": "exact: a list the expectation lacks is listed by row", "mode": "exact", "expected": { "a": 1 }, "actual": { "a": 1, "l": [{ "x": 1 }, { "x": null }] }, "mismatches": ["l[0].x"] },
+    { "name": "exact: an extra leaf inside a row", "mode": "exact", "expected": { "l": [{ "x": 1 }] }, "actual": { "l": [{ "x": 1, "y": "z" }] }, "mismatches": ["l[0].y"] },
+    { "name": "exact: a multi-value leaf is one path", "mode": "exact", "expected": {}, "actual": { "v": ["a", "b"] }, "mismatches": ["v"] },
+    { "name": "exact: a single value equals a one-item list, also for extras", "mode": "exact", "expected": { "l": { "x": 1 } }, "actual": { "l": [{ "x": 1, "y": 2 }] }, "mismatches": ["l[0].y"] },
+    { "name": "exact: subset differences come first", "mode": "exact", "expected": { "a": 1 }, "actual": { "a": 2, "b": 3 }, "mismatches": ["a", "b"] }
   ]
 }

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { generateAppSchema } from '../src/appschema.ts';
-import { compareDocuments } from '../src/compare.ts';
+import { compareDocuments, compareDocumentsExact } from '../src/compare.ts';
 import { leaves, mergeDocuments, type Json } from '../src/document.ts';
 import { indexedId, resolveField, type LayoutSet } from '../src/layout.ts';
 import { planFill } from '../src/plan.ts';
@@ -32,7 +32,8 @@ describe('compare', () => {
     it(c.name, () => {
       const expected: Json = c.expectedXml ? xmlToJson(c.expectedXml).value : c.expected;
       const actual: Json = c.actualXml ? xmlToJson(c.actualXml).value : c.actual;
-      assert.deepEqual(compareDocuments(expected, actual).map((m) => m.path), c.mismatches);
+      const cmp = c.mode === 'exact' ? compareDocumentsExact : compareDocuments;
+      assert.deepEqual(cmp(expected, actual).map((m) => m.path), c.mismatches);
     });
   }
 });

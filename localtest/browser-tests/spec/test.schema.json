@@ -253,7 +253,7 @@
     },
     "storedMap": {
       "type": "object",
-      "description": "Keyed by dataTypeId: the stored document expected instead of what the steps supplied (for values the backend calculates).",
+      "description": "Keyed by dataTypeId: the stored document expected. Under `stored` a subset: every leaf given must be stored with that value (instead of what the steps supplied, for values the backend calculates). Under `storedExact` exhaustive: in addition, the stored document has no non-empty leaf and no list row the expected one lacks.",
       "additionalProperties": {
         "$ref": "#/$defs/document"
       }
@@ -399,6 +399,10 @@
             "stored": {
               "$ref": "#/$defs/storedMap"
             },
+            "storedExact": {
+              "$ref": "#/$defs/storedMap",
+              "description": "Keyed by dataTypeId: the stored document must equal this one exactly (no other non-empty leaf, no other list row). A dataTypeId is under `stored` or `storedExact`, not both."
+            },
             "text": {
               "$ref": "#/$defs/text"
             },
@@ -471,6 +475,10 @@
         },
         "stored": {
           "$ref": "#/$defs/storedMap"
+        },
+        "storedExact": {
+          "$ref": "#/$defs/storedMap",
+          "description": "Keyed by dataTypeId: the stored document must equal this one exactly (no other non-empty leaf, no other list row). A dataTypeId is under `stored` or `storedExact`, not both."
         },
         "attachments": {
           "$ref": "#/$defs/attachmentsMap"

@@ -64,8 +64,10 @@ Then, in this order:
 
 1. **Stored data.** Wait until the frontend has saved. For each form data type this step supplied, the stored document
    (read through the app API as JSON) must hold the supplied document ([Comparing documents](#comparing-documents)),
-   unless `expect.stored` gives the expected document for that data type, which is used instead (for values the
-   backend calculates). `expect.stored` may also name data types the step did not supply. For each attachment data
+   unless `expect.stored` or `expect.storedExact` gives the expected document for that data type, which is used
+   instead (for values the backend calculates). Both may also name data types the step did not supply. `stored`
+   compares as a subset, `storedExact` exhaustively ([Comparing documents](#comparing-documents)); a data type is
+   under one of them, not both (the step fails). The check of the supplied document is always a subset. For each attachment data
    type uploaded to so far, the file names stored must equal the uploaded names (as multisets). A mismatch at a path
    that was not filled is reported as `no visible component for <path> (...)`; it passes when the stored value equals
    the supplied one anyway (the backend set it). The check is retried until it passes or the timeout (default 30 s)
@@ -92,8 +94,8 @@ confirmation page's button when the task has no layouts. No button fails the ste
 
 ### expect
 
-Assertions without driving the form: `process` (`"ended"` or a task id; waits up to the timeout), `stored` (as in
-`data`, explicit documents only), `attachments` (dataTypeId → the stored file names, any order), `pdf` (the data
+Assertions without driving the form: `process` (`"ended"` or a task id; waits up to the timeout), `stored` and
+`storedExact` (as in `data`, explicit documents only), `attachments` (dataTypeId → the stored file names, any order), `pdf` (the data
 element of `dataTypeId` must exist, waiting up to the timeout; its text, with runs of white space collapsed to one
 space, must contain each of `contains`, also white-space collapsed), `text` (visible on the current page).
 
@@ -144,7 +146,14 @@ must be equal in `actual`; fields only in `actual` are ignored.
   fraction of zeros, optional `Z` or `+00:00`) with the same date; otherwise the text is exactly the same
   (case and white space count).
 
-Fixtures: `compare.json`.
+`compareExact(expected, actual)` is the **exhaustive** comparison (`storedExact`): the differences of `compare`, then
+every path where `actual` holds something `expected` lacks: each non-empty leaf of `actual` at a path `expected` does
+not give (an empty stored value, an empty object or an empty list there is not a difference), listed with its stored
+value in document order. Extra list rows are already a length difference of `compare`; a list `expected` lacks
+entirely is listed leaf by leaf with its row indices. The same normalisation applies, including a single value against a
+one-item list (the path then carries `[0]`).
+
+Fixtures: `compare.json` (`"mode": "exact"` for the exhaustive comparison).
 
 ## Resolving a field
 
@@ -198,14 +207,14 @@ component id, so a test survives layout changes.
 
 ## The per-app schema
 
-Generated from an app checkout: the base schema with `data`, `expect.stored`, `expect.validation` and
+Generated from an app checkout: the base schema with `data`, `expect.stored` (and `expect.storedExact`, which shares its definition), `expect.validation` and
 `expect.attachments` narrowed to the app. A runner regenerates it on every run that has the app checkout and writes it
 as `app-tests.schema.json` beside each folder of that app's tests, only when the content changed; with a check option
 it fails instead of writing. A test file names it with `"$schema": "./app-tests.schema.json"`.
 
 - `app` must be the app's id.
 - `data` accepts only the app's data types: a form data type takes the model's partial document or a path ending in
-  `.xml` or `.json`; an attachment data type takes a list of paths. `expect.stored` takes form data types only.
+  `.xml` or `.json`; an attachment data type takes a list of paths. `expect.stored` and `expect.storedExact` take form data types only.
 - The model schema is `models/<last segment of classRef>.schema.json`, else `models/<dataTypeId>.schema.json`
   (matched without case). Without one, any object is accepted (and the runner says so).
 - The partial copy keeps only structure: `type`, `properties`, `items`, `prefixItems`, `additionalProperties`, `$ref`,

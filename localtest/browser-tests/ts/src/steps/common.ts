@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Instance } from '../api.ts';
 import { isFormDataType } from '../app.ts';
-import { compareDocuments } from '../compare.ts';
+import { compareDocuments, compareDocumentsExact } from '../compare.ts';
 import { StepFailure, type RunContext } from '../context.ts';
 import { stripIndices, type Json } from '../document.ts';
 import { bindingTargets, findAttachmentComponent, indexedId, resolveField, type LayoutSet } from '../layout.ts';
@@ -99,7 +99,7 @@ async function storedDocument(ctx: RunContext, dataType: string): Promise<Json |
  * The stored document of each data type must hold what was supplied (or the explicit expectation). Polls until it does
  * or the timeout passes, since the frontend saves in the background and the backend may calculate after a save.
  */
-export async function checkStored(ctx: RunContext, expected: Map<string, Json>): Promise<void> {
+export async function checkStored(ctx: RunContext, expected: Map<string, Json>, exact: Set<string> = new Set()): Promise<void> {
   const deadline = Date.now() + ctx.timeoutMs;
   let problems: string[] = [];
   do {
@@ -112,9 +112,9 @@ export async function checkStored(ctx: RunContext, expected: Map<string, Json>):
         problems.push(`${dt}: no data element of this type on the instance`);
         continue;
       }
-      for (const m of compareDocuments(doc, stored)) {
+      for (const m of (exact.has(dt) ? compareDocumentsExact : compareDocuments)(doc, stored)) {
         const unfilled = ctx.unfilled.get(dt)?.get(m.path);
-        problems.push(unfilled ? `${dt}: ${unfilled}; stored ${JSON.stringify(m.actual ?? null)}` : `${dt}: ${m.path}: ${m.reason}`);
+        problems.push(unfilled ? `${dt}: ${unfilled}; stored ${JSON.stringify(m.actual ?? null)}` : m.expected === undefined && m.reason.startsWith('unexpected') ? `${dt}: ${m.reason}` : `${dt}: ${m.path}: ${m.reason}`);
       }
     }
     for (const [dt, names] of ctx.uploaded) {
@@ -257,4 +257,17 @@ export async function checkValidation(
     problems.push(`unexpected error ${e.dataType && e.path ? `at ${e.dataType}: ${e.path}` : '(no field)'}: ${JSON.stringify(e.message)} (${e.source})`);
   }
   if (problems.length) fail(`validation differs:\n      ${[...new Set(problems)].join('\n      ')}`);
+}
+
+/** `stored` (subset) and `storedExact` (exhaustive) of a step's expectations, documents loaded; a data type in both fails. */
+export function storedExpectations(ctx: RunContext, stored?: Record<string, Json>, storedExact?: Record<string, Json>) {
+  const docs = new Map<string, Json>();
+  const exact = new Set<string>();
+  for (const [dt, d] of Object.entries(stored ?? {})) docs.set(dt, loadDocument(ctx, d));
+  for (const [dt, d] of Object.entries(storedExact ?? {})) {
+    if (docs.has(dt)) fail(`${dt} is under both stored and storedExact; give it under one of them`);
+    docs.set(dt, loadDocument(ctx, d));
+    exact.add(dt);
+  }
+  return { docs, exact };
 }

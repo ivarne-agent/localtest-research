@@ -65,7 +65,7 @@ The full rules are in [`spec/semantics.md`](spec/semantics.md); in short:
 | `instantiate` | Creates a new instance for the signed-in party. Optional: the first step that needs an instance creates one.                                                                                                                                                                                       |
 | `data`        | On `task` (the process must be there): for each `dataTypeId` in `data`, a form data type's document (inline partial JSON, merged over earlier steps, or a path to an `.xml`/`.json` file) is filled into the form; an attachment data type's files are uploaded. Then checks that the stored data equals everything supplied so far (or `expect.stored`), `expect.cannotSubmit`, `expect.validation`, `expect.text`, and with `submit: true` submits and waits for the process to move (`expect.process`). |
 | `action`      | Clicks the button for a process action or server action (`sign`, `confirm`, `reject`, a custom action) on `task`; `expect.process`, `expect.text`.                                                                                                                                              |
-| `expect`      | Assertions only: `process`, `stored`, `attachments`, `pdf` (`dataTypeId`, `contains`), `text`.                                                                                                                                                                                                     |
+| `expect`      | Assertions only: `process`, `stored` (subset), `storedExact` (exhaustive), `attachments`, `pdf` (`dataTypeId`, `contains`), `text`.                                                                                                                                                                                                     |
 | `fill`        | Escape hatch: sets a value on one component by id (`child-0` in a group row), for what the data-driven fill cannot reach.                                                                                                                                                                         |
 | `click`       | Escape hatch: clicks the button of one component by id; `expect.process`, `expect.text`.                                                                                                                                                                                                          |
 
@@ -74,6 +74,10 @@ Points worth knowing:
 - **The supplied document is input and assertion.** After a `data` step, every field supplied so far must be stored
   with the same value (a subset comparison: fields the test did not supply are not checked; numbers, booleans, dates
   and empty values are normalised, see "Comparing documents"). Give `expect.stored` for values the backend changes.
+- **Subset or exhaustive.** `expect.stored` (on `data` and `expect` steps) compares as a subset: the leaves given must
+  be stored. `expect.storedExact` is exhaustive: the stored document must also hold nothing else (no other non-empty
+  leaf, no other list row); the failure lists each unexpected path with its stored value. Both take an inline document
+  or a path to an `.xml`/`.json` file, keyed by dataTypeId, side by side for different data types.
 - **A field without a visible component is not filled.** The stored check then passes when the backend set the value,
   else fails with `no visible component for <path> (...)`.
 - **Validation is by data model path.** `"validation": {}` means no validation errors on the instance; listed paths

@@ -5,7 +5,8 @@
     { "name": "partial document: required and constraints do not apply", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": { "Innledning": { "Alder": 12 } }, "vedlegg": ["files/a.pdf"] } }] } },
     { "name": "null clears a field", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": { "Innledning": { "Navn": null } } } }] } },
     { "name": "a document file path", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": "data/m.xml" }, "expect": { "stored": { "model": "expected/m.json" } } }] } },
-    { "name": "validation keys: plain and indexed paths", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": {}, "expect": { "validation": { "model": { "Innledning.Alder": "for ung", "Rader[3].Merknad": ["a", "b"] } } } }] } }
+    { "name": "validation keys: plain and indexed paths", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": {}, "expect": { "validation": { "model": { "Innledning.Alder": "for ung", "Rader[3].Merknad": ["a", "b"] } } } }] } },
+    { "name": "storedExact inline and as a file", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "expect", "storedExact": { "model": { "Innledning": { "Navn": "Ola" } } } }, { "type": "data", "task": "Task_1", "data": {}, "expect": { "storedExact": { "model": "expected/m.xml" } } }] } }
   ],
   "invalid": [
     { "name": "misspelt model field", "errorAt": "/steps/0/data/model/Innledning", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": { "Innledning": { "Navnn": "Ola" } } } }] } },
@@ -13,6 +14,8 @@
     { "name": "unknown data type", "errorAt": "/steps/0/data", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "modell": {} } }] } },
     { "name": "files for a form data type", "errorAt": "/steps/0/data/model", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": ["a.pdf"] } }] } },
     { "name": "validation key not in the model", "errorAt": "/steps/0/expect/validation/model", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": {}, "expect": { "validation": { "model": { "Innledning.Alderr": "x" } } } }] } },
+    { "name": "misspelt field in an exact document", "errorAt": "/steps/0/expect/storedExact/model/Innledning", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": {}, "expect": { "storedExact": { "model": { "Innledning": { "Navnn": "Ola" } } } } }] } },
+    { "name": "exact document for an attachment data type", "errorAt": "/steps/0/storedExact", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "expect", "storedExact": { "vedlegg": {} } }] } },
     { "name": "another app", "errorAt": "/app", "test": { "name": "x", "app": "ttd/other", "steps": [{ "type": "signIn", "userId": 1 }] } }
   ]
 }
