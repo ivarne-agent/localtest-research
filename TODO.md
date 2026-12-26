@@ -44,6 +44,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | done (2026-12-26, pinned `sha-b5652ec`): Storage `9c257e5` answers app-lib 9's lookup before a retried workflow step (204, the replay, 412; was 400), a v9 service task recovers after a failed attempt; Postgres at Storage's migration `v0.40` | medium | yes |
 | 74 | [A Nets Easy fake in the front door](#74-a-nets-easy-fake-in-the-front-door) | in progress (2026-12-26; the owner: "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global variable to hold payment state needed for the Apis."): built on branch `nets-fake`, not pushed; needs an images build and a pin before a stack without `--dev-localtest` has it; see section 72 | medium | yes |
 | 75 | [Test data with invalid check digits](#75-test-data-with-invalid-check-digits) | approved in principle, not started (the owner, 2026-12-26: "Seems like we need 2, but that ends up being a task for later"): the Register replaces an invalid number with the nearest valid one at load instead of skipping the party | medium | yes |
+| 76 | [Fakes of external services in the browser tests](#76-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 76): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -887,3 +888,34 @@ answer, which now carries the warning); whether the earlier reruns' 403 had anot
   the containers). **Known gap, left as is (owner 2026-10-29: "Leave it as a known gap in TODO.md")**: the values are
   random per installation, work only against the local Postgres and are in the containers' environment anyway; the
   exposure is to other local users who can list processes but cannot reach the user's Podman.
+
+## 76. Fakes of external services in the browser tests
+
+**The owner, 2026-12-26** (the requirement): "Can we do a really simple version in the test scripts? Just an
+environment variable that points to a url accesible from the running app that returns static files or inline json?"
+— "The test runner should be responsible for starting the app, so it can easily set the environment variable if it is
+declared outside of the steps. The front door might be a nice place to add the implementation if it is preferable over
+calling the runner directly, but it needs a different port or probably IP if the app is running in docker. Steps can
+later declare what the response for a particular request should be. The built in assertions should verify that no
+undeclared url has been called on the fake server" — and, on where the fake is served: "I think I would favor a
+solution where the test runner hosts the fake apis on the container network".
+
+**Built** (branch `test-fakes`): a top-level `fakes` in the test file (name → `env`, the app's variable, and routes
+`METHOD /path` with `*`/`**`, answering a static file or inline JSON with optional status and headers); a `fake` step
+that adds, replaces or removes routes from then on; always on, a request no route answers gets 501 and fails the test
+at the end with the list; every request recorded for a later `expect.requests` (not added). The runner serves the
+fakes from its own process (no front-door code, no manifest change), starts the app through `studioctl run -d --env`
+(new in studioctl: `run --env KEY=VALUE`, process and container mode), restarts it when the next test needs other
+variables, refuses an app it did not start, and stops it; `--app-running` keeps the old way (no fakes). Spec:
+`spec/semantics.md` ("The app", "Fakes", "fake"), schema, fixture `fakes.json`; the prototype in
+`browser-tests/fakes/` is retired to its survey and a worked example.
+
+**Open.**
+
+- The runner in its image cannot start the app (studioctl, the build tools and the container socket are on the
+  host), so the image has no fakes yet. The way: `studioctl app test`, which runs the image on `localtest-v2_network`
+  with an alias and starts the app with the fakes' variables (browser-tests README, "Not wired into the runners yet").
+  The runner's `--fakes-listen`/`--fakes-url` already take that address; not run.
+- Aspire: the AppHost would start the fakes and give the app the variables (same section); not built.
+- `expect.requests` on the recorded requests; hard-coded hosts and root-relative clients (out of scope, the owner).
+
