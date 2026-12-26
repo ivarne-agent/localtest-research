@@ -425,7 +425,7 @@ call through its proxy route answered 200 or 201. In minimal mode the front door
 To take such an app through its PDF service task, start it with
 `AppSettings__AppFrontendAssetBaseUrl=https://altinn.studio/designer/app-dist/<frontend version>` (an app built from
 source serves no frontend, so pdf3 times out on `#readyForPrint`, and on Storage `2db1d2d` the step then never
-recovers: TODO task 73). **Expected** (2026-12-26, `9.0.0-preview.20`): the browser tests' four tests for
+recovers; Storage `9c257e5` answers the retry's lookup and the step completes once pdf3 works: TODO task 73). **Expected** (2026-12-26, `9.0.0-preview.20`): the browser tests' four tests for
 `expression-validation-test` pass, the process ends, and the PDF holds the form's values
 ([`browser-tests/README.md`](../browser-tests/README.md)).
 

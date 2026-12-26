@@ -50,7 +50,7 @@ AppSettings__AppFrontendAssetBaseUrl=https://altinn.studio/designer/app-dist/9.0
   studioctl run -d --runtime-version 9
 ```
 
-After that first failure the process never recovers on the pinned Storage, even once pdf3 works: every retry of the
+After that first failure the process never recovers on Storage `2db1d2d` (pinned until the sync to `9c257e5`, TODO task 73, has images and a pin), even once pdf3 works: every retry of the
 step first asks Storage whether an earlier attempt committed (an empty mutation under an idempotency key), which
 Storage `2db1d2d` answers 400 "The mutation request must contain at least one operation." The lookup arrived upstream in
 [altinn-storage#1251](https://github.com/Altinn/altinn-storage/pull/1251) (2026-12-08); see `TODO.md` task 73.

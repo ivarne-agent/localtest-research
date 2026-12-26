@@ -41,7 +41,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"); 67a done (2026-10-30, pinned `sha-d3bbf4a`); 67b opened as [altinn-studio#21647](https://github.com/Altinn/altinn-studio/pull/21647) and closed 2026-11-11 unmerged; 67c pushed to the app-lib-dotnet fork for the owner to open; see section 67 | medium | yes |
 | 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | done (2026-12-26, pinned `sha-21cc6a4`): in the default stack, one configurable service owner per stack (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd") with the refusal of other orgs, every app (v8 included) through its route; follow-ups in section 71 | medium | yes |
 | 72 | [Browser tests for apps](#72-browser-tests-for-apps) | in progress (landed on main at `ea6f1089`; the owner's requirements of 2026-12-26 in section 72): 4 of 4 tests pass on `expression-validation-test` once the app gets its frontend from app-dist; the PDF text check loses `l` (Inter `cv05`); v8 driver, `action`, `fill` and `click` never run; not wired into studioctl or Aspire | medium | yes |
-| 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | unapproved (found 2026-12-26 by task 72): a v9 service task whose first attempt fails never recovers on Storage `2db1d2d` | medium | yes |
+| 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | synced on branch `storage-sync` (2026-12-26): Storage `9c257e5` answers the lookup, a v9 service task recovers after a failed attempt with `--dev-storage`; waits for review, the images workflow and a pin | medium | yes |
 | 74 | [A Nets Easy fake in the front door](#74-a-nets-easy-fake-in-the-front-door) | in progress (2026-12-26; the owner: "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global variable to hold payment state needed for the Apis."): built on branch `nets-fake`, not pushed; needs an images build and a pin before a stack without `--dev-localtest` has it; see section 72 | medium | yes |
 | 75 | [Test data with invalid check digits](#75-test-data-with-invalid-check-digits) | approved in principle, not started (the owner, 2026-12-26: "Seems like we need 2, but that ends up being a task for later"): the Register replaces an invalid number with the nearest valid one at load instead of skipping the party | medium | yes |
 
@@ -585,6 +585,31 @@ attempt that succeeds never asks, which is why the released apps went through.
 `docs/vendor-sync.md` describes; check the `LOCALTEST` sites and fakes against #1254's controller changes; then the
 levels of `docs/verify-after-sync.md` for a component, plus the browser tests' `submit-to-pdf` with pdf3 stopped for the
 first attempt (the step must complete once pdf3 is back). New images need the images workflow started by hand and a pin.
+
+**Synced (2026-12-26, branch `storage-sync`).** `vendor/` moved `2db1d2d..9c257e5` (2026-12-10): 4 of the 6 upstream
+commits touch the copied paths (#1254, #1251, #1244 NuGet updates with WolverineFx 6.67.1, #1263 .NET 11.0.1 images);
+22 files, `src/Storage` +3435 -509, as estimated. The one directive site in a changed file
+(`InstancesController.cs` `BuildRequestLink`) merged clean and is unchanged; the three in `Program.cs` were not touched
+upstream; no fake implements a changed interface. The Dockerfile mirror's two base images moved to `sdk:11.0.101` and
+`aspnet:11.0.1` by hand (the tool's merge conflicts on the digests). The migration `v0.40` (all functions, with the new
+`read_instance_mutation_idempotency`) is run by Storage's own Yuniql at start, as every earlier one: nothing in
+`postgres-init/`; the watched `infra/postgres_init.sql` did not change. #1254 changed the 404 problem of `process/authinfo`
+("Unable to find instance {guid}", no party): the authorization suite's list of provoked log errors takes the new text.
+
+**Proven** with `--dev-storage` on the default stack (14 containers): Postgres at `v0.40`; root 29 (1 skip, OTLP),
+front door 86 (the known `FRONTEND_DIST` FAIL), events 37, platform proxy 22, adapter `--off` 7, authorization 38 and the
+one FAIL above (39 of 39 on the pinned `sha-3a3afe6` in the same session; fixed in the suite after, not re-run). The
+lookup by hand (user token, empty body, `Idempotency-Key`, `If-Instance-Version-Match`): pinned 400
+`invalid_mutation_request`; synced 204 for an unused key, 200 with the replayed instance for a key committed by a
+substatus mutation, 412 `instance_version_mismatch` for an unused key at a version the instance has left. The v9 app
+(`expression-validation-test` on the NuGet `9.0.0-preview.20` packages) with pdf3 stopped: `submit-to-pdf` failed as
+expected on `PdfTask_Task_1` (six failed attempts in the engine's log); 20 s after `podman start localtest-v2-pdf3` the
+process ended with `ref-data-as-pdf`, the app's log showing six lookups answered 204, then the commits 200.
+`scope-check-test.sh` pinned against synced: the same status codes everywhere; a missing instance on `GET instances/{id}`
+now answers an `instance_not_found` problem instead of an empty 404. Not run: upstream's unit tests (not vendored),
+minimal mode, the optional groups, the Aspire package, other component suites (authentication, profile, notifications,
+resource registry, register). **Next:** review and merge, the images workflow, the pinned check (verify-after-sync 5.2),
+`bump-tag.sh`.
 ## 74. A Nets Easy fake in the front door
 
 **The owner, 2026-12-26:** "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global

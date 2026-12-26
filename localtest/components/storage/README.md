@@ -189,6 +189,12 @@ Cypress suite, see `../../README.md`.
 The image built from upstream `d8a1b591` (2026-12-02) passes the root smoke test (29, OTLP skipped), the authorization
 (38), resource registry (43) and events (27) smoke tests, and the Dialogporten adapter's `--off` check (7).
 
+The image built from upstream `9c257e5` (2026-12-10, `--dev-storage`, 2026-12-26) migrates to `v0.40` and passes the
+root smoke test (29, OTLP skipped), events (37), platform proxy (22), the adapter's `--off` check (7) and authorization
+(38 and one FAIL: #1254's new `process/authinfo` 404 text, since taken into the suite's provoked errors). It answers
+app-lib 9's replay lookup (an empty mutation under `Idempotency-Key`) with 204, the replay or 412 instead of 400, and a
+v9 app's PDF service task completes once pdf3 is back after failed attempts (TODO.md task 73).
+
 `scope-check-test.sh` is a manual test of Storage's authorization answers (altinn-storage#1226: ProblemDetails with a
 `traceId`, `instance_event_instance_mismatch`, 503 `authorization_unavailable`) and the API scope check
 (altinn-storage#1235): tokens with built-in, app-defined (an app `ttd/scopeapp` pushed with `apiScopes`), sync adapter
@@ -206,6 +212,8 @@ and asserts nothing; run it against two builds and compare. Results of 2026-12-0
   adapter's scope list passes everything it calls. A service owner with only an app's own `apiScopes` can read
   and write the app's instances but not list them: `GET instances?appId=` still requires
   `altinn:serviceowner/instances.read`, in every mode.
+- `9c257e5` (#1254) against `2db1d2d` (2026-12-26): the same status codes everywhere; a missing instance on
+  `GET instances/{id}` (user and sync adapter) answers an `instance_not_found` problem instead of an empty 404.
 - Production Authentication's Maskinporten exchange sets `urn:altinn:org` only when a scope contains
   `altinn:serviceowner`, so a token with only an app's own service-owner scopes is neither a service owner nor a
   user to Storage (`caller: unknown`).
