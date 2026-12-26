@@ -84,7 +84,7 @@ describe('test schema', () => {
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? (['files', 'expected'].includes(e.name) ? [] : walk(path.join(d, e.name)))
         : e.name.endsWith('.json') && !e.name.endsWith('.schema.json') ? [path.join(d, e.name)] : []);
-    for (const f of walk(tests)) assert.deepEqual(validate(JSON.parse(readFileSync(f, 'utf8'))), [], f);
+    for (const f of [...walk(tests), ...walk(path.join(SPEC_DIR, '..', 'fakes', 'example', 'tests'))]) assert.deepEqual(validate(JSON.parse(readFileSync(f, 'utf8'))), [], f);
   });
 });
 
