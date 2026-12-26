@@ -153,6 +153,37 @@ export class V9Driver implements Driver {
     await this.comp(firstChildId).waitFor({ timeout: this.opts.timeoutMs });
   }
 
+  async deleteRow(groupId: string, outer: number[], row: number | undefined): Promise<void> {
+    await this.waitForSaved();
+    const gid = [groupId, ...outer].join('-');
+    const rows = this.page.locator(`#group-${css(gid)}-table-body > tr`);
+    const count = await rows.count();
+    if (row === undefined) {
+      for (let i = count - 1; i >= 0; i--) await this.deleteRow(groupId, outer, i);
+      return;
+    }
+    if (row >= count) throw new Error(`group ${gid} has ${count} row(s); there is no row ${row} to delete`);
+    const tr = rows.nth(row);
+    const button = tr
+      .locator('button[popovertarget^="delete-warning-popover-"]')
+      .or(tr.getByRole('button', { name: /slett|delete|fjern/i }))
+      .first();
+    if ((await button.count()) === 0) {
+      throw new Error(`group ${gid} offers no delete button for row ${row} (edit.deleteButton false, or the row is read-only)`);
+    }
+    await button.click();
+    this.lastActivity = Date.now();
+    // With edit.alertOnDelete the frontend asks first; confirm in its popover.
+    const confirm = this.page.locator('[id^="delete-warning-popover-"] button').filter({ hasText: /slett|delete|ja|yes/i }).first();
+    if (await confirm.isVisible({ timeout: 1000 }).catch(() => false)) await confirm.click();
+    await this.page
+      .waitForFunction(([sel, n]) => document.querySelectorAll(sel).length < n, [`#group-${gid}-table-body > tr`, count] as const, { timeout: this.opts.timeoutMs })
+      .catch(() => {
+        throw new Error(`group ${gid}: row ${row} was not deleted (still ${count} row(s))`);
+      });
+    this.lastActivity = Date.now();
+  }
+
   async closeRows(): Promise<void> {
     // Rows stay open; the frontend saves on change. Nothing to do for v9.
   }

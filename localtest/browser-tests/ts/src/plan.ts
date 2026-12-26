@@ -1,6 +1,6 @@
 // Turning a supplied document into an ordered list of fills (../../spec/semantics.md, "Driving the form").
-import { leaves, type Json } from './document.ts';
-import { resolveField, type Candidate, type LayoutSet } from './layout.ts';
+import { isObject, leaves, rowDeletions, withoutDeletions, type Json, type RowDeletion } from './document.ts';
+import { resolveField, resolveGroup, type Candidate, type LayoutSet } from './layout.ts';
 
 export interface FillOp {
   path: string;
@@ -20,6 +20,13 @@ export interface Unfillable {
 export interface FillPlan {
   ops: FillOp[];
   unfillable: Unfillable[];
+  /** Rows to delete after the fills, in the order to delete them (see rowDeletions). */
+  deletions: RowDeletion[];
+}
+
+/** A list holds rows when an item is an object or a repeating group is bound to it; else it is one multi-value field. */
+export function rowListTest(set: LayoutSet, dataType: string) {
+  return (field: string, items: Json[] | null) => (items ?? []).some(isObject) || resolveGroup(set, dataType, field).length > 0;
 }
 
 function cmp(a: number[], b: number[]): number {
@@ -37,7 +44,11 @@ function cmp(a: number[], b: number[]): number {
 export function planFill(set: LayoutSet, dataType: string, doc: Json): FillPlan {
   const ops: FillOp[] = [];
   const unfillable: Unfillable[] = [];
-  for (const leaf of leaves(doc)) {
+  const isRowList = rowListTest(set, dataType);
+  const deletions = rowDeletions(doc, isRowList);
+  for (const leaf of leaves(withoutDeletions(doc, isRowList) ?? {})) {
+    // {} in a list of rows is the placeholder for a row left as it is.
+    if (isObject(leaf.value) && Object.keys(leaf.value).length === 0 && leaf.path.endsWith(']')) continue;
     const all = resolveField(set, dataType, leaf.field);
     const sameDepth = all.filter((c) => c.groups.length === leaf.indices.length);
     const candidates = sameDepth.filter((c) => c.fillable);
@@ -61,5 +72,5 @@ export function planFill(set: LayoutSet, dataType: string, doc: Json): FillPlan 
       ca.componentIndex - cb.componentIndex
     );
   });
-  return { ops, unfillable };
+  return { ops, unfillable, deletions };
 }

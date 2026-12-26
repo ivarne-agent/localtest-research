@@ -3,7 +3,7 @@ import path from 'node:path';
 import { isFormDataType } from '../app.ts';
 import type { RunContext } from '../context.ts';
 import { getPath, isObject, mergeDocuments, type Json } from '../document.ts';
-import { bindingTargets, findAttachmentComponent, findSubmitButton, indexedId, type LayoutSet } from '../layout.ts';
+import { bindingTargets, findAttachmentComponent, findSubmitButton, indexedId, resolveGroup, type LayoutSet } from '../layout.ts';
 import { planFill, type FillOp } from '../plan.ts';
 import { registerStep, type Step } from '../registry.ts';
 import {
@@ -115,6 +115,16 @@ registerStep<DataStep>({
         ctx.notes.push(`not filled: ${dt}.${u.path} (${u.reason})`);
       }
       for (const op of plan.ops) await fillOne(ctx, s.task, set, dt, op);
+      // Rows are deleted after the fills, highest index first, so the patch's indices (rows before it) stay right.
+      for (const d of plan.deletions) {
+        const group = resolveGroup(set, dt, d.field).find((g) => g.groups.length === d.outer.length);
+        if (!group) fail(`${dt}: ${d.path}${d.row === undefined ? '' : `[${d.row}]`}: no repeating group is bound to ${d.field}; cannot delete rows`);
+        await ctx.driver.gotoPage(s.task, group.page);
+        const gid = indexedId(group.componentId, d.outer);
+        if (!(await ctx.driver.isVisible(gid))) fail(`${dt}: ${d.path}: the repeating group ${gid} is not visible; cannot delete rows`);
+        await ctx.driver.deleteRow(group.componentId, d.outer, d.row);
+        ctx.notes.push(`deleted ${d.row === undefined ? 'every row of' : `row ${d.row} of`} ${d.path}`);
+      }
     }
     await ctx.driver.closeRows();
     await ctx.driver.waitForSaved();

@@ -30,6 +30,11 @@ export interface Driver {
   isVisible(componentId: string): Promise<boolean>;
   /** Make row `row` of the repeating group (in the rows `outer` of the groups around it) exist and be open for editing. */
   ensureRow(groupId: string, outer: number[], row: number, firstChildId: string): Promise<void>;
+  /**
+   * Delete row `row` (every row when undefined) of the repeating group in the rows `outer` of the groups around it,
+   * with the row's delete button (confirming the frontend's warning when it asks). Fails when the group offers none.
+   */
+  deleteRow(groupId: string, outer: number[], row: number | undefined): Promise<void>;
   /** Close the group row editors that are open, keeping what was entered. */
   closeRows(): Promise<void>;
   fill(componentType: string, componentId: string, value: Json, hints?: FillHints): Promise<void>;

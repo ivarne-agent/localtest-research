@@ -8,6 +8,7 @@
     { "name": "validation keys: plain and indexed paths", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": {}, "expect": { "validation": { "model": { "Innledning.Alder": "for ung", "Rader[3].Merknad": ["a", "b"] } } } }] } },
     { "name": "allOf: the fields of every branch together", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": { "Avslutning": { "Dato": "2024-05-01", "Signatur": "Ola" } } } }] } },
     { "name": "validation keys: an object and a list themselves", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": {}, "expect": { "validation": { "model": { "Rader": "minst én rad", "Innledning": "x" } } } }] } },
+    { "name": "a null row deletes it; null for a whole list or a list of values clears it", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": { "Rader": [null, { "Merknad": "A" }], "Koder": null } } }] } },
     { "name": "storedExact inline and as a file", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "expect", "storedExact": { "model": { "Innledning": { "Navn": "Ola" } } } }, { "type": "data", "task": "Task_1", "data": {}, "expect": { "storedExact": { "model": "expected/m.xml" } } }] } }
   ],
   "invalid": [
@@ -17,6 +18,7 @@
     { "name": "files for a form data type", "errorAt": "/steps/0/data/model", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": ["a.pdf"] } }] } },
     { "name": "validation key not in the model", "errorAt": "/steps/0/expect/validation/model", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": {}, "expect": { "validation": { "model": { "Innledning.Alderr": "x" } } } }] } },
     { "name": "allOf: a field of no branch", "errorAt": "/steps/0/data/model/Avslutning", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": { "Avslutning": { "Signaturr": "Ola" } } } }] } },
+    { "name": "null inside a list of values", "errorAt": "/steps/0/data/model/Koder/1", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": { "model": { "Koder": ["a", null] } } }] } },
     { "name": "misspelt field in an exact document", "errorAt": "/steps/0/expect/storedExact/model/Innledning", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "data", "task": "Task_1", "data": {}, "expect": { "storedExact": { "model": { "Innledning": { "Navnn": "Ola" } } } } }] } },
     { "name": "exact document for an attachment data type", "errorAt": "/steps/0/storedExact", "test": { "name": "x", "app": "ttd/fixture-app", "steps": [{ "type": "expect", "storedExact": { "vedlegg": {} } }] } },
     { "name": "another app", "errorAt": "/app", "test": { "name": "x", "app": "ttd/other", "steps": [{ "type": "signIn", "userId": 1 }] } }

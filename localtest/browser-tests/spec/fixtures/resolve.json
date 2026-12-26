@@ -1,5 +1,5 @@
 {
-  "description": "resolveField(layoutSet, dataType, field) = candidates (componentId, page, groups as [groupId, list field], fillable); planFill(layoutSet, dataType, document) = ordered fills (path, first candidate) and unfillable paths. semantics.md, 'Resolving a field' and 'Driving the form'.",
+  "description": "resolveField(layoutSet, dataType, field) = candidates (componentId, page, groups as [groupId, list field], fillable); planFill(layoutSet, dataType, document) = ordered fills (path, first candidate) and unfillable paths, and the row deletions in the order to perform them (path, row; row null for every row), or 'error' when the document is refused. semantics.md, 'Resolving a field' and 'Driving the form'.",
   "layoutSet": {
     "id": "Task_1",
     "defaultDataType": "model",
@@ -85,6 +85,44 @@
         { "path": "root.farger", "component": "farge" }
       ],
       "unfillable": ["root.sum", "root.ukjent"]
+    },
+    {
+      "name": "row deletions after the fills, highest index first; changes use the rows before the patch",
+      "dataType": "model",
+      "document": { "root": { "jobber": [null, { "firma": "B" }, null, { "prosjekter": [{}, null] }] } },
+      "expected": [{ "path": "root.jobber[1].firma", "component": "firma" }],
+      "unfillable": [],
+      "deletions": [{ "path": "root.jobber[3].prosjekter", "row": 1 }, { "path": "root.jobber", "row": 2 }, { "path": "root.jobber", "row": 0 }]
+    },
+    {
+      "name": "a row deletion drops the deletions inside it",
+      "dataType": "model",
+      "document": { "root": { "jobber": [{ "prosjekter": [null] }, null] } },
+      "expected": [],
+      "unfillable": [],
+      "deletions": [{ "path": "root.jobber", "row": 1 }, { "path": "root.jobber[0].prosjekter", "row": 0 }]
+    },
+    {
+      "name": "null for a list a repeating group is bound to deletes every row; [null] there is a row too",
+      "dataType": "model",
+      "document": { "root": { "jobber": [{ "prosjekter": null }, null] } },
+      "expected": [],
+      "unfillable": [],
+      "deletions": [{ "path": "root.jobber", "row": 1 }, { "path": "root.jobber[0].prosjekter", "row": null }]
+    },
+    {
+      "name": "null for a multi-value field clears it (not a row deletion)",
+      "dataType": "model",
+      "document": { "root": { "farger": null } },
+      "expected": [{ "path": "root.farger", "component": "farge" }],
+      "unfillable": [],
+      "deletions": []
+    },
+    {
+      "name": "null inside a list of values is refused",
+      "dataType": "model",
+      "document": { "root": { "farger": ["rod", null] } },
+      "error": true
     }
   ],
   "indexedId": [

@@ -58,6 +58,16 @@ export function partialModelSchema(model: Schema, base: string): Schema {
         if (!types.includes('null')) types.push('null');
         out[k] = types.length === 1 ? types[0] : types.sort();
       } else if (k === 'allOf') out[k] = (v as unknown[]).map((x, i) => walk(x, `${at}/${i}`, true));
+      else if (k === 'items' && v && typeof v === 'object' && !Array.isArray(v)) {
+        // A null item deletes a row of a list of rows; in a list of values (a multi-value field) it is refused.
+        const items = walk(v, at, false) as Schema;
+        const types = Array.isArray(items.type) ? (items.type as string[]) : items.type ? [items.type as string] : [];
+        if (types.length && !types.includes('object')) {
+          const rest = types.filter((x) => x !== 'null');
+          items.type = rest.length === 1 ? rest[0] : rest;
+        }
+        out[k] = items;
+      }
       else if (KEEP.has(k)) out[k] = walk(v, at, false);
     }
     const closable = src.additionalProperties === undefined && src.patternProperties === undefined && src.unevaluatedProperties === undefined;

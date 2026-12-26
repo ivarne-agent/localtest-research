@@ -51,9 +51,14 @@ describe('resolve', () => {
   }
   for (const c of f.plan) {
     it(`plan: ${c.name}`, () => {
+      if (c.error) {
+        assert.throws(() => planFill(set, c.dataType, c.document));
+        return;
+      }
       const p = planFill(set, c.dataType, c.document);
       assert.deepEqual(p.ops.map((o) => ({ path: o.path, component: o.candidates[0].componentId })), c.expected);
       assert.deepEqual(p.unfillable.map((u) => u.path).sort(), c.unfillable);
+      if (c.deletions) assert.deepEqual(p.deletions.map((d) => ({ path: d.path, row: d.row ?? null })), c.deletions);
     });
   }
   for (const c of f.indexedId) it(`indexedId ${c.expected}`, () => assert.equal(indexedId(c.componentId, c.rows), c.expected));

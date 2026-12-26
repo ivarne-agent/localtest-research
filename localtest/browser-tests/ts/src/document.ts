@@ -8,7 +8,12 @@ export function isObject(v: unknown): v is JsonObject {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-/** Merge `patch` onto `base`: objects key by key, lists index by index, anything else replaced (null too). */
+/**
+ * Merge `patch` onto `base`: objects key by key (a missing key keeps the base's value), lists index by index, anything
+ * else replaced (null too: an explicit null clears a field, or deletes every row of a list). A `null` item in a list
+ * deletes that row; the patch's indices are the rows' positions before the patch, so `[null, {...}, null]` deletes rows
+ * 0 and 2 and changes row 1, which ends at index 0. `{}` leaves a row as it is.
+ */
 export function mergeDocuments(base: Json | undefined, patch: Json): Json {
   if (isObject(patch)) {
     const out: JsonObject = isObject(base) ? { ...base } : {};
@@ -19,9 +24,81 @@ export function mergeDocuments(base: Json | undefined, patch: Json): Json {
     const b = Array.isArray(base) ? base : [];
     const out: Json[] = [];
     const n = Math.max(b.length, patch.length);
-    for (let i = 0; i < n; i++) out.push(i < patch.length ? mergeDocuments(b[i], patch[i]) : b[i]);
+    for (let i = 0; i < n; i++) {
+      if (i < patch.length && patch[i] === null) continue;
+      out.push(i < patch.length ? mergeDocuments(b[i], patch[i]) : b[i]);
+    }
     return out;
   }
+  return patch;
+}
+
+export interface RowDeletion {
+  /** The list's field without indices (the repeating group's binding). */
+  field: string;
+  /** The list's path with the outer rows' indices, as before the patch. */
+  path: string;
+  /** Row indices of the enclosing lists, outermost first, as before the patch. */
+  outer: number[];
+  /** The row to delete, as before the patch; undefined: every row. */
+  row?: number;
+}
+
+/**
+ * The row deletions a patch asks for: a null item of a list of rows, and null for a whole list of rows. `isRowList`
+ * says whether the list at a field holds rows (a repeating group) rather than values (a multi-value component); a null
+ * item in a list of values is an error. Returned in the order to perform them: rows inside a deleted row dropped, the
+ * rest highest index first (index vectors compared outermost first), so a deletion never moves a row still to delete.
+ */
+export function rowDeletions(patch: Json, isRowList: (field: string, items: Json[] | null) => boolean): RowDeletion[] {
+  const out: RowDeletion[] = [];
+  const walk = (v: Json, path: string, field: string, outer: number[]) => {
+    if (isObject(v)) {
+      for (const [k, x] of Object.entries(v)) {
+        const p = path ? `${path}.${k}` : k, f = field ? `${field}.${k}` : k;
+        if (x === null && isRowList(f, null)) out.push({ field: f, path: p, outer });
+        else walk(x, p, f, outer);
+      }
+      return;
+    }
+    if (!Array.isArray(v)) return;
+    const rows = isRowList(field, v);
+    v.forEach((item, i) => {
+      if (item === null) {
+        if (!rows) throw new Error(`${path}[${i}]: null in a list of values; give null (or []) for ${path} to clear it`);
+        out.push({ field, path, outer, row: i });
+      } else if (rows) walk(item, `${path}[${i}]`, field, [...outer, i]);
+    });
+  };
+  walk(patch, '', '', []);
+  const vec = (d: RowDeletion) => [...d.outer, d.row ?? -1];
+  const inside = (d: RowDeletion, e: RowDeletion) =>
+    e !== d && e.row !== undefined && d.path.startsWith(`${e.path}[${e.row}]`) && d.outer.length > e.outer.length;
+  const insideAll = (d: RowDeletion, e: RowDeletion) => e !== d && e.row === undefined && d.path.startsWith(`${e.path}[`);
+  return out
+    .filter((d) => !out.some((e) => inside(d, e) || insideAll(d, e)))
+    .sort((a, b) => {
+      const x = vec(a), y = vec(b);
+      for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        const d = (y[i] ?? Infinity) - (x[i] ?? Infinity);
+        if (d) return d;
+      }
+      return a.path < b.path ? 1 : a.path > b.path ? -1 : 0;
+    });
+}
+
+/** The patch without its row deletions: a deleted row becomes `{}` (left alone), a deleted list is dropped. */
+export function withoutDeletions(patch: Json, isRowList: (field: string, items: Json[] | null) => boolean, field = ''): Json | undefined {
+  if (isObject(patch)) {
+    const out: JsonObject = {};
+    for (const [k, x] of Object.entries(patch)) {
+      const f = field ? `${field}.${k}` : k;
+      if (x === null && isRowList(f, null)) continue;
+      out[k] = withoutDeletions(x, isRowList, f) as Json;
+    }
+    return out;
+  }
+  if (Array.isArray(patch) && isRowList(field, patch)) return patch.map((x) => (x === null ? {} : (withoutDeletions(x, isRowList, field) as Json)));
   return patch;
 }
 

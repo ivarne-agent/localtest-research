@@ -78,6 +78,10 @@ Points worth knowing:
   be stored. `expect.storedExact` is exhaustive: the stored document must also hold nothing else (no other non-empty
   leaf, no other list row); the failure lists each unexpected path with its stored value. Both take an inline document
   or a path to an `.xml`/`.json` file, keyed by dataTypeId, side by side for different data types.
+- **Partial documents: missing keeps, `null` deletes.** A key a step leaves out keeps its earlier value; `null` clears a
+  field, or deletes every row of a repeating group's list. Lists merge by row index, and a `null` row deletes that row:
+  `"rader": [null, {"belop": 5}, null]` deletes rows 0 and 2 and changes row 1 (indices are the rows before the step).
+  The runner fills first and then clicks the rows' delete buttons, highest index first.
 - **A field without a visible component is not filled.** The stored check then passes when the backend set the value,
   else fails with `no visible component for <path> (...)`.
 - **Validation is by data model path.** `"validation": {}` means no validation errors on the instance; listed paths
@@ -186,7 +190,7 @@ Found on the proving app and by resolving every binding of 59 v9 apps' layouts; 
   the registry's answer sets the rest), a `Datepicker`'s own `format`, and attachment tags (`{ "file", "tag" }`).
 - Component types not filled from data: `Likert`, `List`, `Map`, custom components (`Custom`, web components),
   `BrokerFileTransfer`; read-only components are never filled.
-- Repeating group rows are filled in order; a row cannot be skipped. Rows are never removed (lists merge by index).
+- Repeating group rows are filled in order; a row cannot be skipped (`{}` leaves a row as it is).
 - Upload components inside repeating group rows are not found (only a top-level upload whose id is the data type, or
   whose `dataTypeId` is).
 

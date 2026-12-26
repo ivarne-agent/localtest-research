@@ -112,10 +112,24 @@ about them (use `expect.stored`).
 
 ### Merging
 
-`merge(base, patch)`: when `patch` is an object, each key is merged onto the same key of `base` (missing keys of
-`base` are taken as absent); when `patch` is a list, item `i` is merged onto item `i` of `base`, and items of `base`
-beyond the patch's length are kept; anything else (text, number, boolean, null) replaces. So `null` clears a field,
-and a list in a later step adds to or changes rows by index; it never removes rows. Fixtures: `merge.json`.
+`merge(base, patch)`, for a partial document merged onto what earlier steps supplied:
+
+- **Objects** merge key by key. A key missing from the patch keeps the base's value; a key in the patch is merged onto
+  the base's value of that key (absent when the base lacks it).
+- **Explicit `null` deletes.** `null` for a field clears it (the stored value is then expected empty). `null` for a list
+  of rows (a repeating group) deletes every row; `null` for a list of values (a multi-value component) clears it.
+- **Lists merge by index.** Item `i` of the patch is merged onto row `i` of the base; rows of the base beyond the
+  patch's length are kept, items beyond the base's length are new rows. `{}` leaves a row as it is.
+- **A `null` item deletes that row.** Indices in one patch are the rows' positions **before** the patch: `[null,
+  {"x": 1}, null]` deletes rows 0 and 2 and changes row 1, which ends at index 0. Nested lists alike, with the outer
+  rows' indices also as before the patch; deleting a row deletes the rows inside it.
+- A `null` item is only for a list of rows. In a list of values it is an error (the per-app schema refuses it, and
+  the runner fails the step); to clear a multi-value field give `null` or `[]` for the field.
+- Anything else (text, number, boolean) replaces.
+
+A list is a **list of rows** when one of its items (in the patch or the base) is an object, or when a repeating group
+is bound to its field in the task's layouts; otherwise it is a list of values. Fixtures: `merge.json`; deletions and
+their order: `resolve.json` (`plan`).
 
 ### Leaves
 
@@ -173,7 +187,9 @@ groups around them as the path has indices are used. Fixtures: `resolve.json` (`
 
 ## Driving the form
 
-For one document: take its [leaves](#leaves); a leaf with no fillable candidate is **not filled** (reason: nothing is
+For one document (the step's patch): first take out its **row deletions** (each `null` item of a list of rows, and
+each `null` for a whole list of rows); a deleted row's place is `{}` for what follows, and a `{}` row produces no fill.
+Then take the [leaves](#leaves); a leaf with no fillable candidate is **not filled** (reason: nothing is
 bound, the list depth does not match a group, or why each candidate is not fillable). The rest are filled in this
 order: the page of the first candidate, the top-level component on that page that holds it (the outermost group, or
 the component itself), the row indices (shorter first when one is a prefix), then layout order (fixture:
@@ -184,6 +200,14 @@ visible and row `i` must be open (an existing row is opened for editing; the row
 group's add button; any later row fails); the component's id in the row is `<id>-<row>` (`<id>-<outer>-<inner>`
 nested). When no candidate is visible, the leaf is not filled (`no visible component for <path>`). That is not a
 failure by itself: the stored check decides.
+
+After the fills, the row deletions are performed, so the fills' row indices (rows before the patch) are still right:
+deletions inside a row that is itself deleted are dropped, and the rest run highest index first, comparing the index
+vectors (outer rows, then the row) outermost first, so no deletion moves a row still to be deleted. Each uses the
+repeating group bound to the list with as many groups around it as the list has outer rows: the group must be visible
+(else the step fails), and its row's delete button is clicked (and the frontend's delete warning confirmed); a group
+that offers no delete button for the row, or a row that does not exist, fails the step. Deleting every row deletes
+every row the group shows, also rows the steps did not supply.
 
 How a value is entered, per type: the text of the value (`Input`, `TextArea`); `YYYY-MM-DD` typed in the
 component's `format` (day, month and year tokens such as `DD/MM/YYYY` or `dd.MM.yyyy`), else `DD.MM.YYYY`
