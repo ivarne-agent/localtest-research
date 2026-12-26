@@ -190,6 +190,7 @@ export function withoutPath(doc: Json | undefined, path: string): Json | undefin
         const { [seg.key]: _gone, ...rest } = cur;
         return rest;
       }
+      if (!(seg.key in cur)) return cur;
       v = cur[seg.key];
       if (seg.index === undefined) return { ...cur, [seg.key]: walk(v, i + 1) as Json };
     }
