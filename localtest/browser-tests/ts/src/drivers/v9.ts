@@ -189,10 +189,11 @@ export class V9Driver implements Driver {
     const rows = body.locator(':scope > tr');
     const existing = (await body.count()) ? await rows.count() : await this.editors(gid).count();
     if (row < existing) {
-      // The row's edit button (it carries aria-expanded); the first button can be the row's validation popover.
+      // The row's edit button: it carries aria-expanded and sits in the button columns after the data cells, which
+      // can hold buttons of their own (a validation popover, a multi-select's popover, also with aria-expanded).
       const tr = rows.nth(row);
       const edit = tr.locator('button[aria-expanded]');
-      await ((await edit.count()) ? edit.first() : tr.locator('button').first()).click();
+      await ((await edit.count()) ? edit.last() : tr.locator('button').first()).click();
     } else if (row === existing) {
       await this.page.locator(`#add-button-${css(gid)}`).click();
     } else {
