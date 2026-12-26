@@ -55,6 +55,13 @@ internal static class AppRuntimeVersion
             _ => throw new InvalidOperationException("The runtime version is decided or refused."),
         };
 
+    /// <summary>
+    /// Whether the app runs on a runtime version with the library built from source: its files reference no Altinn.App
+    /// package, so it serves no app frontend of its own (studioctl's <c>LocalSetup.LibraryFromSource</c>).
+    /// </summary>
+    public static bool LibraryFromSource(LocalRunDecision decision) =>
+        decision is LocalRunDecision.OnRuntimeVersion { LibraryPackage: false };
+
     /// <summary>What would refuse a release of the app, which studioctl warns about, or <c>null</c>.</summary>
     public static ReleaseRefusal? ReleaseOf(LocalRunDecision decision) =>
         decision switch

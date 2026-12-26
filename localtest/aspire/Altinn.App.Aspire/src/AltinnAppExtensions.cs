@@ -112,6 +112,7 @@ public static class AltinnAppExtensions
         var appRoot = Path.GetDirectoryName(projectDirectory) ?? projectDirectory;
         var decision = AppRuntimeVersion.Decide(appRoot, options.RuntimeVersion);
         var runtimeVersion = AppRuntimeVersion.Of(decision, name);
+        var libraryFromSource = AppRuntimeVersion.LibraryFromSource(decision);
 
         var app = builder.AddDotnetProject(name, projectPath, ProjectOptions);
         // One endpoint without a proxy: Aspire assigns the port (the same for Port and TargetPort), and the app listens
@@ -164,7 +165,7 @@ public static class AltinnAppExtensions
                     AppSecrets.CreateOwnerOnlyDirectory(keysDirectory);
                     AppRuntimeDirectory.Version9.Write(
                         runtimeDirectory,
-                        RuntimeConfigurationOf(stack, appId),
+                        RuntimeConfigurationOf(stack, appId, libraryFromSource),
                         stack.PlatformUri.Port
                     );
                     return Task.CompletedTask;
@@ -324,13 +325,24 @@ public static class AltinnAppExtensions
                 kv.Key is not AppEnvironment.KestrelUrl && !kv.Key.StartsWith("OTEL_", StringComparison.Ordinal)
             );
 
-    /// <summary>A v9 app's runtime configuration files against the stack.</summary>
+    /// <summary>
+    /// A v9 app's runtime configuration files against the stack. <paramref name="libraryFromSource" /> is an app whose
+    /// files reference no Altinn.App package, which gets the manifest's published app frontend unless the frontend dev
+    /// server runs (<see cref="AppEnvironment.AppFrontendOf" />).
+    /// </summary>
     internal static SortedDictionary<string, SortedDictionary<string, object>> RuntimeConfigurationOf(
         LocaltestStack stack,
-        AppId appId
+        AppId appId,
+        bool libraryFromSource
     ) =>
         AppRuntimeDirectory.Version9.Configuration(
-            AppEnvironment.PlatformValues([], stack.Origin, FrontendOf(stack), StackRunOf(stack), appId)
+            AppEnvironment.PlatformValues(
+                [],
+                stack.Origin,
+                AppEnvironment.AppFrontendOf([], FrontendOf(stack), libraryFromSource, StackRunOf(stack)),
+                StackRunOf(stack),
+                appId
+            )
         );
 
     /// <summary>The refusal of an app of another org than the stack's service owner, with the option that serves it.</summary>

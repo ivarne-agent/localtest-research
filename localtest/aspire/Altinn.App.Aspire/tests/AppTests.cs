@@ -329,12 +329,53 @@ public sealed class AppTests
 
         var files = AltinnAppExtensions.RuntimeConfigurationOf(
             model.Localtest.Resource.Stack,
-            new AppId("ttd", "testapp")
+            new AppId("ttd", "testapp"),
+            AppRuntimeVersion.LibraryFromSource(AppRuntimeVersion.Decide(app.Root, null))
         );
         var platform = (SortedDictionary<string, object>)files["20-environment.json"]["PlatformSettings"];
         Assert.Equal(
             "http://local.altinn.cloud:8000/platform-proxy/ttd/testapp/storage/api/v1/",
             ((OriginValue)platform["ApiStorageEndpoint"]).Text
         );
+    }
+
+    /// <summary>
+    /// A v9 app that builds the library from source (no Altinn.App package in its files) serves no app frontend, so its
+    /// runtime configuration names the manifest's published one on app-dist, as studioctl's does; the frontend dev
+    /// server wins over it, and an app with the package keeps its own.
+    /// </summary>
+    [Fact]
+    public void AV9AppBuiltFromSourceGetsTheManifestsAppFrontend()
+    {
+        using var source = LocalRunApps.Write("library-source-runtime-version-9");
+        using var package = LocalRunApps.Write("v9-exact");
+        var fromSource = AppRuntimeVersion.LibraryFromSource(AppRuntimeVersion.Decide(source.Root, 9));
+        Assert.True(fromSource);
+        Assert.False(AppRuntimeVersion.LibraryFromSource(AppRuntimeVersion.Decide(package.Root, null)));
+        var appId = new AppId("ttd", "testapp");
+
+        string? FrontendOf(SampleModel model, bool libraryFromSource) =>
+            (
+                (SortedDictionary<string, object>)
+                    AltinnAppExtensions.RuntimeConfigurationOf(
+                        model.Localtest.Resource.Stack,
+                        appId,
+                        libraryFromSource
+                    )["20-environment.json"]["AppSettings"]
+            ).TryGetValue("AppFrontendAssetBaseUrl", out var value)
+                ? ((OriginValue)value).Text
+                : null;
+
+        var model = SampleModel.Build(withApp: false);
+        Assert.Equal(LocaltestManifest.Default.AppFrontend.AssetBaseUrl, FrontendOf(model, libraryFromSource: true));
+        Assert.StartsWith(
+            "https://altinn.studio/designer/app-dist/",
+            FrontendOf(model, true),
+            StringComparison.Ordinal
+        );
+        Assert.Null(FrontendOf(model, libraryFromSource: false));
+
+        model.Localtest.WithFrontendDevServer(5173);
+        Assert.Equal("http://app-frontend.local.altinn.cloud:8000", FrontendOf(model, libraryFromSource: true));
     }
 }

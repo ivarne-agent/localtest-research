@@ -91,7 +91,10 @@ internal static class AppEnvironment
     /// <summary>The OpenTelemetry endpoint variable, which Aspire sets to its dashboard.</summary>
     public const string OtlpEndpoint = "OTEL_EXPORTER_OTLP_ENDPOINT";
 
-    /// <summary>The app-frontend asset base URL variable (the frontend dev server).</summary>
+    /// <summary>
+    /// The app-frontend asset base URL variable: the frontend dev server, or the manifest's published app frontend for a
+    /// v9 app built from source (<see cref="AppFrontendOf" />).
+    /// </summary>
     public const string AppFrontendAssetBaseUrl = "AppSettings__AppFrontendAssetBaseUrl";
 
     /// <summary>The variable that says studioctl (or the package) started the app.</summary>
@@ -190,6 +193,40 @@ internal static class AppEnvironment
         var values = Current(current);
         AddPlatformDefaults(values, origin, appFrontendAssetBaseUrl, stack, PlatformApiBase(origin, stack, appId));
         return values;
+    }
+
+    /// <summary>
+    /// The <c>AppSettings:AppFrontendAssetBaseUrl</c> a run on a runtime version gets, or null for none (studioctl's
+    /// <c>appFrontendOf</c>); first wins: <paramref name="devFrontend" /> (the frontend dev server), the shell's variable
+    /// in <paramref name="current" /> (which <see cref="PlatformValues" /> keeps), and against the stack the manifest's
+    /// published app frontend (<see cref="LocaltestManifest.AppFrontend" />) for an app that serves none of its own. From
+    /// v9 the frontend comes with the Altinn.App.Api package; an app that builds the library from source
+    /// (<paramref name="libraryFromSource" />: the monorepo's test apps) has no <c>/{org}/{app}/altinn-app-frontend/</c>,
+    /// so its page loads nothing, in the developer's browser and in pdf3, whose PDF then never gets ready. app-dist is on
+    /// the internet, the same address for the browser and pdf3's Chromium, whatever the environment's name or ports. An
+    /// app with the package keeps its bundled frontend. The runtime configuration ranks above the app's appsettings
+    /// files, so a value there does not win over any of these.
+    /// </summary>
+    public static OriginValue? AppFrontendOf(
+        IEnumerable<string> current,
+        OriginValue? devFrontend,
+        bool libraryFromSource,
+        StackRun? stack
+    )
+    {
+        if (devFrontend is not null)
+        {
+            return devFrontend;
+        }
+        if (
+            stack is null
+            || !libraryFromSource
+            || Current(current).TryGetValue(AppFrontendAssetBaseUrl, out var shell) && shell.Text.Length > 0
+        )
+        {
+            return null;
+        }
+        return OriginValue.Literal(LocaltestManifest.Default.AppFrontend.AssetBaseUrl);
     }
 
     /// <summary>

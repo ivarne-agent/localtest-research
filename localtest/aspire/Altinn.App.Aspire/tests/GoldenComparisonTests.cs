@@ -524,7 +524,18 @@ public sealed class GoldenComparisonTests
         );
 
         var configuration = setup.Configuration(
-            AppEnvironment.PlatformValues(CurrentOf(golden), origin, FrontendOf(golden), StackRunOf(golden), appId)
+            AppEnvironment.PlatformValues(
+                CurrentOf(golden),
+                origin,
+                AppEnvironment.AppFrontendOf(
+                    CurrentOf(golden),
+                    FrontendOf(golden),
+                    Flag(golden, "libraryFromSource"),
+                    StackRunOf(golden)
+                ),
+                StackRunOf(golden),
+                appId
+            )
         );
         var files = golden.GetProperty("runtimeConfiguration");
         Assert.Equal(files.EnumerateObject().Select(f => f.Name), configuration.Keys);
