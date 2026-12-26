@@ -192,7 +192,9 @@ for line in open(sys.argv[1], errors="replace"):
 if cur:
     entries.append(cur)
 provoked = ("Failed to lookup auth info from storage. Response StatusCode: 404",
-            "Unable to find instance 500000/0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7", "Policy not found for resource")
+            "Unable to find instance 500000/0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7",
+            # Storage since altinn-storage#1254 (synced at 9c257e5) names the instance without its party.
+            "Unable to find instance 0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7", "Policy not found for resource")
 bad = [e for e in entries if re.match(r"(fail|crit):", e[0]) and not any(p in " ".join(e[:4]) for p in provoked)]
 for e in bad[:5]:
     print("\n".join(l[:240] for l in e[:4]), file=sys.stderr)
