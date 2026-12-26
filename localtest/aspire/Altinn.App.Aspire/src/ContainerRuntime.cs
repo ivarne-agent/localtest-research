@@ -13,11 +13,7 @@ internal static class ContainerRuntime
     /// <summary>The container runtime's CLI: Aspire's <c>ASPIRE_CONTAINER_RUNTIME</c>, otherwise docker.</summary>
     public static string Cli(IConfiguration configuration)
     {
-        if (configuration["ASPIRE_CONTAINER_RUNTIME"] is { Length: > 0 } runtime)
-        {
-            return runtime;
-        }
-        return configuration["DOTNET_ASPIRE_CONTAINER_RUNTIME"] is { Length: > 0 } legacy ? legacy : "docker";
+        return configuration["ASPIRE_CONTAINER_RUNTIME"] is { Length: > 0 } runtime ? runtime : "docker";
     }
 
     /// <summary>The ID of a resource's running container, from its snapshot; null before it has one.</summary>

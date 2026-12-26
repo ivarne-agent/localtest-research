@@ -28,7 +28,7 @@ public sealed class AppTests
     public async Task TheAppGetsStudioctlRunsEnvironment()
     {
         var environment = await _model.Environment(_app);
-        var appRoot = Path.GetDirectoryName(Path.GetDirectoryName(new SampleAppProject().ProjectPath))!;
+        var appRoot = Path.GetDirectoryName(Path.GetDirectoryName(SampleProjects.App))!;
         var expected = AppEnvironment.Build(
             [],
             "unused",

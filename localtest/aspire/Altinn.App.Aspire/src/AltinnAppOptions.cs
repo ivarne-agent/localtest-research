@@ -1,6 +1,6 @@
 namespace Altinn.App.Aspire;
 
-/// <summary>Options of <see cref="AltinnAppExtensions.AddAltinnApp{TProject}" />.</summary>
+/// <summary>Options of <see cref="AltinnAppExtensions.AddAltinnApp" />.</summary>
 public sealed class AltinnAppOptions
 {
     /// <summary>

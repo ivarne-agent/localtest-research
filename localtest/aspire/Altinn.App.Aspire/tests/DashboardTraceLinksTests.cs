@@ -6,7 +6,7 @@ namespace Altinn.App.Aspire.Tests;
 /// <summary>
 /// The workflow engine's dashboard links a workflow's trace to the Aspire dashboard's trace page
 /// (<c>EngineSettings__Dashboard__TraceUrlTemplate</c>), on the dashboard's browser address. The dashboard resource is
-/// built here as Aspire 13.6 and 17 build it before the start (<c>DashboardEventHandlers</c>): an executable named
+/// built here as Aspire builds it before the start (<c>DashboardEventHandlers</c>): an executable named
 /// <c>aspire-dashboard</c> with an <c>https</c> or <c>http</c> endpoint; the tests' models run no dashboard.
 /// </summary>
 public sealed class DashboardTraceLinksTests

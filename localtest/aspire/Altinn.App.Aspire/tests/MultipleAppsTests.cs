@@ -13,8 +13,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Altinn.App.Aspire.Tests;
 
 /// <summary>
-/// Two apps in one AppHost, as the sample adds them (<c>AddAltinnApp&lt;Projects.App&gt;(localtest)</c> and
-/// <c>AddAltinnApp&lt;Projects.App2&gt;(localtest, "app2")</c>): each has its own resource, endpoint, health checks,
+/// Two apps in one AppHost, as the sample adds them (<c>AddAltinnApp(localtest, "../App/App.csproj")</c> and
+/// <c>AddAltinnApp(localtest, "../App2/App2.csproj", "app2")</c>): each has its own resource, endpoint, health checks,
 /// secrets directory, registration and commands, and the commands of one do not touch the other.
 /// </summary>
 public sealed class MultipleAppsTests : IAsyncLifetime
@@ -53,7 +53,7 @@ public sealed class MultipleAppsTests : IAsyncLifetime
     private static (SampleModel Model, DotnetProjectResource App, DotnetProjectResource App2) TwoApps()
     {
         var model = SampleModel.Build(["dialogporten"], withApp: true);
-        var app2 = model.Builder.AddAltinnApp<SampleApp2Project>(model.Localtest, "app2");
+        var app2 = model.Builder.AddAltinnApp(model.Localtest, SampleProjects.App2, "app2");
         return (model, model.App!.Resource, app2.Resource);
     }
 
@@ -168,7 +168,7 @@ public sealed class MultipleAppsTests : IAsyncLifetime
         var model = SampleModel.Build(["dialogporten"], withApp: true);
 
         var error = Assert.Throws<DistributedApplicationException>(() =>
-            model.Builder.AddAltinnApp<SampleApp2Project>(model.Localtest)
+            model.Builder.AddAltinnApp(model.Localtest, SampleProjects.App2)
         );
 
         Assert.Contains("'app'", error.Message, StringComparison.Ordinal);
@@ -181,7 +181,7 @@ public sealed class MultipleAppsTests : IAsyncLifetime
         var model = SampleModel.Build(["dialogporten"], withApp: true);
 
         var error = Assert.Throws<InvalidOperationException>(() =>
-            model.Builder.AddAltinnApp<SampleAppProject>(model.Localtest, "again")
+            model.Builder.AddAltinnApp(model.Localtest, SampleProjects.App, "again")
         );
 
         Assert.Contains("ttd/testapp", error.Message, StringComparison.Ordinal);

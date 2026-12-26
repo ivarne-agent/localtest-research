@@ -10,7 +10,7 @@ namespace Altinn.App.Aspire.Tests;
 
 /// <summary>
 /// The sample AppHost's model (<c>AddAltinnLocaltest().WithDialogporten()</c> and
-/// <c>AddAltinnApp&lt;Projects.App&gt;(localtest)</c>), or the minimal sample's
+/// <c>AddAltinnApp(localtest, "../App/App.csproj")</c>), or the minimal sample's
 /// (<c>AddAltinnLocaltestMinimal()</c>), built and not run.
 /// </summary>
 internal sealed class SampleModel
@@ -73,7 +73,7 @@ internal sealed class SampleModel
         {
             localtest.WithGroup(group);
         }
-        var app = withApp ? builder.AddAltinnApp<SampleAppProject>(localtest, configure: configureApp) : null;
+        var app = withApp ? builder.AddAltinnApp(localtest, SampleProjects.App, configure: configureApp) : null;
         return new SampleModel(builder, localtest, app);
     }
 
@@ -97,8 +97,8 @@ internal sealed class SampleModel
         IResourceBuilder<DotnetProjectResource>? app = null;
         if (withApps)
         {
-            app = builder.AddAltinnApp<SampleAppProject>(localtest);
-            builder.AddAltinnApp<SampleApp2Project>(localtest, "app2");
+            app = builder.AddAltinnApp(localtest, SampleProjects.App);
+            builder.AddAltinnApp(localtest, SampleProjects.App2, "app2");
         }
         return new SampleModel(builder, localtest, app);
     }
@@ -201,22 +201,17 @@ internal sealed class SampleModel
     }
 }
 
-/// <summary>The sample app's project, as the AppHost SDK generates <c>Projects.App</c> for it.</summary>
-internal sealed class SampleAppProject : IProjectMetadata
-{
-    public string ProjectPath => SampleProjects.Path("SampleAppProject");
-}
-
-/// <summary>The sample's second app (<c>ttd/testapp2</c>), as the AppHost SDK generates <c>Projects.App2</c> for it.</summary>
-internal sealed class SampleApp2Project : IProjectMetadata
-{
-    public string ProjectPath => SampleProjects.Path("SampleApp2Project");
-}
-
+/// <summary>The sample apps' project files, which the sample AppHosts add by path.</summary>
 internal static class SampleProjects
 {
+    /// <summary>The sample app's project (<c>ttd/testapp</c>).</summary>
+    public static string App => Path("SampleAppProject");
+
+    /// <summary>The sample's second app's project (<c>ttd/testapp2</c>).</summary>
+    public static string App2 => Path("SampleApp2Project");
+
     /// <summary>A sample project's path, from the test project's assembly metadata.</summary>
-    public static string Path(string key) =>
+    private static string Path(string key) =>
         typeof(SampleProjects)
             .Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(a => a.Key == key)

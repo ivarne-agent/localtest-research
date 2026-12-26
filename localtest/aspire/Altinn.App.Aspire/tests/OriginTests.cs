@@ -229,7 +229,7 @@ public sealed class OriginTests
         var frontDoor = model.Container(Topology.FrontDoor);
         var endpoint = frontDoor.Annotations.OfType<EndpointAnnotation>().Single();
 
-        // Unproxied and declared without a port: for a container, Aspire 13 allocates a free host port for it while it
+        // Unproxied and declared without a port: for a container, Aspire allocates a free host port for it while it
         // prepares the run (DcpExecutor.EnsureProxylessEndpointPort reads the declared port, which is unset; the
         // annotation's Port getter shows the target port until then).
         Assert.False(endpoint.IsProxied);

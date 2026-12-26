@@ -26,45 +26,13 @@ public static class AltinnAppExtensions
     public const string DeprovisionCommand = "deprovision";
 
     /// <summary>
-    /// Adds an Altinn app project (<c>Projects.App</c>, which an AppHost on the obsolete <c>Aspire.AppHost.Sdk</c>
-    /// generates for a project reference) that runs against <paramref name="localtest" />, added by its path as
-    /// <see cref="AddAltinnApp(IDistributedApplicationBuilder, IResourceBuilder{AltinnLocaltestResourceBase}, string, string, Action{AltinnAppOptions}?)" />
-    /// adds it (Aspire 17's <c>AddDotnetProject</c>, which has no generic form): the environment <c>studioctl run</c> gives an app (the platform
-    /// endpoints, host name and base URL, the OpenID well-known endpoint, the test certificate, the secrets directory
-    /// with the development app codes), one HTTP endpoint on an Aspire-assigned port on every interface, its
-    /// registration with the front door once the app is ready (route and provisioning), and the <c>provision</c> and
-    /// <c>deprovision</c> commands. The app id is read from the project's <c>config/applicationmetadata.json</c>.
-    /// </summary>
-    /// <typeparam name="TProject">The project's metadata type.</typeparam>
-    /// <param name="builder">The AppHost's builder.</param>
-    /// <param name="localtest">
-    /// The platform, from <see cref="AltinnLocaltestExtensions.AddAltinnLocaltest" /> or
-    /// <see cref="AltinnLocaltestMinimalExtensions.AddAltinnLocaltestMinimal" />.
-    /// </param>
-    /// <param name="name">The app resource's name.</param>
-    /// <param name="configure">Sets the options.</param>
-    /// <returns>The app's project resource.</returns>
-    /// <exception cref="InvalidOperationException">
-    /// The project has no readable application metadata with an id, or its app is added already.
-    /// </exception>
-    public static IResourceBuilder<DotnetProjectResource> AddAltinnApp<TProject>(
-        this IDistributedApplicationBuilder builder,
-        IResourceBuilder<AltinnLocaltestResourceBase> localtest,
-        [ResourceName] string name = "app",
-        Action<AltinnAppOptions>? configure = null
-    )
-        where TProject : IProjectMetadata, new()
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        return AddApp(builder, localtest, name, new TProject().ProjectPath, configure);
-    }
-
-    /// <summary>
-    /// Adds an Altinn app project by the path of its <c>.csproj</c> (absolute, or relative to the AppHost's
-    /// directory), as <see cref="AddAltinnApp{TProject}" /> does: the form for an AppHost on <c>Microsoft.NET.Sdk</c>
-    /// with the <c>Aspire.Hosting.AppHost</c> package, which Aspire 17 recommends and which generates no
-    /// <c>Projects.*</c> metadata. Aspire builds the project when the AppHost starts
-    /// (<c>AddDotnetProject</c>).
+    /// Adds an Altinn app project by the path of its <c>.csproj</c> (absolute, or relative to the AppHost's directory)
+    /// that runs against <paramref name="localtest" />, with Aspire's <c>AddDotnetProject</c>, which builds it when the
+    /// AppHost starts: the environment <c>studioctl run</c> gives an app (the platform endpoints, host name and base
+    /// URL, the OpenID well-known endpoint, the test certificate, the secrets directory with the development app
+    /// codes), one HTTP endpoint on an Aspire-assigned port on every interface, its registration with the front door
+    /// once the app is ready (route and provisioning), and the <c>provision</c> and <c>deprovision</c> commands. The
+    /// app id is read from the project's <c>config/applicationmetadata.json</c>.
     /// </summary>
     /// <param name="builder">The AppHost's builder.</param>
     /// <param name="localtest">
