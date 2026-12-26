@@ -247,7 +247,7 @@
     },
     "validation": {
       "type": "object",
-      "description": "Keyed by dataTypeId. For a form data type: data model path (dot separated, [n] for a list index) → the message(s) expected at that field. For an attachment data type: the message(s) expected at its upload component. An empty object means no errors at all.",
+      "description": "Keyed by dataTypeId. For a form data type: data model path (dot separated, [n] for a list index) → the message(s) expected at that field. For an attachment data type: the message(s) expected at its upload component. An empty object means no errors at all. The key \"$task\" holds the message(s) of errors that are not at a field (a task validator's, or one about a data element as a whole).",
       "additionalProperties": {
         "oneOf": [
           {
@@ -260,6 +260,12 @@
             "$ref": "#/$defs/messages"
           }
         ]
+      },
+      "properties": {
+        "$task": {
+          "$ref": "#/$defs/messages",
+          "description": "Message(s) of errors not at a field: a task validator's (missing signatures, say), or one about a form data element as a whole. Each must be reported; with it, such errors are expected."
+        }
       }
     },
     "process": {

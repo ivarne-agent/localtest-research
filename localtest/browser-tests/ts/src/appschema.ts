@@ -199,6 +199,9 @@ export function generateAppSchema(baseSchema: Schema, appDir: string): AppSchema
   }
   defs.dataMap = { type: 'object', description: 'Keyed by the app\'s dataTypeIds.', properties: dataProps, additionalProperties: false };
   defs.storedMap = { type: 'object', description: 'Keyed by the app\'s form dataTypeIds.', properties: storedProps, additionalProperties: false };
+  validationProps.$task = (defs.validation as Schema).properties
+    ? ((defs.validation as Schema).properties as Record<string, Schema>).$task
+    : { $ref: '#/$defs/messages' };
   defs.validation = { type: 'object', description: 'Keyed by dataTypeId: for a form data type data model path → message(s), for an attachment data type the message(s) at its upload component. {} means no errors.', properties: validationProps, additionalProperties: false };
   defs.attachmentsMap = { type: 'object', description: 'Keyed by attachment dataTypeId.', properties: attachmentProps, additionalProperties: false };
 

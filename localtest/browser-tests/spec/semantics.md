@@ -152,7 +152,9 @@ with `xsi:nil="true"` becomes null, attributes are ignored. Values stay text; [c
 `compare(expected, actual)` lists the paths where they differ. It is a **subset** comparison: every leaf of `expected`
 must be equal in `actual`; fields only in `actual` are ignored.
 
-- **Objects** compare key by key; a missing key in `actual` is an empty value.
+- **Objects** compare key by key; a missing key in `actual` is an empty value. A key matches the same key, else the
+  one key of the other document that equals it without case (an app's JSON may spell a property differently from the
+  model schema the test is written against: Seres attributes are `versjon` in the JSON and `Versjon` in the schema).
 - **Lists** compare item by item and must have the same length (an empty list equals a missing one). A non-list
   equals a list holding just it.
 - **Leaves** are equal when, in this order: both are empty (null, `""`, missing or an empty list all count as empty;
@@ -240,6 +242,10 @@ component, or error report entries linking to it), and then no error on that dat
   path), and, after a refused submit, the error report's entries (an entry links to a component, whose binding and row
   give the path; an entry linking to a component in a repeating group without its row gives the path without indices,
   which matches a listed path of that field in any row; an entry without a component is always unexpected). Warnings and information are not required to be listed.
+
+- **Errors not at a field** (a task validator's, such as missing signatures, or one about a form data element as a
+  whole; error report entries without a component) are listed under the key `$task`: each message there must be among
+  them, and then the ones matching it are expected.
 
 So `"validation": {}` means: no validation errors on the instance. Paths are addressed by data model path, never by
 component id, so a test survives layout changes.

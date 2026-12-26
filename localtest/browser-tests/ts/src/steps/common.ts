@@ -225,7 +225,9 @@ export async function checkValidation(
   const problems: string[] = [];
   const listed = new Set<string>();
   const listedUploads = new Map<string, string>();
+  const taskWant = expected.$task === undefined ? undefined : Array.isArray(expected.$task) ? expected.$task : [expected.$task as string];
   for (const [dt, fields] of Object.entries(expected)) {
+    if (dt === '$task') continue;
     if (typeof fields === 'string' || Array.isArray(fields)) {
       // An attachment data type: the messages at its upload component.
       const comp = findAttachmentComponent(set, dt);
@@ -286,8 +288,14 @@ export async function checkValidation(
     if (paths.length === 0) errors.push({ message: r.message, source: 'error report' });
     else if (!paths.some((p) => errorPathListed(listed, p.dataType, p.path, true))) errors.push({ ...paths[0], message: r.message, source: 'error report', rowless: true });
   }
+  // Errors not at a field: expected under $task.
+  const noField = errors.filter((e) => !e.path);
+  for (const w of taskWant ?? []) {
+    if (!noField.some((e) => messageMatches(w, e.message))) problems.push(`$task: expected ${JSON.stringify(w)}, reported ${JSON.stringify(noField.map((e) => e.message))}`);
+  }
   for (const e of errors) {
     if (e.dataType && e.path && errorPathListed(listed, e.dataType, e.path, !!e.rowless)) continue;
+    if (!e.path && taskWant?.some((w) => messageMatches(w, e.message))) continue;
     problems.push(`unexpected error ${e.dataType && e.path ? `at ${e.dataType}: ${e.path}` : '(no field)'}: ${JSON.stringify(e.message)} (${e.source})`);
   }
   if (problems.length) fail(`validation differs:\n      ${[...new Set(problems)].join('\n      ')}`);

@@ -30,6 +30,9 @@
       "actualXml": "<skjema><root><jobb><firma>A</firma></jobb><jobb><firma>C</firma></jobb></root></skjema>",
       "mismatches": ["root.jobb[1].firma"]
         },
+    { "name": "a key matches without case when the exact key is missing", "expected": { "Versjon": "1.0" }, "actual": { "versjon": "1.0" }, "mismatches": [] },
+    { "name": "the exact key wins over one differing in case", "expected": { "a": 1 }, "actual": { "a": 1, "A": 2 }, "mismatches": [] },
+    { "name": "exact: a key differing only in case is not an extra", "mode": "exact", "expected": { "Versjon": "1.0" }, "actual": { "versjon": "1.0" }, "mismatches": [] },
     { "name": "exact: equal documents", "mode": "exact", "expected": { "a": 1, "b": { "c": "x" } }, "actual": { "a": "1", "b": { "c": "x" } }, "mismatches": [] },
     { "name": "exact: an extra stored leaf differs", "mode": "exact", "expected": { "a": 1 }, "actual": { "a": 1, "b": 2 }, "mismatches": ["b"] },
     { "name": "exact: an empty extra leaf is not a difference", "mode": "exact", "expected": { "a": 1 }, "actual": { "a": 1, "b": null, "c": "", "d": [], "e": {}, "f": { "g": null } }, "mismatches": [] },

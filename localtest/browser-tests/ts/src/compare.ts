@@ -68,6 +68,17 @@ export function compareDocumentsExact(expected: Json | undefined, actual: Json |
   return [...subset(expected, actual, ''), ...extras(expected, actual, '')];
 }
 
+/**
+ * The value of key `k` in `o`: the exact key, else the one key equal to it without case (an app's JSON can name a
+ * property differently from the model schema, as Seres attributes `versjon` for the schema's `Versjon`).
+ */
+export function keyOf(o: { [key: string]: Json }, k: string): string | undefined {
+  if (k in o) return k;
+  const lower = k.toLowerCase();
+  const found = Object.keys(o).filter((x) => x.toLowerCase() === lower);
+  return found.length === 1 ? found[0] : undefined;
+}
+
 function join(path: string, k: string): string {
   return path ? `${path}.${k}` : k;
 }
@@ -91,7 +102,10 @@ function extras(expected: Json | undefined, actual: Json | undefined, path: stri
   if (isObject(actual)) {
     if (Array.isArray(expected) && expected.length === 1) return extras(expected[0], actual, path);
     if (!isObject(expected)) return [];
-    return Object.entries(actual).flatMap(([k, v]) => extras(expected[k], v, join(path, k)));
+    return Object.entries(actual).flatMap(([k, v]) => {
+      const ek = keyOf(expected, k);
+      return extras(ek === undefined ? undefined : expected[ek], v, join(path, k));
+    });
   }
   if (Array.isArray(actual)) {
     if (!Array.isArray(expected)) return actual.length === 1 ? extras(expected, actual[0], `${path}[0]`) : [];
@@ -110,7 +124,10 @@ function subset(expected: Json | undefined, actual: Json | undefined, path: stri
       return [{ path, expected, actual, reason: `expected an object, stored ${show(actual)}` }];
     }
     const a = isObject(actual) ? actual : {};
-    return Object.entries(expected).flatMap(([k, v]) => subset(v, a[k], path ? `${path}.${k}` : k));
+    return Object.entries(expected).flatMap(([k, v]) => {
+      const ak = keyOf(a, k);
+      return subset(v, ak === undefined ? undefined : a[ak], path ? `${path}.${k}` : k);
+    });
   }
   if (Array.isArray(expected)) {
     const a: Json[] = Array.isArray(actual) ? actual : isEmpty(actual) ? [] : [actual as Json];
