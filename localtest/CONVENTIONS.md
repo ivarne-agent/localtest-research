@@ -277,7 +277,7 @@ publishes it as the public port (8000 by default).
 - **Its own endpoints** besides `localtest/api/…`: the old localtest's `/` and `/Home/…`, and under the fixed prefix
   `/mockporten/` a mock of the online test tool's token generator, `GET /mockporten/api/GetPlatformAccessToken`
   (task 66), which signs platform access tokens with the shared certificate, for now also at the root
-  `/api/GetPlatformAccessToken` for Access Management; under `localtest/api/nets/` a fake Nets Easy (task 72: the
+  `/api/GetPlatformAccessToken` for Access Management; under `localtest/api/nets/` a fake Nets Easy (task 74: the
   Payment API app-lib calls, a hosted payment page, an inspection API; payments in a process-wide in-memory store, lost
   on restart), for now also at the root `/v1/payments` for app-lib's absolute paths; the org names `localtest`,
   `mockporten` and `v1` cannot be registered as apps.
@@ -520,7 +520,7 @@ The platform values both setups get:
   and keeps its port on loopback for studioctl-server's discovery; its label `altinn.studio/front-door-url` is the
   address it is registered at;
 - `AppSettings__AppFrontendAssetBaseUrl` with `--dev-frontend` / `WithFrontendDevServer`;
-- against localtest-v2 only, **the stack's fakes of third-party services** (task 72): `NetsPaymentSettings__BaseUrl`
+- against localtest-v2 only, **the stack's fakes of third-party services** (task 74): `NetsPaymentSettings__BaseUrl`
   on the front door's Nets Easy fake (`http://local.altinn.cloud:8000/localtest/api/nets/`) and
   `NetsPaymentSettings__SecretApiKey`, a placeholder the fake accepts (`localtest-nets-fake-key`), to every app, v8
   and v9 alike, as **environment variables** (also for a v9 app: they are the app's own third-party settings, not the

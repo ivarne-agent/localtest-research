@@ -449,7 +449,7 @@ stop removed the four containers.
   route `http://local.altinn.cloud:8000/platform-proxy/<org>/<app>/` (the platform proxy, in the default stack; minimal
   mode's front door answers the same route). An app without a
   runtime version (v8) gets the environment:
-- **The stack's Nets fake** (task 72), v8 and v9 alike, as environment variables (`AppEnvironment.StackFakes`, studioctl's
+- **The stack's Nets fake** (task 74), v8 and v9 alike, as environment variables (`AppEnvironment.StackFakes`, studioctl's
   `stackFakes`): `NetsPaymentSettings__BaseUrl` on the front door's fake (`http://local.altinn.cloud:8000/localtest/api/nets/`)
   and a placeholder `NetsPaymentSettings__SecretApiKey`, which win over the app's own appsettings, so an app whose settings
   name Nets' production API pays against the fake ([CONVENTIONS](../../CONVENTIONS.md#what-the-app-runner-pushes),

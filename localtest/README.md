@@ -111,7 +111,7 @@ link needs the instance's dialog, which only the Dialogporten adapter creates, s
 dialogporten`; Arbeidsflate asks for level 3, so sign in to the app at level 3 to land in the inbox signed in. Verified
 in a browser on 2026-10-23 (screenshots in [`reviews/task28-back-to-inbox/`](reviews/task28-back-to-inbox/)).
 
-**Payments** (task 72). Against localtest-v2 both runners give every app `NetsPaymentSettings__BaseUrl` on the
+**Payments** (task 74). Against localtest-v2 both runners give every app `NetsPaymentSettings__BaseUrl` on the
 front door's fake Nets Easy (`http://local.altinn.cloud:8000/localtest/api/nets/`) and a placeholder
 `NetsPaymentSettings__SecretApiKey`, as environment variables, which win over the app's own appsettings: an app whose
 `appsettings.json` names Nets' production API pays against the fake, and its own key is never sent. The payment task

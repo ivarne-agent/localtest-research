@@ -4,7 +4,7 @@
   [Altinn/app-lib-dotnet](https://github.com/Altinn/app-lib-dotnet) (app-lib 8),
   `src/Altinn.App.Core/Features/Payment/Processors/Nets/`
 - Not vendored: the apps bring app-lib themselves. Nothing of it is modified here; the stack points the app's own Nets
-  client at the front door's fake by configuration ([`../localtest/README.md`](../localtest/README.md#nets-easy), task 72
+  client at the front door's fake by configuration ([`../localtest/README.md`](../localtest/README.md#nets-easy), task 74
   in [`../../TODO.md`](../../TODO.md)).
 - Localtest modifications this file accounts for: the fake's second copy of the Payment API at the front door's root
   (`/v1/payments`, the org `v1` reserved), and the runners' `NetsPaymentSettings__*` variables on every app.
