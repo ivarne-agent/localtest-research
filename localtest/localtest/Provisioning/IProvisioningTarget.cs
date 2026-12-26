@@ -22,8 +22,11 @@ public interface IProvisioningTarget
     /// <summary>Step 3b: the Resource Registry derives the app's subjects from the pushed policy.</summary>
     Task ReloadResourceSubjects(AppId appId, CancellationToken cancellationToken);
 
-    /// <summary>Step 4: Access Management refreshes its copy of parties, roles and resources.</summary>
-    Task RefreshAccessManagement(CancellationToken cancellationToken);
+    /// <summary>
+    /// Step 4: Access Management refreshes its copy of parties, roles and resources. Returns the test users, parties
+    /// and system users the Register serves that its import does not hold (its <c>notImported</c>; empty when none).
+    /// </summary>
+    Task<IReadOnlyList<string>> RefreshAccessManagement(CancellationToken cancellationToken);
 
     /// <summary>Deprovisioning: removes the app's test users (none registered is fine).</summary>
     Task RemoveTestData(AppId appId, CancellationToken cancellationToken);
@@ -66,15 +69,34 @@ public sealed class HttpProvisioningTarget(HttpClient client) : IProvisioningTar
             cancellationToken
         );
 
-    public Task RefreshAccessManagement(CancellationToken cancellationToken)
-        => PlatformHttp.Send(
-            client,
-            HttpMethod.Post,
-            LocaltestProvisioner.Service("access-management", "/accessmanagement/api/localtest/refresh"),
-            null,
-            null,
-            cancellationToken
-        );
+    public async Task<IReadOnlyList<string>> RefreshAccessManagement(CancellationToken cancellationToken)
+    {
+        var uri = LocaltestProvisioner.Service("access-management", "/accessmanagement/api/localtest/refresh");
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri);
+        using var response = await PlatformHttp.SendAsync(client, request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"POST {uri} returned {(int)response.StatusCode}: {PlatformHttp.Truncate(body)}");
+        return NotImported(body);
+    }
+
+    /// <summary>The refresh summary's <c>notImported</c> (an older Access Management image has none: empty).</summary>
+    public static IReadOnlyList<string> NotImported(string body)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(body);
+            return json.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && json.RootElement.TryGetProperty("notImported", out var list)
+                && list.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? [.. list.EnumerateArray().Select(static e => e.ToString())]
+                : [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
 
     public Task RemoveTestData(AppId appId, CancellationToken cancellationToken)
         => PlatformHttp.Send(

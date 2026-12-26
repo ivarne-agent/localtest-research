@@ -119,8 +119,8 @@ another derived UUID). The Register serves it as written, but Access Management 
 (the seed's, at start) and refuses a second organisation with the same name and number (a unique index on its
 entities); the failed import batch takes that file's persons with it, so they get no roles and every instantiation is
 `403` (the PDP's `NotApplicable`). The rebuild lists each such entry under `warnings` of `GET apps` (`app {org}/{app}:
-organisation … is party … here and party … in the seed …`, the seed's identity to copy), and Access Management's
-refresh answers `409`, which fails the app's provisioning ([`../access-management/README.md`](../access-management/README.md#the-refresh-fails-when-the-import-is-incomplete-task-76)).
+organisation … is party … here and party … in the seed …`, the seed's identity to copy), and the app's provisioning
+carries a warning naming the users Access Management did not import ([`../access-management/README.md`](../access-management/README.md#the-refresh-reports-what-the-import-missed-task-76)).
 A file that copies a seed organisation with the seed's `partyId` and no `partyUuid` gets the same derived UUID and is fine.
 
 | Setting | Default | |

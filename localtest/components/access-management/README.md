@@ -133,18 +133,20 @@ and the Resource Registry; its production Profile client reads users through `pr
 There is no smoke test in this folder: `../authorization/smoke-test.sh` exercises Access Management through the PDP
 (roles, access packages, authorized parties; 39 checks, all ok on 2026-12-06).
 
-### The refresh fails when the import is incomplete (task 76)
+### The refresh reports what the import missed (task 76)
 
 Production's Register import logs a batch it cannot merge and goes on, so an import can end without some of the
 Register's parties. The refresh then finds test users, their parties or system users the Register serves but the import
-does not hold; it skips them (no roles, no packages), lists them as `notImported` in the summary and answers `409` with
-a short `detail` first (the front door shows the first 300 characters), so the app runner's provisioning fails with the
-reason instead of every decision for those users answering `NotApplicable`. The import's own error is in this
-container's log (`Failed to ingest and/or merge Entity batch`). Found 2026-12-26 with app test data that gave the seed's
+does not hold; it skips them (no roles, no packages) and lists them as `notImported` in its summary (`user 1234`,
+`party <uuid> of user 1234`, `system user <uuid>`). The front door turns a non-empty list into a provisioning warning
+(`provisioning.result.warnings` of `GET localtest/api/apps`), instead of every decision for those users answering
+`NotApplicable` with nothing said. The import's own error is in this container's log (`Failed to ingest and/or merge
+Entity batch`). Found 2026-12-26 with app test data that gave the seed's
 Digitaliseringsdirektoratet (991825827) another party UUID: `23505: duplicate key value violates unique constraint
 "ix_entity_name_refid_typeid_variantid"`, and the file's two persons were in the same batch
 ([`../register/README.md`](../register/README.md#app-test-data), "A seed number under another party"). The startup
-refresh only logs. A refresh with nothing missing answers `200` as before.
+refresh only logs. The refresh answers `200` either way: a failed provisioning would leave the app unreachable, while the
+app itself runs and other users may still use it.
 
 ### Pruning what the seed no longer grants
 

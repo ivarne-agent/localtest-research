@@ -83,8 +83,19 @@ public sealed class LocaltestProvisioner
             await _target.ReloadResourceSubjects(appId, cancellationToken);
         }
 
-        // 4. Access Management keeps its own copy of parties, roles and resources.
-        await _target.RefreshAccessManagement(cancellationToken);
+        // 4. Access Management keeps its own copy of parties, roles and resources. Parties its import missed have no
+        // roles there, so every decision for those users is NotApplicable: a warning, since the app itself runs.
+        var warnings = new List<string>();
+        var notImported = await _target.RefreshAccessManagement(cancellationToken);
+        if (notImported.Count > 0)
+        {
+            warnings.Add(
+                $"Access Management did not import {string.Join(", ", notImported)} from the Register, so they have no roles or "
+                    + "access packages and the app answers them 403; see GET register/api/localtest/apps (warnings) and "
+                    + "Access Management's log (Failed to ingest and/or merge Entity batch)"
+            );
+            _logger.LogWarning("Provisioning {AppId}: {Warning}", appId.ToString(), warnings[^1]);
+        }
 
         // 5. Dialogporten (optional group): the Janitor's two Resource Registry syncs and a cache clear, so the app's
         // resource and subjects are known at once instead of after the 20-minute resource cache. After step 4 because the
@@ -96,7 +107,8 @@ public sealed class LocaltestProvisioner
             artifacts.Texts.Count,
             artifacts.Policy is not null,
             artifacts.TestData is not null,
-            dialogporten
+            dialogporten,
+            warnings
         );
         if (_logger.IsEnabled(LogLevel.Information))
             _logger.LogInformation(

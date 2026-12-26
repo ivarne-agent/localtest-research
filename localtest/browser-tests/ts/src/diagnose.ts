@@ -8,7 +8,7 @@ export type FetchLike = (url: string) => Promise<{ ok: boolean; status: number; 
 interface FrontDoorApp {
   org: string;
   app: string;
-  provisioning?: { state?: string; at?: string; error?: string | null } | null;
+  provisioning?: { state?: string; at?: string; error?: string | null; result?: { warnings?: string[] } | null } | null;
 }
 
 interface RegisterState {
@@ -53,6 +53,7 @@ export async function explainForbidden(
     else if (!p) lines.push('front door: the app is registered and still being provisioned');
     else if (p.state !== 'succeeded') lines.push(`front door: provisioning ${p.state}: ${p.error ?? ''}`.trim());
     else lines.push(`front door: provisioned at ${p.at}`);
+    for (const w of p?.result?.warnings ?? []) lines.push(`provisioning warning: ${w}`);
   }
 
   const register = await json<RegisterState>(fetchFn, `${origin}/register/api/localtest/apps`);

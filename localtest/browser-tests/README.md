@@ -119,8 +119,8 @@ After `studioctl run` the tests need no wait of their own: it returns only once 
 provisioned (`GET localtest/api/apps`). An Aspire app resource turns healthy first and is provisioned on that event, so
 a job that starts the tests when the resource is healthy waits for the `altinn.provisioning` property, or for that
 listing, too (a few seconds; until then sign-in of the app's own test users answers `404`). When an instantiation is
-refused (`403`), the failing step says what the stack knows (`src/diagnose.ts`): the app's provisioning state, the
-Register's warnings and conflicts for the app's test data, and the PDP's decision for `instantiate` from
+refused (`403`), the failing step says what the stack knows (`src/diagnose.ts`): the app's provisioning state and
+warnings, the Register's warnings and conflicts for the app's test data, and the PDP's decision for `instantiate` from
 `authorization/api/localtest/decision`. A `403` that stays is not a race (task 76).
 
 ### Without Node: the container

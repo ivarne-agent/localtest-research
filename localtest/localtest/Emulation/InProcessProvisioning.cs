@@ -40,8 +40,8 @@ public sealed class InProcessProvisioning(EmulationMode mode, TestDataStore stor
     public Task ReloadResourceSubjects(AppId appId, CancellationToken cancellationToken)
         => mode.Emulates(ResourceRegistryEmulation.Service) ? Task.CompletedTask : _http.ReloadResourceSubjects(appId, cancellationToken);
 
-    public Task RefreshAccessManagement(CancellationToken cancellationToken)
-        => mode.Emulates(AccessManagementEmulation.Service) ? Task.CompletedTask : _http.RefreshAccessManagement(cancellationToken);
+    public Task<IReadOnlyList<string>> RefreshAccessManagement(CancellationToken cancellationToken)
+        => mode.Emulates(AccessManagementEmulation.Service) ? Task.FromResult<IReadOnlyList<string>>([]) : _http.RefreshAccessManagement(cancellationToken);
 
     public Task RemoveTestData(AppId appId, CancellationToken cancellationToken)
     {

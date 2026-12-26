@@ -25,7 +25,13 @@ describe('explainForbidden', () => {
       3,
       fakeStack(
         {
-          '/localtest/api/apps': [{ org: 'ttd', app: 'some-app', provisioning: { state: 'succeeded', at: '2026-12-26T22:09:54Z' } }],
+          '/localtest/api/apps': [
+            {
+              org: 'ttd',
+              app: 'some-app',
+              provisioning: { state: 'succeeded', at: '2026-12-26T22:09:54Z', result: { warnings: ['Access Management did not import user 1234'] } },
+            },
+          ],
           '/register/api/localtest/apps': {
             warnings: ['app ttd/some-app: organisation 991825827 is party 7100 here and party 500006 in the seed', 'app ttd/other: x'],
             conflicts: [],
@@ -36,9 +42,10 @@ describe('explainForbidden', () => {
       ),
     );
     assert.equal(lines[0], 'front door: provisioned at 2026-12-26T22:09:54Z');
-    assert.match(lines[1], /^register warning: app ttd\/some-app: organisation 991825827/);
-    assert.equal(lines.length, 3, 'the other app\'s warning is left out');
-    assert.match(lines[2], /^PDP: NotApplicable for user 1234 on party 1234 \(no rule/);
+    assert.equal(lines[1], 'provisioning warning: Access Management did not import user 1234');
+    assert.match(lines[2], /^register warning: app ttd\/some-app: organisation 991825827/);
+    assert.equal(lines.length, 4, 'the other app\'s warning is left out');
+    assert.match(lines[3], /^PDP: NotApplicable for user 1234 on party 1234 \(no rule/);
     const decision = new URL(seen[2]);
     assert.equal(decision.searchParams.get('action'), 'instantiate');
     assert.equal(decision.searchParams.get('org'), 'ttd');

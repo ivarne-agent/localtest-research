@@ -700,12 +700,17 @@ the seed's `partyId` and no `partyUuid` get the same derived UUID and are fine.
 the readiness signal (`studioctl run` for the front door's `provisioning.state` `succeeded`, Aspire's `altinn.provisioning`
 property and health), but the signal said `succeeded` for a provisioning whose step 4 had silently imported nothing.
 
-**Done on the branch:** Access Management's refresh lists the parties it could not find in the import (`notImported`)
-and answers `409` with a short `detail` (the provisioning then fails with it, studioctl's wait reports it, Aspire's app
-turns `Degraded`); the Register warns at the rebuild about an app entry that gives a seed number another party
-(`warnings` of `GET register/api/localtest/apps`, with the seed's identity to copy); the browser-test library explains a
-`403` at instantiation (provisioning state, the Register's warnings for the app, the PDP's decision; `src/diagnose.ts`,
-unit-tested). Both component changes need the next images build (or `--dev-access-management`, `--dev-register`).
+**Done on the branch:** Access Management's refresh lists the parties it could not find in the import (`notImported`
+in its summary); the front door's provisioning still succeeds but carries a warning naming them
+(`provisioning.result.warnings` of `GET localtest/api/apps`); the Register warns at the rebuild about an app entry that
+gives a seed number another party (`warnings` of `GET register/api/localtest/apps`, with the seed's identity to copy);
+the browser-test library explains a `403` at instantiation (provisioning state and warnings, the Register's warnings for
+the app, the PDP's decision; `src/diagnose.ts`, unit-tested). The three component changes need the next images build
+(or `--dev-access-management`, `--dev-register`, `--dev-localtest`). A first version answered `409` from the refresh
+and failed the provisioning; on a stack that made it worse: studioctl-server re-registered the app every 3 s (each
+time a full provisioning, the listing's `provisioning` `null` in between) and `studioctl run` gave up after its
+timeout with "Localtest Storage did not return metadata", naming neither the front door's error nor the users. So a
+warning, not a failure: the app runs, and other users (the service owner, users of other data) may still use it.
 
 **Not reproduced: the reruns of the other two apps.** No 403 for seed users: a seed user instantiated in an app started
 right after a clashing app had been stopped, and 75 refreshes across a periodic Register sync all wrote the seed's 152
@@ -728,13 +733,20 @@ role assignments. The previous run's logs are gone. What the probes did show, fo
    conflict (Digdir then comes back as the seed's through the service-owner list); (b) the Access Management fake
    removes an imported party the Register no longer serves when its number comes back under another UUID (cascades its
    assignments and delegations). (a) fits task 75's substitution with its mapping in the localtest API.
-2. A failed provisioning is retried by studioctl-server on every discovery pass and `studioctl run` waits its whole
-   startup timeout before it reports the failure; a `409` from the refresh will not pass on a retry, so the wait could
-   stop at the first `failed` that is not a transport error.
+2. Any failed provisioning: studioctl-server retries it on every discovery pass (about every 3 s, each a full
+   provisioning), and `studioctl run`'s timeout message names Storage's metadata instead of the front door's error.
+   The retry could back off, and the run could print the last `provisioning.error` (and the `warnings` this task adds);
+   the Aspire package logs the answer already.
 3. Aspire: a health check or a `WaitForProvisioned` that a test resource can wait for (goal 2: studioctl's `run` waits).
 
-**Not verified:** the two component changes on a stack (built and compiled, not run as images); whether the earlier
-reruns' 403 had another cause.
+**Verified 2026-12-26** on the studioctl stack with `--dev-access-management --dev-register --dev-localtest` and the
+affected app started with `studioctl run`: provisioning `succeeded` with the warning naming the two users, the
+Register's warning naming the organisation and the seed's identity, and the browser test's `403` printing both and the
+PDP's `NotApplicable`; after the app stopped, the seed's refresh `notImported: []` and 152 role assignments; root smoke
+29/29, `components/authorization/smoke-test.sh` 39/39, `components/register/smoke-test.sh` 15/15,
+`localtest/smoke-test.sh` 86 + the known `FRONTEND_DIST` check. `dotnet test` of the front door 279/279; the browser
+tests' `npm test` and typecheck pass. **Not verified:** the Aspire package with these images (it shows the front door's
+answer, which now carries the warning); whether the earlier reruns' 403 had another cause.
 
 ## Open follow-ups of done tasks
 

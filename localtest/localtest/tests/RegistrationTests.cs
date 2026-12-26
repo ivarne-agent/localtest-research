@@ -33,6 +33,9 @@ public sealed class RegistrationTests : IAsyncLifetime
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _registered = new();
     private FakeServer _platform = null!;
 
+    // What the fake Access Management answers to the refresh (its summary); empty body by default.
+    private string _refreshAnswer = string.Empty;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -74,6 +77,11 @@ public sealed class RegistrationTests : IAsyncLifetime
             if (context.Request.Method == "POST" && path.StartsWith("/storage/", StringComparison.Ordinal))
             {
                 context.Response.StatusCode = StatusCodes.Status201Created;
+            }
+
+            if (path == "/accessmanagement/api/localtest/refresh" && _refreshAnswer.Length > 0)
+            {
+                return Json(context, _refreshAnswer);
             }
 
             return Task.CompletedTask;
@@ -158,6 +166,7 @@ public sealed class RegistrationTests : IAsyncLifetime
         Assert.True(result.GetProperty("hasPolicy").GetBoolean());
         Assert.True(result.GetProperty("hasTestData").GetBoolean());
         Assert.Equal("Skipped", result.GetProperty("dialogporten").GetString());
+        Assert.Equal(0, result.GetProperty("warnings").GetArrayLength());
 
         Assert.Equal(ProvisionCalls, _platform.Calls);
         var requests = _platform.Requests.ToArray();
@@ -191,6 +200,33 @@ public sealed class RegistrationTests : IAsyncLifetime
         Assert.Equal(1, listed.GetArrayLength());
         Assert.Equal("succeeded", listed[0].GetProperty("provisioning").GetProperty("state").GetString());
     }
+
+    [Fact]
+    public async Task TestUsersAccessManagementDidNotImportAreAProvisioningWarning()
+    {
+        // Task 76: the import failed a batch (an organisation number it held under another party UUID), so these users
+        // have no roles; the provisioning still succeeds, since the app runs, and says so.
+        _refreshAnswer = """{"users":2,"roleAssignments":0,"notImported":["user 1234","user 1235"]}""";
+        await using var frontDoor = new FrontDoor(Platform());
+        using var client = frontDoor.Client();
+
+        using var response = await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var provisioning = (await Body(response)).GetProperty("provisioning");
+        Assert.Equal("succeeded", provisioning.GetProperty("state").GetString());
+        var warning = Assert.Single(provisioning.GetProperty("result").GetProperty("warnings").EnumerateArray()).GetString();
+        Assert.StartsWith("Access Management did not import user 1234, user 1235 from the Register", warning, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("""{"users":8}""", 0)]
+    [InlineData("""{"notImported":[]}""", 0)]
+    [InlineData("""{"notImported":["user 1","party x of user 1"]}""", 2)]
+    [InlineData("not json", 0)]
+    public void TheRefreshSummarysNotImportedIsRead(string body, int count)
+        => Assert.Equal(count, Localtest.Provisioning.HttpProvisioningTarget.NotImported(body).Count);
 
     [Fact]
     public async Task DialogportenIsSyncedWhenTheAdapterHasAnAddress()
