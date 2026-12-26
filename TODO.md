@@ -910,6 +910,11 @@ variables, refuses an app it did not start, and stops it; `--app-running` keeps 
 `spec/semantics.md` ("The app", "Fakes", "fake"), schema, fixture `fakes.json`; the prototype in
 `browser-tests/fakes/` is retired to its survey and a worked example.
 
+**Verified** (2026-12-27, default stack): the example in `browser-tests/fakes/example/` (a public test app patched
+with two third-party calls) with the runner on the host: the app as a process and as a container, each 2 passed and
+the deliberately undeclared test failed on its undeclared request; a restart between tests with different variables;
+the refusal of an app the run did not start. Record: the example's README, "Verified (2026-12-27)".
+
 **Open.**
 
 - The runner in its image cannot start the app (studioctl, the build tools and the container socket are on the

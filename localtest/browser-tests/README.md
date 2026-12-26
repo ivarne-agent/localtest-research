@@ -179,7 +179,8 @@ declares, at the top of the file (the owner's requirements of 2026-12-26 are quo
 - **A `fake` step** adds or replaces routes from that point on; `null` removes one.
 - **Always on: a request no route answers fails the test.** The fake answers it `501` with a problem naming the method
   and path, the steps go on, and the test fails at the end with the list:
-  `FAIL fakes  the app made 1 request(s) the test's fakes do not declare: GET employer-registry/employers/Ukjent AS -> 501`.
+  `FAIL fakes  the app made 4 request(s) the test's fakes do not declare: GET employer-registry/employers/Ukjent%20AS -> 501 (4 times)`
+  (the path as the app sent it; the app's validator called on every save).
 - Every request is recorded (method, path, headers, body, route, status) for a later `expect.requests`; there is no
   such assertion yet.
 - Not covered: hard-coded hosts in the app's code (no redirect), stateful protocols (eFormidling, Fiks), https to the
@@ -191,7 +192,9 @@ apps call, and the earlier prototype this replaced: [`fakes/README.md`](fakes/RE
 
 **Where the fakes are reachable from** depends on where the runner and the app run; the table is in
 [`spec/semantics.md`](spec/semantics.md#where-the-fakes-are-served). Built and run: the runner on the host (Node) with
-the app as a process and as a container. The runner in its image cannot start the app (studioctl, the app's build tools
+the app as a process and as a container (2026-12-27, the example below: in both modes the passing test and the mid-test
+`fake` step pass, and the undeclared request fails its test; the record is in [`fakes/example/`](fakes/example/README.md#verified-2026-12-27)).
+The runner in its image cannot start the app (studioctl, the app's build tools
 and the container socket are on the host), so in the image only `--app-running` works today, and with it no fakes; see
 [Not wired into the runners yet](#not-wired-into-the-runners-yet) for the way to give the image fakes.
 

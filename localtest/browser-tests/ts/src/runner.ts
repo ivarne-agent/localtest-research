@@ -198,7 +198,8 @@ export async function runTests(opts: RunOptions): Promise<TestResult[]> {
   }
   let server: FakeServer | undefined;
   let fakesUrl = '';
-  if (runnable.some(declaresFakes)) {
+  // With --app-running no test with fakes runs, so there is nothing to serve.
+  if (launcher && runnable.some(declaresFakes)) {
     server = new FakeServer({ listen: opts.fakesListen ?? (mode === 'container' ? '0.0.0.0:0' : '127.0.0.1:0') });
     const bound = await server.start();
     // The app reaches the platform at the public origin's host, on the host and in a container alike (in a container
@@ -322,7 +323,9 @@ async function runOne(browser: Browser, t: TestFile, opts: RunOptions, fakes: Fa
   // Always on: a request to a fake that no route answered fails the test, also when a step failed first.
   const undeclared = fakes.undeclared();
   if (undeclared.length) {
-    const lines = undeclared.map(describeRequest);
+    const counts = new Map<string, number>();
+    for (const r of undeclared) counts.set(describeRequest(r), (counts.get(describeRequest(r)) ?? 0) + 1);
+    const lines = [...counts].map(([l, n]) => (n > 1 ? `${l} (${n} times)` : l));
     const msg = `the app made ${undeclared.length} request(s) the test's fakes do not declare:\n      ${lines.join('\n      ')}`;
     result.ok = false;
     result.error = result.error ? `${result.error}\n${msg}` : msg;

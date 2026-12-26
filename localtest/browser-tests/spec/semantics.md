@@ -208,7 +208,8 @@ container network").
 - **Undeclared requests fail the test** (always on, no opt-out): a request to a fake that no route matches, or to a
   name no fake has, is answered `501` with an RFC 9457 problem (`application/problem+json`) whose `detail` names the
   method and the path, and is recorded. After the steps, also when a step failed, a test with any such request fails,
-  listing each as `METHOD <fake>/<path> -> 501`. 501 rather than 404 so that an app does not take it for a domain
+  listing each as `METHOD <fake>/<path> -> 501` with the path as the app sent it (the same request repeated: once, with
+  `(n times)`). 501 rather than 404 so that an app does not take it for a domain
   answer ("no such person") and carry on.
 - **Recorded requests.** The runner records every request to a fake during the test: the fake, the method, the path
   below the base with the query, the headers (names in lower case), the body as text (cut at 1 MiB), the route that
