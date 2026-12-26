@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 // action, expect, and the escape hatches fill and click.
 import { mergeDocuments, type Json } from '../document.ts';
-import { findActionButton, findComponent, type LayoutSet } from '../layout.ts';
+import { findActionButton, findComponent, tabsAround, type LayoutSet } from '../layout.ts';
 import { pdfText } from '../pdf.ts';
 import { registerStep, type Step } from '../registry.ts';
 import type { RunContext } from '../context.ts';
@@ -33,6 +33,7 @@ registerStep<ActionStep>({
     const button = set && findActionButton(set, s.action);
     if (button) {
       await ctx.driver.gotoPage(s.task, button.page);
+      for (const tab of tabsAround(set!, button.componentId)) await ctx.driver.selectTab(tab.tabsId, tab.tab);
       await ctx.driver.click(button.componentId);
     } else if (!(await ctx.driver.clickDefaultAction(s.action))) {
       fail(`no button performs ${s.action} in task ${s.task} (an ActionButton, a CustomButton with that action, or the default confirm page)`);
@@ -107,6 +108,7 @@ async function locate(ctx: RunContext, task: string | undefined, component: stri
   const placed = findComponent(set, component);
   if (!placed) fail(`no component ${component} in the layouts of ${t}`);
   await ctx.driver.gotoPage(t, placed.page);
+  for (const tab of tabsAround(set, component.replace(/(-\d+)+$/, ''))) await ctx.driver.selectTab(tab.tabsId, tab.tab);
   if (!(await ctx.driver.isVisible(component))) fail(`component ${component} is not visible on page ${placed.page}`);
   const def = set.pages[placed.pageIndex].components.find((c) => c.id === component.replace(/(-\d+)+$/, '') || c.id === component);
   return { task: t, placed, def };

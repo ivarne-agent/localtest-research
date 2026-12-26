@@ -247,3 +247,9 @@ export function findComponent(set: LayoutSet, componentId: string): Placed | und
   const base = componentId.replace(/(-\d+)+$/, '');
   return find(set, (c) => c.id === componentId) ?? find(set, (c) => c.id === base);
 }
+
+/** The tabs around a component (by id, outermost first), to select before it can be seen. */
+export function tabsAround(set: LayoutSet, componentId: string): TabRef[] {
+  const l = locateAll(set).find((x) => x.component.id === componentId);
+  return l ? tabsOf(l) : [];
+}
