@@ -42,6 +42,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | done (2026-12-26, pinned `sha-21cc6a4`): in the default stack, one configurable service owner per stack (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd") with the refusal of other orgs, every app (v8 included) through its route; follow-ups in section 71 | medium | yes |
 | 72 | [Browser tests for apps](#72-browser-tests-for-apps) | in progress (landed on main at `ea6f1089`; the owner's requirements of 2026-12-26 in section 72): 4 of 4 tests pass on `expression-validation-test` once the app gets its frontend from app-dist; the PDF text check loses `l` (Inter `cv05`); v8 driver, `action`, `fill` and `click` never run; not wired into studioctl or Aspire | medium | yes |
 | 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | unapproved (found 2026-12-26 by task 72): a v9 service task whose first attempt fails never recovers on Storage `2db1d2d` | medium | yes |
+| 74 | [A Nets Easy fake in the front door](#74-a-nets-easy-fake-in-the-front-door) | in progress (2026-12-26; the owner: "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global variable to hold payment state needed for the Apis."): built on branch `nets-fake`, not pushed; needs an images build and a pin before a stack without `--dev-localtest` has it; see section 72 | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -583,6 +584,34 @@ attempt that succeeds never asks, which is why the released apps went through.
 `docs/vendor-sync.md` describes; check the `LOCALTEST` sites and fakes against #1254's controller changes; then the
 levels of `docs/verify-after-sync.md` for a component, plus the browser tests' `submit-to-pdf` with pdf3 stopped for the
 first attempt (the step must complete once pdf3 is back). New images need the images workflow started by hand and a pin.
+## 74. A Nets Easy fake in the front door
+
+**The owner, 2026-12-26:** "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global
+variable to hold payment state needed for the Apis."
+
+**Built** (branch `nets-fake`, 2026-12-26):
+
+- `localtest/localtest/Nets/`: the Payment API app-lib's `NetsPaymentProcessor` calls (create, retrieve, terminate)
+  under `localtest/api/nets/` and, for app-lib's absolute paths, at the root `/v1/payments` (org `v1` reserved); a
+  hosted payment page with `#nets-pay`, `#nets-cancel`, `#nets-fail`; an inspection API (list, get, outcome, clear);
+  the app's webhooks delivered. State: the process-wide `NetsState.Payments`, in memory, lost on restart. Changes the
+  front door's image. [`localtest/localtest/README.md`](localtest/localtest/README.md#nets-easy).
+- Both runners give every app on localtest-v2 `NetsPaymentSettings__BaseUrl` (the fake) and a placeholder
+  `NetsPaymentSettings__SecretApiKey` as environment variables, v8 and v9 (studioctl `stackFakes`, Aspire
+  `AppEnvironment.StackFakes`); golden snapshot regenerated; the precedence over an app's own appsettings that name
+  Nets' production API is tested (`NetsSettingsTests`).
+- Tests: 16 in the front door's `NetsTests.cs`; `localtest/smoke/nets.sh` (22 checks); Go `TestNetsPaymentsGoToTheStacksFake`.
+- Upstream items: [`localtest/upstreaming/app-lib-payments.md`](localtest/upstreaming/app-lib-payments.md).
+
+**Open.**
+
+- An images build (`gh workflow run images.yml --ref main` after the merge) and a pin (`tools/bump-tag.sh`): until
+  then only `--dev-localtest` has the fake, while the runners already point apps at it (a pinned front door answers
+  `/localtest/api/nets/…` with its 404, and a payment fails with "Failed to create payment").
+- The browser-test library: an `action` step `pay` and an `expect` on the fake's payment (proposal in the front door's
+  README, "Nets Easy"); the library is another branch's.
+- The owner's decisions: every app gets the Nets settings (not only one with a payment task); the root `/v1/payments`
+  until app-lib joins its paths relatively (or a `nets.` subdomain instead); the webhook's `IsDevelopment()` gate.
 
 ## Open follow-ups of done tasks
 
