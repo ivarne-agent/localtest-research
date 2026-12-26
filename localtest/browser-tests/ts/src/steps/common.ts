@@ -8,7 +8,19 @@ import { StepFailure, type RunContext } from '../context.ts';
 import { stripIndices, type Json } from '../document.ts';
 import { bindingTargets, findAttachmentComponent, indexedId, resolveField, resolveGroup, type Candidate, type LayoutSet } from '../layout.ts';
 import { errorPathListed } from '../validation.ts';
+import { PageHidden } from '../drivers/driver.ts';
 import { xmlToJson } from '../xml.ts';
+
+/** Go to a page of the task; false when the frontend does not show it (hidden), so its components are not visible. */
+export async function gotoShownPage(ctx: RunContext, task: string, pageId: string): Promise<boolean> {
+  try {
+    await ctx.driver.gotoPage(task, pageId);
+    return true;
+  } catch (e) {
+    if (e instanceof PageHidden) return false;
+    throw e;
+  }
+}
 
 export function fail(msg: string): never {
   throw new StepFailure(msg);
@@ -143,7 +155,7 @@ export async function checkTexts(ctx: RunContext, texts: string[] | undefined, s
     let found = false;
     if (set && task) {
       for (const p of set.pages) {
-        await ctx.driver.gotoPage(task, p.id);
+        if (!(await gotoShownPage(ctx, task, p.id))) continue;
         if (await ctx.driver.hasText(t)) {
           found = true;
           break;
@@ -260,7 +272,7 @@ export async function checkValidation(
       const shown: string[] = [];
       let visible = false;
       for (const c of comps) {
-        await ctx.driver.gotoPage(task, c.page);
+        if (!(await gotoShownPage(ctx, task, c.page))) continue;
         // A field in a closed repeating-group row shows its message only when the row is open; open it.
         if (!(await ctx.driver.isVisible(c.indexed)) && c.groups.length) {
           const rows = [...p.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));

@@ -221,10 +221,16 @@ export function findAttachmentComponent(set: LayoutSet, dataTypeId: string): Pla
  * `ActionButton` for the process actions that move a data task on, `confirm` or `sign` (apps that send with them).
  */
 export function findSubmitButton(set: LayoutSet): Placed | undefined {
-  return (
-    find(set, (c) => isType(c, 'Button') && (c.mode === undefined || c.mode === 'submit'), true) ??
-    find(set, (c) => isType(c, 'ActionButton') && (c.action === 'confirm' || c.action === 'sign'), true)
-  );
+  return findSubmitButtons(set)[0];
+}
+
+/** Every submit button candidate, the preferred first (last in page order), for when a page is hidden. */
+export function findSubmitButtons(set: LayoutSet): Placed[] {
+  const all = (pred: (c: Component) => boolean) =>
+    locateAll(set).filter((l) => pred(l.component)).reverse()
+      .map((l) => ({ componentId: l.component.id, componentType: l.component.type, page: l.page.id, pageIndex: l.pageIndex }));
+  const buttons = all((c) => isType(c, 'Button') && (c.mode === undefined || c.mode === 'submit'));
+  return buttons.length ? buttons : all((c) => isType(c, 'ActionButton') && (c.action === 'confirm' || c.action === 'sign'));
 }
 
 /** The button that performs a process action or server action. */

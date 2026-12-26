@@ -1,7 +1,7 @@
 // The driver for the current app frontend, as app-lib 9 serves it (path routing, designsystemet components).
 import type { Locator, Page } from 'playwright-core';
 import type { Json } from '../document.ts';
-import type { Driver, DriverOptions, ErrorReportEntry, FillHints } from './driver.ts';
+import { PageHidden, type Driver, type DriverOptions, type ErrorReportEntry, type FillHints } from './driver.ts';
 
 const css = (s: string) => s.replace(/(["\\])/g, '\\$1');
 
@@ -121,7 +121,14 @@ export class V9Driver implements Driver {
       window.history.pushState({}, '', u);
       window.dispatchEvent(new PopStateEvent('popstate'));
     }, url);
-    await this.page.waitForFunction((p) => decodeURIComponent(location.pathname).endsWith(`/${p}`), pageId, { timeout: this.opts.timeoutMs });
+    // A hidden page is not routed to: the frontend stays on (or returns to) a shown page.
+    const shown = await this.page
+      .waitForFunction((p) => decodeURIComponent(location.pathname).endsWith(`/${p}`), pageId, { timeout: 5000 })
+      .then(() => true, () => false);
+    if (!shown) {
+      await this.waitForForm();
+      throw new PageHidden(`page ${pageId} is not shown (hidden by an expression?)`);
+    }
     await this.waitForForm();
   }
 

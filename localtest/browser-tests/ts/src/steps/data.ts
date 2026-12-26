@@ -3,11 +3,11 @@ import path from 'node:path';
 import { isFormDataType } from '../app.ts';
 import type { RunContext } from '../context.ts';
 import { getPath, isObject, mergeDocuments, type Json } from '../document.ts';
-import { bindingTargets, findAttachmentComponent, findSubmitButton, indexedId, resolveGroup, type LayoutSet } from '../layout.ts';
+import { bindingTargets, findAttachmentComponent, findSubmitButtons, indexedId, resolveGroup, type LayoutSet } from '../layout.ts';
 import { planFill, type FillOp } from '../plan.ts';
 import { registerStep, type Step } from '../registry.ts';
 import {
-  checkStored, checkTexts, checkValidation, fail, loadDocument, openRows, storedExpectations, openTask, processState, refreshInstance, waitForProcess,
+  checkStored, checkTexts, checkValidation, fail, gotoShownPage, loadDocument, openRows, storedExpectations, openTask, processState, refreshInstance, waitForProcess,
 } from './common.ts';
 
 interface DataStep extends Step {
@@ -58,7 +58,7 @@ function markUnfilled(ctx: RunContext, dt: string, p: string, why: string): void
 
 async function fillOne(ctx: RunContext, task: string, set: LayoutSet, dt: string, op: FillOp): Promise<void> {
   for (const c of op.candidates) {
-    await ctx.driver.gotoPage(task, c.page);
+    if (!(await gotoShownPage(ctx, task, c.page))) continue;
     for (const tab of c.tabs ?? []) if (await ctx.driver.isVisible(tab.tabsId)) await ctx.driver.selectTab(tab.tabsId, tab.tab);
     if (!(await openRows(ctx, c, op.rows))) continue;
     const id = indexedId(c.componentId, op.rows);
@@ -133,15 +133,16 @@ registerStep<DataStep>({
     for (const [dt, doc] of explicit.docs) expected.set(dt, doc);
     await checkStored(ctx, expected, explicit.exact);
 
-    const submitButton = () => {
-      const b = findSubmitButton(set);
-      if (!b) fail(`no submit button (a Button, or an ActionButton for confirm or sign) in task ${s.task}`);
-      return b;
+    // The last submit button on a page the frontend shows (a page can be hidden by an expression).
+    const submitButton = async () => {
+      const all = findSubmitButtons(set);
+      if (!all.length) fail(`no submit button (a Button, or an ActionButton for confirm or sign) in task ${s.task}`);
+      for (const b of all) if ((await gotoShownPage(ctx, s.task, b.page)) && (await ctx.driver.isVisible(b.componentId))) return b;
+      return fail(`no submit button is shown in task ${s.task} (tried ${all.map((b) => `${b.componentId} on ${b.page}`).join(', ')})`);
     };
 
     if (s.expect?.cannotSubmit) {
-      const b = submitButton();
-      await ctx.driver.gotoPage(s.task, b.page);
+      const b = await submitButton();
       await ctx.driver.click(b.componentId);
       const deadline = Date.now() + ctx.timeoutMs;
       let report = await ctx.driver.errorReport();
@@ -161,8 +162,7 @@ registerStep<DataStep>({
     await checkTexts(ctx, s.expect?.text, set, s.task);
 
     if (s.submit) {
-      const b = submitButton();
-      await ctx.driver.gotoPage(s.task, b.page);
+      const b = await submitButton();
       await ctx.driver.click(b.componentId);
       try {
         const state = await waitForProcess(ctx, s.expect?.process, s.task);

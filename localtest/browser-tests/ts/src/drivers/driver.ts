@@ -3,6 +3,9 @@
 import type { Page } from 'playwright-core';
 import type { Json } from '../document.ts';
 
+/** The frontend does not show the page (hidden by an expression, or not in the current page order). */
+export class PageHidden extends Error {}
+
 export interface ErrorReportEntry {
   message: string;
   /** The component the entry links to (indexed id inside repeating groups), when it links to one. */

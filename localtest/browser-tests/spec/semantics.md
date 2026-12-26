@@ -84,7 +84,10 @@ Then, in this order:
 
 `submit: true` together with `expect.cannotSubmit: true` is invalid. The **submit button** is the last `Button`
 component (no `mode`, or `mode: "submit"`) in the task's layouts, in page order; in a task without one, the last
-`ActionButton` with `action` `confirm` or `sign` (apps that send a data task with a process action).
+`ActionButton` with `action` `confirm` or `sign` (apps that send a data task with a process action). When the
+frontend does not show that button's page (a page hidden by an expression), or the button, the one before it is used.
+
+A page the frontend does not show (hidden by an expression) is never visited: its components count as not visible.
 
 ### action
 
