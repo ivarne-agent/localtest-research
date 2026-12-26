@@ -5,7 +5,7 @@ so that browser tests of an app run on the localtest stack without the real regi
 its own code calls. This folder was the research, the proposal and a prototype (a programmable fake for the front door,
 a .NET startup hook for hard-coded hosts, an app-level `localtest.fakes.json`).
 
-**Replaced (2026-12-26, task 76).** The owner wanted less: "Can we do a really simple version in the test scripts? Just
+**Replaced (2026-12-26, task 77).** The owner wanted less: "Can we do a really simple version in the test scripts? Just
 an environment variable that points to a url accesible from the running app that returns static files or inline json?"
 and "I think I would favor a solution where the test runner hosts the fake apis on the container network". A test now
 declares its fakes at the top (`fakes`: name, the app's variable, routes with a static file or inline JSON), the runner
@@ -200,7 +200,7 @@ new fakes ([`example/README.md`](example/README.md)).
 
 ## 9. Integration (done differently)
 
-See task 76 in [`../../../TODO.md`](../../../TODO.md) and the browser tests' README.
+See task 77 in [`../../../TODO.md`](../../../TODO.md) and the browser tests' README.
 
 ## 10. Decisions for the owner (answered)
 

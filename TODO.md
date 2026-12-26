@@ -44,7 +44,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | done (2026-12-26, pinned `sha-b5652ec`): Storage `9c257e5` answers app-lib 9's lookup before a retried workflow step (204, the replay, 412; was 400), a v9 service task recovers after a failed attempt; Postgres at Storage's migration `v0.40` | medium | yes |
 | 74 | [A Nets Easy fake in the front door](#74-a-nets-easy-fake-in-the-front-door) | in progress (2026-12-26; the owner: "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global variable to hold payment state needed for the Apis."): built on branch `nets-fake`, not pushed; needs an images build and a pin before a stack without `--dev-localtest` has it; see section 72 | medium | yes |
 | 75 | [Test data with invalid check digits](#75-test-data-with-invalid-check-digits) | approved in principle, not started (the owner, 2026-12-26: "Seems like we need 2, but that ends up being a task for later"): the Register replaces an invalid number with the nearest valid one at load instead of skipping the party | medium | yes |
-| 76 | [Fakes of external services in the browser tests](#76-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 76): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
+| 77 | [Fakes of external services in the browser tests](#77-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 77): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -889,7 +889,7 @@ answer, which now carries the warning); whether the earlier reruns' 403 had anot
   random per installation, work only against the local Postgres and are in the containers' environment anyway; the
   exposure is to other local users who can list processes but cannot reach the user's Podman.
 
-## 76. Fakes of external services in the browser tests
+## 77. Fakes of external services in the browser tests
 
 **The owner, 2026-12-26** (the requirement): "Can we do a really simple version in the test scripts? Just an
 environment variable that points to a url accesible from the running app that returns static files or inline json?"

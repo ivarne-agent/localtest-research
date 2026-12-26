@@ -523,7 +523,7 @@ The platform values both setups get:
 - the caller's own variables last: `studioctl run --env KEY=VALUE` (repeatable, process and container mode; a container
   gets nothing else from the shell) wins over the shell and over every value above, as Aspire's `WithEnvironment` on
   the app resource does. The browser-test runner starts the app with it to point an external service's base URL at the
-  test's fake ([`browser-tests/README.md`](browser-tests/README.md#fakes-of-external-services), task 76);
+  test's fake ([`browser-tests/README.md`](browser-tests/README.md#fakes-of-external-services), task 77);
 - against localtest-v2 only, **the stack's fakes of third-party services** (task 74): `NetsPaymentSettings__BaseUrl`
   on the front door's Nets Easy fake (`http://local.altinn.cloud:8000/localtest/api/nets/`) and
   `NetsPaymentSettings__SecretApiKey`, a placeholder the fake accepts (`localtest-nets-fake-key`), to every app, v8
