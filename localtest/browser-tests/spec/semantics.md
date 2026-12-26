@@ -229,14 +229,17 @@ option whose value is in the list, or in the comma-separated text, checked and t
 attachment dataTypeId maps straight to the message or messages expected at its upload component (shown at the
 component, or error report entries linking to it), and then no error on that data type is unexpected.
 
-- **Expected messages:** for each path, the visible candidates (any type) bound to it are found as for filling; the
-  messages they show (errors, warnings and information) and, after a refused submit, the error report entries that
-  link to them are collected. Each expected message must be contained in one of them after white space is collapsed
+- **Expected messages:** for each path, the visible candidates (any type) bound to it are found as for filling; a
+  candidate in a closed repeating-group row has its row opened first (the frontend shows a row's messages only while
+  it is open). The messages they show (errors, warnings and information) and, after a refused submit, the error report
+  entries that link to them are collected; an entry that links to the component without a row (the report's form for
+  a field of a closed row) counts for every row of it. Each expected message must be contained in one of them after white space is collapsed
   (case counts). No visible candidate fails the path.
 - **No other errors:** every validation error of the instance must be at a listed path. The errors are those the
   app's validation API reports with severity error (`GET …/validate`; field and data element give the data type and
   path), and, after a refused submit, the error report's entries (an entry links to a component, whose binding and row
-  give the path; an entry without one is always unexpected). Warnings and information are not required to be listed.
+  give the path; an entry linking to a component in a repeating group without its row gives the path without indices,
+  which matches a listed path of that field in any row; an entry without a component is always unexpected). Warnings and information are not required to be listed.
 
 So `"validation": {}` means: no validation errors on the instance. Paths are addressed by data model path, never by
 component id, so a test survives layout changes.

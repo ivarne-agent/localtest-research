@@ -1,0 +1,12 @@
+{
+  "description": "errorPathListed(listed, dataType, path, rowless): whether an error at path is at a path expect.validation lists ('dataType:path' keys). rowless: the path comes from an error report entry naming a component without its row (a field in a closed repeating-group row), so it stands for that field in any row. semantics.md, 'Validation'.",
+  "cases": [
+    { "name": "the same path", "listed": ["model:root.navn"], "dataType": "model", "path": "root.navn", "rowless": false, "expected": true },
+    { "name": "another data type", "listed": ["model:root.navn"], "dataType": "other", "path": "root.navn", "rowless": false, "expected": false },
+    { "name": "a report entry of a closed row matches the listed row path", "listed": ["model:root.rader[2].belop"], "dataType": "model", "path": "root.rader.belop", "rowless": true, "expected": true },
+    { "name": "nested rows too", "listed": ["model:root.a[0].b[1].c"], "dataType": "model", "path": "root.a.b.c", "rowless": true, "expected": true },
+    { "name": "a backend error without indices is not a row", "listed": ["model:root.rader[2].belop"], "dataType": "model", "path": "root.rader.belop", "rowless": false, "expected": false },
+    { "name": "a path with indices matches only itself", "listed": ["model:root.rader[2].belop"], "dataType": "model", "path": "root.rader[1].belop", "rowless": true, "expected": false },
+    { "name": "another field of the row", "listed": ["model:root.rader[2].belop"], "dataType": "model", "path": "root.rader.tekst", "rowless": true, "expected": false }
+  ]
+}

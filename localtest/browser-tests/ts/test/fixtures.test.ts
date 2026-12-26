@@ -10,6 +10,7 @@ import { indexedId, resolveField, type LayoutSet } from '../src/layout.ts';
 import { planFill } from '../src/plan.ts';
 import { compile, loadBaseSchema, SPEC_DIR } from '../src/schema.ts';
 import { pickUserSelect } from '../src/steps/session.ts';
+import { errorPathListed } from '../src/validation.ts';
 import { xmlToJson } from '../src/xml.ts';
 
 const FIX = path.join(SPEC_DIR, 'fixtures');
@@ -105,4 +106,10 @@ describe('sign-in picker', () => {
   it('a party the user can act for', () => assert.equal(pickUserSelect(html, 1337, 500000), '1337.500000'));
   it('a party the user cannot act for', () => assert.throws(() => pickUserSelect(html, 1001, '500000')));
   it('an unknown user', () => assert.throws(() => pickUserSelect(html, 42, 'self')));
+});
+
+describe('validation', () => {
+  for (const c of load('validation.json').cases) {
+    it(c.name, () => assert.equal(errorPathListed(c.listed, c.dataType, c.path, c.rowless), c.expected));
+  }
 });

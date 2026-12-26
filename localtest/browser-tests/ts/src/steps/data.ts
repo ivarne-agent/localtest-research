@@ -7,7 +7,7 @@ import { bindingTargets, findAttachmentComponent, findSubmitButton, indexedId, r
 import { planFill, type FillOp } from '../plan.ts';
 import { registerStep, type Step } from '../registry.ts';
 import {
-  checkStored, checkTexts, checkValidation, fail, loadDocument, storedExpectations, openTask, processState, refreshInstance, waitForProcess,
+  checkStored, checkTexts, checkValidation, fail, loadDocument, openRows, storedExpectations, openTask, processState, refreshInstance, waitForProcess,
 } from './common.ts';
 
 interface DataStep extends Step {
@@ -50,19 +50,7 @@ function markUnfilled(ctx: RunContext, dt: string, p: string, why: string): void
 async function fillOne(ctx: RunContext, task: string, set: LayoutSet, dt: string, op: FillOp): Promise<void> {
   for (const c of op.candidates) {
     await ctx.driver.gotoPage(task, c.page);
-    let rowsOk = true;
-    for (let k = 0; k < c.groups.length; k++) {
-      const outer = op.rows.slice(0, k);
-      const child = k === c.groups.length - 1 ? c.componentId : c.groups[k + 1].groupId;
-      const childIndexed = indexedId(child, op.rows.slice(0, k + 1));
-      const groupIndexed = indexedId(c.groups[k].groupId, outer);
-      if (!(await ctx.driver.isVisible(groupIndexed))) {
-        rowsOk = false;
-        break;
-      }
-      await ctx.driver.ensureRow(c.groups[k].groupId, outer, op.rows[k], childIndexed);
-    }
-    if (!rowsOk) continue;
+    if (!(await openRows(ctx, c, op.rows))) continue;
     const id = indexedId(c.componentId, op.rows);
     if (!(await ctx.driver.isVisible(id))) continue;
     const def = set.pages[c.pageIndex].components[c.componentIndex];

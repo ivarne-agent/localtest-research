@@ -6,7 +6,8 @@ import { isFormDataType } from '../app.ts';
 import { compareDocuments, compareDocumentsExact } from '../compare.ts';
 import { StepFailure, type RunContext } from '../context.ts';
 import { stripIndices, type Json } from '../document.ts';
-import { bindingTargets, findAttachmentComponent, indexedId, resolveField, resolveGroup, type LayoutSet } from '../layout.ts';
+import { bindingTargets, findAttachmentComponent, indexedId, resolveField, resolveGroup, type Candidate, type LayoutSet } from '../layout.ts';
+import { errorPathListed } from '../validation.ts';
 import { xmlToJson } from '../xml.ts';
 
 export function fail(msg: string): never {
@@ -153,11 +154,28 @@ export async function checkTexts(ctx: RunContext, texts: string[] | undefined, s
   }
 }
 
+/**
+ * Open the rows of the repeating groups around a candidate (row indices outermost first); false when a group is not
+ * visible. Rows that do not exist yet are added (the row after the last), as for filling.
+ */
+export async function openRows(ctx: RunContext, c: Candidate, rows: number[]): Promise<boolean> {
+  for (let k = 0; k < c.groups.length; k++) {
+    const outer = rows.slice(0, k);
+    const child = k === c.groups.length - 1 ? c.componentId : c.groups[k + 1].groupId;
+    const childIndexed = indexedId(child, rows.slice(0, k + 1));
+    if (!(await ctx.driver.isVisible(indexedId(c.groups[k].groupId, outer)))) return false;
+    await ctx.driver.ensureRow(c.groups[k].groupId, outer, rows[k], childIndexed);
+  }
+  return true;
+}
+
 interface ShownError {
   dataType?: string;
   path?: string;
   message: string;
   source: string;
+  /** From the error report: a path without row indices may stand for the field in any row. */
+  rowless?: boolean;
 }
 
 /** The components (indexed ids) bound to a path with indices, and the row indices that make the ids. */
@@ -231,11 +249,18 @@ export async function checkValidation(
       let visible = false;
       for (const c of comps) {
         await ctx.driver.gotoPage(task, c.page);
+        // A field in a closed repeating-group row shows its message only when the row is open; open it.
+        if (!(await ctx.driver.isVisible(c.indexed)) && c.groups.length) {
+          const rows = [...p.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
+          await openRows(ctx, c, rows).catch(() => false);
+        }
+        // The error report names a field of a closed row by the component's id without the row.
+        for (const r of report ?? []) if (r.componentId === c.indexed || (c.groups.length && r.componentId === c.componentId)) shown.push(r.message);
         if (!(await ctx.driver.isVisible(c.indexed))) continue;
         visible = true;
         shown.push(...(await ctx.driver.componentMessages(c.indexed)));
-        for (const r of report ?? []) if (r.componentId === c.indexed) shown.push(r.message);
       }
+      if (!visible && shown.length) visible = true;
       if (!visible) {
         problems.push(`${dt}: ${p}: no visible component shows validation for this field`);
         continue;
@@ -259,10 +284,10 @@ export async function checkValidation(
     if (r.componentId && listedUploads.has(r.componentId)) continue;
     const paths = r.componentId ? pathsForComponent(set, r.componentId) : [];
     if (paths.length === 0) errors.push({ message: r.message, source: 'error report' });
-    else if (!paths.some((p) => listed.has(`${p.dataType}:${p.path}`))) errors.push({ ...paths[0], message: r.message, source: 'error report' });
+    else if (!paths.some((p) => errorPathListed(listed, p.dataType, p.path, true))) errors.push({ ...paths[0], message: r.message, source: 'error report', rowless: true });
   }
   for (const e of errors) {
-    if (e.dataType && e.path && listed.has(`${e.dataType}:${e.path}`)) continue;
+    if (e.dataType && e.path && errorPathListed(listed, e.dataType, e.path, !!e.rowless)) continue;
     problems.push(`unexpected error ${e.dataType && e.path ? `at ${e.dataType}: ${e.path}` : '(no field)'}: ${JSON.stringify(e.message)} (${e.source})`);
   }
   if (problems.length) fail(`validation differs:\n      ${[...new Set(problems)].join('\n      ')}`);
