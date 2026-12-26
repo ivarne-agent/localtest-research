@@ -1,0 +1,96 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "The registry is down, then answers: a fake step changes the response in the middle of the test",
+  "app": "ttd/expression-validation-test",
+  "fakes": {
+    "employer-registry": {
+      "env": "EmployerRegistry__BaseUrl",
+      "routes": {
+        "GET /employers/*": {
+          "status": 503
+        }
+      }
+    },
+    "receiver": {
+      "env": "Receiver__BaseUrl",
+      "routes": {
+        "POST /submissions": {
+          "status": 202,
+          "file": "files/receipt.json"
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "type": "signIn",
+      "userId": 1337
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "skjema": {
+          "root": {
+            "fornavn": "Kari",
+            "etternavn": "Nordmann",
+            "alder": 42,
+            "kjonn": "2",
+            "epost": "kari@altinn.no",
+            "telefonnummer": 91234567,
+            "bosted": "0301",
+            "arbeidserfaring": [
+              {
+                "arbeidsgiver": "Digdir",
+                "fra": "2019-01-01",
+                "til": "2023-06-30",
+                "stilling": "Utvikler",
+                "beskrivelse": "Saksbehandling"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "validation": {
+          "skjema": {
+            "root.arbeidserfaring[0].arbeidsgiver": "Arbeidsgiverregisteret svarer ikke (503)"
+          }
+        },
+        "cannotSubmit": true
+      }
+    },
+    {
+      "type": "fake",
+      "name": "employer-registry",
+      "routes": {
+        "GET /employers/*": {
+          "json": {
+            "name": "Digdir",
+            "active": true
+          }
+        }
+      }
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "comment": "Any save runs the app's validator again, which now gets the registry's answer.",
+      "data": {
+        "skjema": {
+          "root": {
+            "arbeidserfaring": [
+              {
+                "stilling": "Seniorutvikler"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "validation": {}
+      },
+      "submit": true
+    }
+  ]
+}

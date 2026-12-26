@@ -1,0 +1,63 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "Fails on purpose: the app looks up an employer the test does not declare",
+  "description": "Every step passes (the app shows the fake's 501 as the registry not answering), and the test fails at the end on the undeclared GET /employers/Ukjent AS.",
+  "app": "ttd/expression-validation-test",
+  "fakes": {
+    "employer-registry": {
+      "env": "EmployerRegistry__BaseUrl",
+      "routes": {
+        "GET /employers/Digdir": {
+          "json": {
+            "name": "Digdir",
+            "active": true
+          }
+        }
+      }
+    },
+    "receiver": {
+      "env": "Receiver__BaseUrl",
+      "routes": {}
+    }
+  },
+  "steps": [
+    {
+      "type": "signIn",
+      "userId": 1337
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "skjema": {
+          "root": {
+            "fornavn": "Kari",
+            "etternavn": "Nordmann",
+            "alder": 42,
+            "kjonn": "2",
+            "epost": "kari@altinn.no",
+            "telefonnummer": 91234567,
+            "bosted": "0301",
+            "arbeidserfaring": [
+              {
+                "arbeidsgiver": "Ukjent AS",
+                "fra": "2019-01-01",
+                "til": "2023-06-30",
+                "stilling": "Utvikler",
+                "beskrivelse": "Saksbehandling"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "validation": {
+          "skjema": {
+            "root.arbeidserfaring[0].arbeidsgiver": "Arbeidsgiverregisteret svarer ikke (501)"
+          }
+        },
+        "cannotSubmit": true
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 diff --git a/src/test/apps/expression-validation-test/App/Program.cs b/src/test/apps/expression-validation-test/App/Program.cs
-index 9ad3fcdae0..c2a8a00afc 100644
+index 9ad3fcdae0..975f21b02e 100644
 --- a/src/test/apps/expression-validation-test/App/Program.cs
 +++ b/src/test/apps/expression-validation-test/App/Program.cs
 @@ -1,5 +1,6 @@
@@ -14,7 +14,7 @@ index 9ad3fcdae0..c2a8a00afc 100644
      // Register your apps custom service implementations here.
      services.AddTransient<IValidator, AllTagsValidator>();
 +
-+    // Test-only extension (localtest external-fakes prototype): two third-party calls from custom code.
++    // Test-only extension (localtest browser-test fakes): two third-party calls from custom code.
 +    services.AddHttpClient<EmployerRegistryClient>();
 +    services.AddTransient<IValidator, EmployerValidator>();
 +    services.AddHttpClient<ReceiverClient>().UseMaskinportenAuthorization("ttd:fakes.receiver");
@@ -155,10 +155,10 @@ index 0000000000..2442058139
 +}
 diff --git a/src/test/apps/expression-validation-test/App/logic/External/SubmissionReceiver.cs b/src/test/apps/expression-validation-test/App/logic/External/SubmissionReceiver.cs
 new file mode 100644
-index 0000000000..ea1241299a
+index 0000000000..e676b249f9
 --- /dev/null
 +++ b/src/test/apps/expression-validation-test/App/logic/External/SubmissionReceiver.cs
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,45 @@
 +using System.Net.Http.Json;
 +using Altinn.App.Core.Features.Process;
 +using Altinn.App.Models;
@@ -201,17 +201,6 @@ index 0000000000..ea1241299a
 +            return HandlerResult.FailedRetryable($"The receiving system answered {(int)response.StatusCode}");
 +        }
 +
-+        // An audit event to a hard-coded https address, on a client outside IHttpClientFactory: the case no
-+        // configuration override reaches (the localtest fakes' startup hook redirects it).
-+        using var audit = new HttpClient();
-+        using var audited = await audit.PostAsJsonAsync(
-+            "https://audit.example.invalid/v1/events",
-+            new { instanceId = instance.Id, type = "submitted" },
-+            context.CancellationToken);
-+        if (!audited.IsSuccessStatusCode)
-+        {
-+            return HandlerResult.FailedRetryable($"The audit log answered {(int)audited.StatusCode}");
-+        }
 +        return HandlerResult.Success();
 +    }
 +}
