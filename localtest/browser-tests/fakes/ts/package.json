@@ -1,8 +1,0 @@
-{
-  "name": "@localtest/browser-test-fakes",
-  "private": true,
-  "type": "module",
-  "description": "Fakes of third-party services for the browser tests: the API client, the expect.requests check, the prototype glue. No dependencies.",
-  "engines": { "node": ">=22.18" },
-  "scripts": { "test": "node --test test/fakes.test.ts" }
-}

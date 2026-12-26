@@ -77,6 +77,10 @@ describe('starting the app', () => {
       '--skip-build', '--env', 'Reg__BaseUrl=http://h:1/reg/', '--env', 'X=extra',
     ]);
   });
+  it('runs a prebuilt image without building', () => {
+    const args = runArgs({ ...opts, image: 'localhost/a:dev', runtimeVersion: undefined, startupTimeoutS: undefined, extraEnv: {} }, {}, false);
+    assert.deepEqual(args, ['run', '-p', '/apps/a', '-d', '--json', '--mode', 'container', '--image-tag', 'localhost/a:dev', '--skip-build']);
+  });
   it('treats environments with the same keys and values as one start', () => {
     assert.equal(envKey({ a: '1', b: '2' }), envKey({ b: '2', a: '1' }));
     assert.notEqual(envKey({ a: '1' }), envKey({}));

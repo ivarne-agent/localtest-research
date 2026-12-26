@@ -10,7 +10,7 @@ import { loadBaseSchema } from './schema.ts';
 import { discoverOrigin } from './stack.ts';
 
 const USAGE = `usage:
-  run <test.json|dir>... --app-dir <app checkout> [--app-mode process|container] [--runtime-version N]
+  run <test.json|dir>... --app-dir <app checkout> [--app-mode process|container [--app-image <tag>]] [--runtime-version N]
       [--app-env KEY=VALUE]... [--app-startup-timeout <seconds>] [--fakes-listen host:port] [--fakes-url <url>]
       [--base-url <origin>] [--frontend-version <v>] [--driver v9|v8] [--timeout <seconds>] [--artifacts <dir>]
       [--browser-path <chromium>] [--headed] [--ignore-https-errors] [--check-schema] [--report <file.json>]
@@ -52,6 +52,7 @@ async function main(argv: string[]): Promise<number> {
       'app-running': { type: 'boolean', default: false },
       'app-mode': { type: 'string', default: 'process' },
       'runtime-version': { type: 'string' },
+      'app-image': { type: 'string' },
       'app-env': { type: 'string', multiple: true },
       'app-startup-timeout': { type: 'string' },
       'fakes-listen': { type: 'string' },
@@ -85,6 +86,10 @@ async function main(argv: string[]): Promise<number> {
     console.error(`--app-mode must be process or container, not ${appMode}`);
     return 2;
   }
+  if (values['app-image'] && appMode !== 'container') {
+    console.error('--app-image needs --app-mode container');
+    return 2;
+  }
   if (!values['app-running'] && !values['app-dir']) {
     console.error('the runner starts the app: pass --app-dir <app checkout>, or --app-running to test an app that runs already\n');
     console.error(USAGE);
@@ -107,6 +112,7 @@ async function main(argv: string[]): Promise<number> {
     appRunning: values['app-running'],
     appMode,
     runtimeVersion: values['runtime-version'],
+    appImage: values['app-image'],
     appEnv: parseEnv(values['app-env']),
     appStartupTimeoutS: values['app-startup-timeout'] ? Number(values['app-startup-timeout']) : undefined,
     fakesListen: values['fakes-listen'],

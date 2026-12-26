@@ -37,6 +37,8 @@ export interface RunOptions {
   appMode?: 'process' | 'container';
   /** studioctl run --runtime-version, for an app whose files don't show its library version. */
   runtimeVersion?: string;
+  /** Container mode: a prebuilt image of the app (studioctl run --image-tag, --skip-build). */
+  appImage?: string;
   /** Extra environment for the app on every start. */
   appEnv?: Record<string, string>;
   /** studioctl run --startup-timeout, in seconds. */
@@ -190,7 +192,7 @@ export async function runTests(opts: RunOptions): Promise<TestResult[]> {
   if (!opts.appRunning) {
     if (!opts.appDir) throw new Error('the runner starts the app and needs its checkout: pass --app-dir, or --app-running to test an app that runs already');
     launcher = new AppLauncher({
-      appDir: path.resolve(opts.appDir), mode, runtimeVersion: opts.runtimeVersion, extraEnv: opts.appEnv ?? {},
+      appDir: path.resolve(opts.appDir), mode, runtimeVersion: opts.runtimeVersion, image: opts.appImage, extraEnv: opts.appEnv ?? {},
       startupTimeoutS: opts.appStartupTimeoutS, studioctl: opts.studioctl ?? process.env.STUDIOCTL ?? 'studioctl', log: opts.log,
     }, async (appId) => (await fetch(`${opts.origin}/${appId}/api/v1/applicationmetadata`).catch(() => undefined))?.status === 200);
   }

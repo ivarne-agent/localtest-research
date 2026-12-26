@@ -9,6 +9,8 @@ export interface LaunchOptions {
   /** studioctl's run mode: process (default) or container. */
   mode: 'process' | 'container';
   runtimeVersion?: string;
+  /** Container mode: run this image (studioctl run --image-tag, --skip-build) instead of building one. */
+  image?: string;
   /** Extra environment for every start (--app-env), below the fakes' variables. */
   extraEnv: Record<string, string>;
   startupTimeoutS?: number;
@@ -23,7 +25,8 @@ export function runArgs(opts: LaunchOptions, env: Record<string, string>, skipBu
   const args = ['run', '-p', opts.appDir, '-d', '--json', '--mode', opts.mode];
   if (opts.runtimeVersion) args.push('--runtime-version', opts.runtimeVersion);
   if (opts.startupTimeoutS) args.push('--startup-timeout', `${opts.startupTimeoutS}s`);
-  if (skipBuild) args.push('--skip-build');
+  if (opts.image) args.push('--image-tag', opts.image, '--skip-build');
+  else if (skipBuild) args.push('--skip-build');
   for (const [k, v] of Object.entries({ ...opts.extraEnv, ...env }).sort(([a], [b]) => a.localeCompare(b))) args.push('--env', `${k}=${v}`);
   return args;
 }
