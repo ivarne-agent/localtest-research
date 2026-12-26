@@ -42,6 +42,15 @@ function isFileList(v: Json): v is (string | { file: string; tag?: string })[] {
   return Array.isArray(v) && v.every((x) => typeof x === 'string' || (isObject(x) && typeof x.file === 'string'));
 }
 
+async function visibleSoon(ctx: RunContext, id: string, ms = 3000): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  do {
+    if (await ctx.driver.isVisible(id)) return true;
+    await ctx.page.waitForTimeout(200);
+  } while (Date.now() < deadline);
+  return false;
+}
+
 function markUnfilled(ctx: RunContext, dt: string, p: string, why: string): void {
   if (!ctx.unfilled.has(dt)) ctx.unfilled.set(dt, new Map());
   ctx.unfilled.get(dt)!.set(p, why);
@@ -52,7 +61,8 @@ async function fillOne(ctx: RunContext, task: string, set: LayoutSet, dt: string
     await ctx.driver.gotoPage(task, c.page);
     if (!(await openRows(ctx, c, op.rows))) continue;
     const id = indexedId(c.componentId, op.rows);
-    if (!(await ctx.driver.isVisible(id))) continue;
+    // A component shown by an expression over a value just entered appears after the frontend re-evaluates; give it time.
+    if (!(await visibleSoon(ctx, id))) continue;
     const def = set.pages[c.pageIndex].components[c.componentIndex];
     // The supplied values of the component's other bindings, at the same rows (a person lookup needs the surname).
     const siblings: Record<string, Json | undefined> = {};
