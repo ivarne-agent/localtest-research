@@ -602,6 +602,10 @@ variable to hold payment state needed for the Apis."
   Nets' production API is tested (`NetsSettingsTests`).
 - Tests: 16 in the front door's `NetsTests.cs`; `localtest/smoke/nets.sh` (22 checks); Go `TestNetsPaymentsGoToTheStacksFake`.
 - Upstream items: [`localtest/upstreaming/app-lib-payments.md`](localtest/upstreaming/app-lib-payments.md).
+- Proven on the stack (2026-12-26, `--dev-localtest`): `smoke/nets.sh` 22/22 in both modes; a v8 app paid, cancelled,
+  declined and paid again through the hosted page in Chromium, its process ended with the receipt PDF; a v9 app
+  (the monorepo's `payment-test`) paid by API in minimal mode to the end event. Details: the front door README's
+  "Verified (2026-12-26)".
 
 **Open.**
 

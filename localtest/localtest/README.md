@@ -554,6 +554,35 @@ default `localhost:4317`. studioctl sets the variables on every container while 
 - `tests/` sits inside the project folder: `Localtest.csproj` excludes it (`DefaultItemExcludes`) and so does
   `.dockerignore`.
 
+## Verified (2026-12-26): the Nets fake on the stack
+
+The front door built from this folder (`--dev-localtest`), studioctl from the same branch under an isolated home,
+everything else on the pinned images (`sha-21cc6a4`).
+
+- `../smoke/nets.sh`: 22 of 22 on the default stack and 22 of 22 in minimal mode.
+- **A v8 app** (app-lib 8.12.15): the Aspire sample turned into `ttd/nets-payment` in a scratch folder, a payment task
+  after `Task_1`, `PaymentProcessorId = "Nets Easy"`, two order lines (1 250,00 NOK), and in its own `appsettings.json`
+  Nets' production base URL and a key of its own. `studioctl app env` showed the fake's base URL and the placeholder
+  key; the fake recorded every payment and the app's log names no Nets host. In Chromium, default stack, user 20001:
+  the payment task sent the browser straight to the hosted page ([screenshot](docs/nets/01-hosted-page.png)), `#nets-pay`
+  brought it back to the app's "Du har betalt!" ([2](docs/nets/02-back-in-app.png)), "Neste" ended the process with
+  the payment receipt PDF ([3](docs/nets/03-receipt.png)); `paymentInformation` `Paid`, `CARD`/`Visa`. Cancel path:
+  `#nets-cancel` back to the app's payment page with "Betal" ([4](docs/nets/04-after-cancel.png)); "Betal" made the app
+  terminate the cancelled payment and create a new one; `#nets-fail` showed the notice ([5](docs/nets/05-declined.png)),
+  then `#nets-pay` paid it (fake: the first payment `created, cancelled/page, terminated/nets-api`, the second
+  `created, failed/page, paid/page`). Minimal mode, by API: the `pay` action's `redirectUrl` was the fake's page, the
+  inspection API's `outcome: paid`, the app's `GET payment` `Paid`, `confirm` ended the process with the receipt PDF.
+- **A v9 app** (the monorepo's `src/test/apps/payment-test` at `c4e645bea2`, from source, `--runtime-version 9`, in a
+  throwaway worktree with its processor id set to "Nets Easy", Nets' production base URL in its `appsettings.json`, and
+  the PDF service task before the payment taken out of its process), minimal mode, user 1337, by API (the worktree had
+  no built app frontend, so no browser): the `pay` action redirected to the fake's page with two lines (3 750,00 NOK),
+  the page's form post answered `302` to the app's `returnUrl` (`…/instance/501337/<guid>`, v9's form), the app's `GET
+  payment` said `Paid`, `confirm` ended the process with the receipt PDF.
+- Not run: a private service owner's payment app (the one with a Nets payment task is on app-lib 9.0.0-preview.4,
+  which studioctl's local-run rules do not run as v9, and as v8 it stops at start-up for want of the workflow engine's
+  callback code); the v9 app through the browser; the webhooks on the stack (app-lib registers none in Development);
+  Aspire (its tests compare with the same golden file and check the precedence; no AppHost was run).
+
 ## Verified (2026-10-26): the instances page on the stack
 
 The image built from this folder (`--dev-localtest`), everything else on the pinned images, studioctl from the worktree
