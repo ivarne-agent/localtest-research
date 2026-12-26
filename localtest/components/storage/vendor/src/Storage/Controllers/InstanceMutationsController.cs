@@ -95,20 +95,27 @@ public class InstanceMutationsController(
     /// (400). A data-element create, update, or delete of a data type with <c>taskIds</c> returns 409
     /// unless the instance's current task is in <c>taskIds</c>; once the process has ended, elements
     /// of a data type with <c>autoDeleteOnProcessEnd</c> may still be deleted.
+    /// A request with no operations and an idempotency key is a lookup that commits nothing and needs
+    /// only <c>write</c> on the instance. When a mutation is committed under the key it returns that
+    /// mutation's replay, 412 when the instance has moved past the version the mutation produced or
+    /// the expected instance version is not the one it was committed on, or 409 when the key belongs
+    /// to another instance. When no mutation is committed under the key it returns 204 if the version
+    /// preconditions hold, and 412 otherwise.
     /// </remarks>
     /// <param name="instanceOwnerPartyId">The party id of the instance owner.</param>
     /// <param name="instanceGuid">The id of the instance that should be mutated.</param>
     /// <param name="cancellationToken">CancellationToken</param>
     /// <param name="ifInstanceVersionMatch">Optional expected aggregate instance version.</param>
     /// <param name="ifProcessStateVersionMatch">Optional expected process-state version.</param>
-    /// <param name="idempotencyKeyHeader">Optional idempotency key. Requires an expected instance version, and is required with a caller result.</param>
-    /// <returns>The updated instance, including current blob version ids on its data elements.</returns>
+    /// <param name="idempotencyKeyHeader">Optional idempotency key. Requires an expected instance version, and is required with a caller result. With no operations in the request, the key is looked up and nothing is committed.</param>
+    /// <returns>The updated instance, including current blob version ids on its data elements. No content when a lookup finds no mutation committed under the key.</returns>
     [Authorize]
     [HttpPost]
     [DisableFormValueModelBinding]
     [RequestSizeLimit(_requestSizeLimit)]
     [Consumes("application/json", "multipart/form-data")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [Produces("application/json")]
     [ProducesResponseType<ProblemDetails>(
         StatusCodes.Status400BadRequest,
@@ -182,6 +189,7 @@ public class InstanceMutationsController(
             return Problem(requestProblem);
         }
 
+        bool isReplayLookup = !HasMutationOperations(mutationRequest);
         ProblemDetails requestValidationProblem = ValidateMutationRequest(
             mutationRequest,
             preconditions,
@@ -227,10 +235,10 @@ public class InstanceMutationsController(
 
         ActionResult<InstanceMutationResponse> replayResponse =
             await TryBuildReplayMutationResponse(
-                instanceGuid,
-                snapshotVersions,
+                instance,
                 preconditions,
                 idempotencyKey,
+                isReplayLookup,
                 cancellationToken
             );
         if (replayResponse is not null)
@@ -268,6 +276,11 @@ public class InstanceMutationsController(
                     )
                 )
             );
+        }
+
+        if (isReplayLookup)
+        {
+            return NoContent();
         }
 
         ProblemDetails authorizationProblem = await AuthorizeMutationRequest(
@@ -327,17 +340,21 @@ public class InstanceMutationsController(
     }
 
     private async Task<ActionResult<InstanceMutationResponse>> TryBuildReplayMutationResponse(
-        Guid instanceGuid,
-        StorageVersions currentVersions,
+        InstanceInternal snapshot,
         VersionPreconditions preconditions,
         Guid? idempotencyKey,
+        bool isReplayLookup,
         CancellationToken cancellationToken
     )
     {
+        // A mutation with operations at the current version finds its replay when it is applied.
         if (
             idempotencyKey is null
             || preconditions.InstanceVersion is null
-            || preconditions.InstanceVersion.Value == currentVersions.InstanceVersion
+            || (
+                !isReplayLookup
+                && preconditions.InstanceVersion.Value == snapshot.Versions.InstanceVersion
+            )
         )
         {
             return null;
@@ -345,20 +362,22 @@ public class InstanceMutationsController(
 
         try
         {
-            InstanceMutationApplyResult replayAdmission =
-                await instanceMutationRepository.TryReplayAdmission(
-                    instanceGuid,
+            InstanceMutationApplyResult committedMutation =
+                await instanceMutationRepository.FindCommittedMutation(
+                    snapshot,
                     preconditions.InstanceVersion.Value,
-                    currentVersions.InstanceVersion,
-                    currentVersions.ProcessStateVersion,
                     idempotencyKey.Value,
                     cancellationToken
                 );
+            if (committedMutation is null)
+            {
+                return null;
+            }
 
             return BuildMutationResponse(
-                replayAdmission.Instance,
-                replayAdmission.CreatedDataElementIds,
-                replayAdmission.CallerResult,
+                committedMutation.Instance,
+                committedMutation.CreatedDataElementIds,
+                committedMutation.CallerResult,
                 replayed: true
             );
         }
@@ -368,7 +387,7 @@ public class InstanceMutationsController(
         }
         catch (RepositoryException exception) when (exception.StatusCodeSuggestion.HasValue)
         {
-            return Problem(RepositoryProblem(exception));
+            return Problem(InstanceProblems.Repository(exception));
         }
     }
 
@@ -691,35 +710,17 @@ public class InstanceMutationsController(
                 exception.CurrentProcessStateVersion
             );
 
-            return (
-                null,
-                new ProblemDetails
-                {
-                    Status = StatusCodes.Status412PreconditionFailed,
-                    Type = "data_element_blob_version_mismatch",
-                    Title = "Data element blob version mismatch",
-                    Detail = exception.Message,
-                }
-            );
+            return (null, InstanceProblems.DataElementBlobVersionMismatch(exception));
         }
         catch (ProcessStatusConflictException exception)
         {
             await CleanupStagedBlobs(blobStaging);
-            return (
-                null,
-                new ProblemDetails
-                {
-                    Detail = exception.Message,
-                    Status = StatusCodes.Status409Conflict,
-                    Title = "Process status conflict",
-                    Type = "process_status_conflict",
-                }
-            );
+            return (null, InstanceProblems.ProcessStatusConflict(exception));
         }
         catch (RepositoryException exception) when (exception.StatusCodeSuggestion.HasValue)
         {
             await CleanupStagedBlobs(blobStaging);
-            return (null, RepositoryProblem(exception));
+            return (null, InstanceProblems.Repository(exception));
         }
         catch (Exception exception)
         {
@@ -1136,7 +1137,7 @@ public class InstanceMutationsController(
                 )
             )
             {
-                return DataElementNotFound(update.DataElementId);
+                return InstanceProblems.DataElementNotFound(update.DataElementId);
             }
 
             (string expectedCurrentBlobVersion, ProblemDetails blobVersionProblem) =
@@ -1208,13 +1209,7 @@ public class InstanceMutationsController(
     {
         if (dataElement.Locked && !dataType.IsTaskBound())
         {
-            return new ProblemDetails
-            {
-                Status = StatusCodes.Status409Conflict,
-                Type = "data_element_locked",
-                Title = "Data element locked",
-                Detail = $"Data element {update.DataElementId} is locked and cannot be updated",
-            };
+            return InstanceProblems.DataElementLocked(update.DataElementId);
         }
 
         return null;
@@ -1313,7 +1308,7 @@ public class InstanceMutationsController(
                 )
             )
             {
-                return DataElementNotFound(delete.DataElementId);
+                return InstanceProblems.DataElementNotFound(delete.DataElementId);
             }
 
             (DataType dataType, ProblemDetails dataTypeProblem) = GetDataType(
@@ -1693,7 +1688,7 @@ public class InstanceMutationsController(
         Guid instanceGuid
     )
     {
-        if (!HasMutationOperations(request))
+        if (!HasMutationOperations(request) && idempotencyKey is null)
         {
             return InvalidMutationRequest(
                 "The mutation request must contain at least one operation."
@@ -1991,19 +1986,7 @@ public class InstanceMutationsController(
                     blobVersionId,
                     application.StorageAccountNumber
                 );
-                return (
-                    null,
-                    null,
-                    0,
-                    default,
-                    new ProblemDetails
-                    {
-                        Status = StatusCodes.Status422UnprocessableEntity,
-                        Type = "empty_file",
-                        Title = "Empty file",
-                        Detail = "Could not process attached file",
-                    }
-                );
+                return (null, null, 0, default, InstanceProblems.EmptyFile());
             }
 
             blobStaging.Track(
@@ -2176,16 +2159,7 @@ public class InstanceMutationsController(
         );
 
         return application is null
-            ? (
-                null,
-                new ProblemDetails
-                {
-                    Status = StatusCodes.Status404NotFound,
-                    Type = "application_not_found",
-                    Title = "Application not found",
-                    Detail = $"Cannot find application {appId} in storage",
-                }
-            )
+            ? (null, InstanceProblems.ApplicationNotFound(appId))
             : (application, null);
     }
 
@@ -2197,16 +2171,7 @@ public class InstanceMutationsController(
         DataType dataTypeDefinition = application.DataTypes.FirstOrDefault(e => e.Id == dataTypeId);
 
         return dataTypeDefinition is null
-            ? (
-                null,
-                new ProblemDetails
-                {
-                    Status = StatusCodes.Status400BadRequest,
-                    Type = "data_type_not_declared",
-                    Title = "Data type not declared",
-                    Detail = "Requested element type is not declared in application metadata",
-                }
-            )
+            ? (null, InstanceProblems.DataTypeNotDeclared())
             : (dataTypeDefinition, null);
     }
 
@@ -2226,18 +2191,6 @@ public class InstanceMutationsController(
             Type = "invalid_multipart_body",
             Title = "Invalid multipart body",
             Detail = detail,
-        };
-
-    private static ProblemDetails RepositoryProblem(RepositoryException exception) =>
-        new() { Status = (int)exception.StatusCodeSuggestion!.Value, Detail = exception.Message };
-
-    private static ProblemDetails DataElementNotFound(Guid dataElementId) =>
-        new()
-        {
-            Status = StatusCodes.Status404NotFound,
-            Type = "data_element_not_found",
-            Title = "Data element not found",
-            Detail = $"Unable to find any data element with id: {dataElementId}.",
         };
 
     private sealed record StagedBlob(

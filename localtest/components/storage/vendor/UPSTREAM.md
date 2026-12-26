@@ -4,8 +4,8 @@
 {
   "repository": "Altinn/altinn-storage",
   "branch": "main",
-  "commit": "2db1d2dd35bc252588d2cf4600977084b13ecba2",
-  "date": "2026-12-04",
+  "commit": "9c257e586e0f1c8825757885d552cfb266beaada",
+  "date": "2026-12-10",
   "paths": [
     "src/Storage",
     "src/DbTools",
@@ -30,7 +30,7 @@
 <!-- vendor-sync:begin pin -->
 
 - Repository: https://github.com/Altinn/altinn-storage
-- Commit: [`2db1d2dd35bc252588d2cf4600977084b13ecba2`](https://github.com/Altinn/altinn-storage/tree/2db1d2dd35bc252588d2cf4600977084b13ecba2) (main, 2026-12-04)
+- Commit: [`9c257e586e0f1c8825757885d552cfb266beaada`](https://github.com/Altinn/altinn-storage/tree/9c257e586e0f1c8825757885d552cfb266beaada) (main, 2026-12-10)
 
 <!-- vendor-sync:end pin -->
 - Copied paths, relative layout preserved: `src/Storage/` (the host, including `Migration/`), `src/DbTools/`
@@ -50,7 +50,7 @@
 
 | File                                             | Lines     | Kind        | First line of the `LOCALTEST` branch                                                         |
 | ------------------------------------------------ | --------- | ----------- | -------------------------------------------------------------------------------------------- |
-| `src/Storage/Controllers/InstancesController.cs` | 1553-1559 | replacement | `string host = $"{Request.Scheme}://{Request.Host}";`                                        |
+| `src/Storage/Controllers/InstancesController.cs` | 1643-1649 | replacement | `string host = $"{Request.Scheme}://{Request.Host}";`                                        |
 | `src/Storage/Program.cs`                         | 66-71     | addition    | `global::Localtest.Shared.ServiceDiscovery.LocaltestServiceDiscovery....`                    |
 | `src/Storage/Program.cs`                         | 83-85     | addition    | `Altinn.Platform.Storage.Localtest.LocaltestStorageExtensions.AddLocaltestStorage(builder);` |
 | `src/Storage/Program.cs`                         | 138-142   | replacement | `Altinn.Platform.Storage.Localtest.LocaltestStorageExtensions.AddLocaltestConfiguration(...` |
