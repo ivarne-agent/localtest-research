@@ -1,0 +1,86 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "An employer the registry does not know shows the app's message and stops the submit",
+  "app": "ttd/expression-validation-test",
+  "steps": [
+    {
+      "type": "fake",
+      "service": "employer-registry",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/employers/*",
+          "respond": {
+            "status": 404
+          }
+        }
+      ]
+    },
+    {
+      "type": "fake",
+      "service": "receiver",
+      "routes": []
+    },
+    {
+      "type": "fake",
+      "service": "audit",
+      "routes": []
+    },
+    {
+      "type": "signIn",
+      "userId": 1337
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "skjema": {
+          "root": {
+            "fornavn": "Kari",
+            "etternavn": "Nordmann",
+            "alder": 42,
+            "kjonn": "2",
+            "epost": "kari@altinn.no",
+            "telefonnummer": 91234567,
+            "bosted": "0301",
+            "arbeidserfaring": [
+              {
+                "arbeidsgiver": "Ukjent AS",
+                "fra": "2019-01-01",
+                "til": "2023-06-30",
+                "stilling": "Utvikler",
+                "beskrivelse": "Saksbehandling"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "validation": {
+          "skjema": {
+            "root.arbeidserfaring[0].arbeidsgiver": "Fant ikke 'Ukjent AS' i arbeidsgiverregisteret"
+          }
+        },
+        "cannotSubmit": true
+      }
+    },
+    {
+      "type": "expect",
+      "requests": [
+        {
+          "service": "employer-registry",
+          "method": "GET",
+          "path": "/employers/Ukjent AS"
+        },
+        {
+          "service": "receiver",
+          "count": 0
+        },
+        {
+          "service": "audit",
+          "count": 0
+        }
+      ]
+    }
+  ]
+}

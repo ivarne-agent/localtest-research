@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The fakes on their own, for the prototype and for a runner that wants them outside the front door. The sources
+       are ../Fakes/, which the front door can compile in the same way (a Compile Include and MapLocaltestFakes). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>Localtest.Fakes</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Fakes/*.cs" Link="Fakes/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

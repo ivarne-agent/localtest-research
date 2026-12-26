@@ -1,0 +1,10 @@
+{
+  "$schema": "../schema/fakes.schema.json#/$defs/appDeclaration",
+  "settings": {
+    "EmployerRegistry:BaseUrl": "{{fake:employer-registry}}",
+    "Receiver:BaseUrl": "{{fake:receiver}}"
+  },
+  "redirects": {
+    "https://audit.example.invalid/": "{{fake:audit}}"
+  }
+}

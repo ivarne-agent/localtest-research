@@ -1,0 +1,47 @@
+{
+  "description": "The matching rules every implementation shares: the fake's routes (C#, FakeRoute) and a runner's check of expect.requests (TypeScript fakes.ts, a later C# runner).",
+  "paths": [
+    { "pattern": "/**", "path": "/", "matches": true },
+    { "pattern": "/**", "path": "/a/b/c", "matches": true },
+    { "pattern": "/employers/**", "path": "/employers", "matches": true },
+    { "pattern": "/employers/*", "path": "/employers/Digdir", "matches": true },
+    { "pattern": "/employers/*", "path": "/employers/Digdir/x", "matches": false },
+    { "pattern": "/employers/*", "path": "/employers", "matches": false },
+    { "pattern": "/employers/Digdir AS", "path": "/employers/Digdir%20AS", "matches": true },
+    { "pattern": "/employers/digdir", "path": "/employers/Digdir", "matches": false },
+    { "pattern": "/sites/*.json", "path": "/sites/42.json", "matches": true },
+    { "pattern": "/sites/*.json", "path": "/sites/42.xml", "matches": false },
+    { "pattern": "/a/b", "path": "/a/b/", "matches": false },
+    { "pattern": "/x/*", "path": "/x/a%2Fb", "matches": true }
+  ],
+  "bodies": [
+    { "expected": { "a": 1 }, "actual": { "a": 1, "b": 2 }, "contains": true },
+    { "expected": { "a": { "b": "x" } }, "actual": { "a": { "b": "x", "c": 1 } }, "contains": true },
+    { "expected": { "a": 1 }, "actual": { "a": "1" }, "contains": false },
+    { "expected": ["Digdir"], "actual": ["Digdir"], "contains": true },
+    { "expected": ["Digdir"], "actual": ["Digdir", "Skatt"], "contains": false },
+    { "expected": [{ "n": 1 }], "actual": [{ "n": 1, "m": 2 }], "contains": true },
+    { "expected": { "a": null }, "actual": { "a": null }, "contains": true },
+    { "expected": { "a": null }, "actual": {}, "contains": false },
+    { "expected": 1.5, "actual": 1.5, "contains": true }
+  ],
+  "requests": {
+    "recorded": [
+      { "at": "", "service": "employer-registry", "method": "GET", "path": "/employers/Digdir", "query": {}, "headers": {}, "matched": true, "route": 0, "status": 200 },
+      { "at": "", "service": "receiver", "method": "POST", "path": "/submissions", "query": {}, "headers": { "authorization": "Bearer x" }, "body": { "name": "Ola Nordmann", "employers": ["Digdir"] }, "tokenClaims": { "scope": "ttd:fakes.receiver", "iss": "x" }, "matched": true, "route": 0, "status": 202 },
+      { "at": "", "service": "employer-registry", "method": "GET", "path": "/employers/Ukjent%20AS", "query": { "x": "1" }, "headers": {}, "matched": false, "route": null, "status": 501 }
+    ],
+    "cases": [
+      { "expect": { "service": "employer-registry", "method": "GET", "path": "/employers/Digdir" }, "ok": true },
+      { "expect": { "service": "employer-registry", "path": "/employers/*", "count": 2 }, "ok": true },
+      { "expect": { "service": "employer-registry", "path": "/employers/Ukjent AS", "query": { "x": "1" } }, "ok": true },
+      { "expect": { "service": "employer-registry", "method": "POST" }, "ok": false },
+      { "expect": { "service": "receiver", "body": { "employers": ["Digdir"] }, "tokenClaims": { "scope": "ttd:fakes.receiver" }, "count": 1 }, "ok": true },
+      { "expect": { "service": "receiver", "tokenClaims": { "scope": "ttd:other" } }, "ok": false },
+      { "expect": { "service": "receiver", "headers": { "Authorization": "Bearer x" } }, "ok": true },
+      { "expect": { "service": "other", "count": 0 }, "ok": true },
+      { "expect": { "service": "receiver", "count": 0 }, "ok": false }
+    ],
+    "unmatched": 1
+  }
+}
