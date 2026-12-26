@@ -561,6 +561,8 @@ process ends and the PDF holds the name and the employer.
   disableNormalization: true })`, join items with `''` and a newline after `hasEOL`, and in `contains` let a
   private-use character in the PDF match any one expected character (or map U+E050 to `l`, which covers only Inter
   `cv05`). Owned by the `browser-tests-apps` branch.
+- **The "403 right after start" of the downloaded-app runs is task 76:** not a race but app test data that gives a seed
+  organisation number another party; the runners' provisioning wait is enough, no extra wait in the library.
 - **Stubbed, never run:** the v8 driver (`ts/src/drivers/v8.ts`, marked `v8 compatibility`, never run against an app-lib
   8 app), the `action` step (`sign`, `confirm`, `reject`, server actions), the `fill` and `click` escape hatches.
 - **Not wired into the runners (goal 2):** a `studioctl app test` and an Aspire resource running the same image; what
