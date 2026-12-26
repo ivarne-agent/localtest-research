@@ -1,7 +1,7 @@
 # Storage: upstreaming
 
 - Upstream: [Altinn/altinn-storage](https://github.com/Altinn/altinn-storage)
-- Pin: `2db1d2d` (main, 2026-12-04), [`../components/storage/vendor/UPSTREAM.md`](../components/storage/vendor/UPSTREAM.md)
+- Pin: `9c257e5` (main, 2026-12-10), [`../components/storage/vendor/UPSTREAM.md`](../components/storage/vendor/UPSTREAM.md)
 - Group: none
 - Reminders: none.
 - Open pull requests from localtest: #1173 and #1178 (items below). Merged: #1175 (2026-11-25, the OTLP item below)

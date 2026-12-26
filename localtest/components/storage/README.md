@@ -131,7 +131,7 @@ run). The roles' passwords come from the Postgres container's environment (`PLAT
 `__StorageDbPwd`, both from the runner's password file, named in the manifest (`{{password:<role>}}`); the script fails
 when one is missing. Postgres runs init scripts on an empty
 volume only. Storage
-runs the production Yuniql migrations (`Migration/v0.00` … `v0.38`) itself at startup with the admin connection; a
+runs the production Yuniql migrations (`Migration/v0.00` … `v0.40`; `v0.40` came with the sync to `9c257e5`, altinn-storage#1251's lookup function) itself at startup with the admin connection; a
 fresh database is migrated in about a second.
 
 ## In the stack
@@ -150,7 +150,7 @@ routes start with `/storage/api/v1/`); see [`../../CONVENTIONS.md`](../../CONVEN
 The `Dockerfile` follows the upstream one line for line, so the image is what production runs apart from the lines
 marked `localtest:`:
 
-- Same pinned `sdk:10.0-resolute` and `aspnet:10.0-resolute-chiseled-extra` images, the same DbTools build (it
+- Same pinned `sdk:11.0.101-resolute` and `aspnet:11.0.1-resolute-chiseled-extra` images (digests in both files), the same DbTools build (it
   regenerates the latest migration's `01-functions-and-procedures.sql` during publish) and the `Migration/` copy from
   the build stage, `USER $APP_UID` (1654).
 - `localtest:` the sources keep the component layout under `/src` (the overrides need `vendor/` next to them),
