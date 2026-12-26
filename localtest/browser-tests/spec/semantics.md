@@ -20,6 +20,8 @@ without the indices (`root.arbeidserfaring.stilling`), the form layouts bind.
    and the rest are skipped. On failure the runner keeps a screenshot and a trace.
 3. The **origin** of the stack is given to the runner (or discovered from the runner that started it). Apps are at
    `<origin>/<org>/<app>`. Nothing in a test names a host or port.
+   **The runner starts the app** ([The app](#the-app)) before the test's first step, with the environment its
+   [fakes](#fakes) need, unless it is told to test an app that runs already.
 4. The runner reads the app's metadata from the running app (`/api/v1/applicationmetadata`) and chooses the
    **driver** by the app-lib major in `altinnNugetVersion`. Layouts come from the app checkout when one is given
    (`ui/<taskId>/` in v9; `ui/layout-sets.json` in v8), else from the running app (`/api/layouts/<set>`,
@@ -122,6 +124,14 @@ sends, the latest when there are several; `state`, `amount` in the minor unit, `
 as a subset document; fixture `payment.json`). The fake's store is shared by every app and test on the stack, so a test
 matches on its instance and never counts or clears payments.
 
+### fake
+
+Adds or replaces routes of the fake `name`, which the test's top-level `fakes` must declare, from this step on; a route
+whose value is `null` is removed. The other routes, the other fakes and the requests recorded so far stay. Routes and
+responses are as in [Fakes](#fakes); a response file is read when the step runs (a missing file fails the step). A
+runner checks before the app starts that every `fake` step names a declared fake and that its route keys and files are
+valid, and refuses the test file otherwise, as for a schema error.
+
 ### fill and click (escape hatches)
 
 Address one component by its `id` (inside a repeating group the indexed id, `child-0`, `child-1-0`), in `task` or the
@@ -129,6 +139,103 @@ current task. The component's page is found from the layouts; the component must
 value as the data-driven fill would for that component type; `click` clicks the button the component renders, then
 checks `expect.process` and `expect.text`. Neither updates the supplied documents: a later stored check does not know
 about them (use `expect.stored`).
+
+## The app
+
+The runner starts the app under test and stops it, so that it can set the app's environment for the test's fakes
+(the owner, 2026-12-26: "The test runner should be responsible for starting the app, so it can easily set the
+environment variable if it is declared outside of the steps"). It starts it the way the stack runs apps, never in a way
+of its own: under studioctl, `studioctl run -p <app checkout> -d` (process mode by default, container mode on request,
+`--runtime-version` when asked), with each environment variable as `--env KEY=VALUE`, which wins over the shell and
+over studioctl's defaults in both modes. studioctl decides ports, the front door's registration and the v8 or v9 setup;
+`run -d` returns once the front door lists the app.
+
+- **One model for every test.** The runner starts the app also for a test without fakes (with no extra variables).
+- **Restart when the environment changes.** Tests run in file order; before each, the runner compares the environment
+  the test needs (each fake's variable and value) with the one the app runs with. The same: the app keeps running (a
+  test cannot rely on a fresh app). Different, or another app: the app is stopped (`studioctl stop -p <checkout>`)
+  and started again with the new environment (without building it again).
+- **An app the run did not start.** If the app answers (`GET <origin>/<org>/<app>/api/v1/applicationmetadata` is 200)
+  before the runner's first start, the runner cannot set its environment and refuses it with what to do (stop it, or
+  test it as it runs). Told to test the running app instead, the runner does not start or stop it, and each test that
+  declares fakes fails with a message that says its variables cannot be set.
+- **Stopping.** The runner stops the app it started at the end of the run and when it is interrupted.
+- **One checkout per run.** A test for an app other than the checkout's fails without running.
+
+Under Aspire the AppHost starts the app, so a runner cannot. The equivalent would be the AppHost doing what the runner
+does: start the fakes (the runner image as a container resource on the AppHost's network, or the runner's fake server
+alone) and give the app resource each fake's variable (`WithEnvironment`), per test file, which means a resource per
+set of variables or an AppHost that restarts the app; not built (goal 2: README, "Not wired into the runners yet").
+
+## Fakes
+
+Some apps call external HTTP services (a registry, the service owner's receiving system). A test declares fakes of
+them at the top of the file, outside the steps (the owner, 2026-12-26: "Just an environment variable that points to a
+url accesible from the running app that returns static files or inline json?"; "Steps can later declare what the
+response for a particular request should be. The built in assertions should verify that no undeclared url has been
+called on the fake server"; "I think I would favor a solution where the test runner hosts the fake apis on the
+container network").
+
+```json
+"fakes": {
+  "skatt": {
+    "env": "SkattClient__BaseUrl",
+    "routes": {
+      "GET /api/v1/person/*": { "file": "fakes/person.json" },
+      "POST /api/v1/innsending": { "status": 202, "json": { "id": "abc" } }
+    }
+  }
+}
+```
+
+- **The fake's base URL** is `<fakes address>/<name>/`, with the trailing slash, so that a client that joins relative
+  paths keeps the name (a client that requests a root-relative path, `/api/…`, drops it and reaches no fake: the
+  request is undeclared). The app is started with `env` set to it. `env` is the app's configuration key as an
+  environment variable (`Section__Key`); an environment variable wins over the app's `appsettings*.json` in app-lib 8
+  and 9. Two fakes of one test cannot set the same variable.
+- **Routes** are keyed `METHOD /path`: one of `GET POST PUT PATCH DELETE HEAD OPTIONS`, one space, a path below the
+  fake's base starting with `/`. In the path `*` matches any characters except `/`, `**` any characters. A request
+  matches a route with its method and a pattern that matches its path below the base, without the query and
+  percent-decoded per segment (`/employers/Ukjent%20AS` matches `/employers/Ukjent AS` and `/employers/*`).
+  **Precedence**, when several match: a path without wildcards first; then the pattern with more characters that are
+  not wildcards; then the route added or replaced last (a `fake` step's, over the declaration's).
+- **Responses**: `status` (default 200), `headers` (names compared without case), and the body: `file` (relative to
+  the test file's folder; content type from the extension: `.json` application/json, `.xml` application/xml, `.txt`,
+  `.html`, `.csv` as text with charset utf-8, `.pdf`, `.png`, `.jpg`/`.jpeg`, `.gif`, `.svg`, otherwise
+  application/octet-stream), or `json` (any JSON value, `null` included; application/json), or neither (an empty
+  body). `contentType` overrides the content type; a `content-type` in `headers` overrides both. `file` and `json`
+  together are invalid.
+- **Undeclared requests fail the test** (always on, no opt-out): a request to a fake that no route matches, or to a
+  name no fake has, is answered `501` with an RFC 9457 problem (`application/problem+json`) whose `detail` names the
+  method and the path, and is recorded. After the steps, also when a step failed, a test with any such request fails,
+  listing each as `METHOD <fake>/<path> -> 501`. 501 rather than 404 so that an app does not take it for a domain
+  answer ("no such person") and carry on.
+- **Recorded requests.** The runner records every request to a fake during the test: the fake, the method, the path
+  below the base with the query, the headers (names in lower case), the body as text (cut at 1 MiB), the route that
+  answered (or none) and the status. They are the basis of a later `expect.requests` assertion; there is none yet.
+- **State is per test.** Each test starts with exactly its own declaration's routes and no recorded requests. A
+  request that arrives while no test runs is answered `501` and reported as a note at the end of the run.
+
+Fixtures: `fakes.json` (matching, precedence, responses, `fake` steps, undeclared requests, the app's environment).
+
+### Where the fakes are served
+
+The runner serves the fakes itself, from one HTTP server for the whole run, and starts the app with the address the
+app can reach. That address depends on where the runner and the app run:
+
+| Runner | App | The fakes listen on | The app is given |
+| --- | --- | --- | --- |
+| On the host | A process on the host (studioctl's default) | `127.0.0.1`, a free port | `http://<public host>:<port>/<name>/` |
+| On the host | A container on the stack's network (`--mode container`) | every interface, a free port | the same: the public host is mapped to the host gateway in the app container |
+| In its container on the stack's network, with a network alias | A container on the stack's network | the container's port (any) | `http://<alias>:<port>/<name>/` |
+| In its container, publishing the port on a free host loopback port | A process on the host | the container's port, published on `127.0.0.1:<free>` | `http://<public host>:<published port>/<name>/` |
+
+The rule for the default: the app reaches the platform at the stack's public host (`local.altinn.cloud` by default),
+on the host and in an app container alike (there that name resolves to the host gateway, where the front door
+publishes the public port), so the fakes are on that host at their own port; the port is free (goal 5). A runner's
+options set the listen address and the address given to the app for the other rows. The runner can start the app only
+where studioctl runs (the host), which is why the runner on the host is the case built and verified; the README says
+which rows were run.
 
 ## Documents
 

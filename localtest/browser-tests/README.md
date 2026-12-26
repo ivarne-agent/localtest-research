@@ -66,6 +66,7 @@ The full rules are in [`spec/semantics.md`](spec/semantics.md); in short:
 | `data`        | On `task` (the process must be there): for each `dataTypeId` in `data`, a form data type's document (inline partial JSON, merged over earlier steps, or a path to an `.xml`/`.json` file) is filled into the form; an attachment data type's files are uploaded. Then checks that the stored data equals everything supplied so far (or `expect.stored`), `expect.cannotSubmit`, `expect.validation`, `expect.text`, and with `submit: true` submits and waits for the process to move (`expect.process`). |
 | `action`      | Clicks the button for a process action or server action (`sign`, `confirm`, `reject`, a custom action) on `task`; `pay` with `outcome` (`paid`, `cancelled`, `declined`) acts as the payer on the stack's Nets Easy fake; `expect.process`, `expect.text`.                                                                                                                                              |
 | `expect`      | Assertions only: `process`, `stored` (subset), `storedExact` (exhaustive), `attachments`, `pdf` (`dataTypeId`, `contains`), `text`, `payment` (the instance's payment at the Nets fake: `state`, `amount`, `currency`, `orderLines`).                                                                                                                                                                                                     |
+| `fake`        | Adds, replaces (or with `null` removes) routes of a fake the test declares at the top, from this step on ([Fakes](#fakes-of-external-services)).                                                                                                                                                  |
 | `fill`        | Escape hatch: sets a value on one component by id (`child-0` in a group row), for what the data-driven fill cannot reach.                                                                                                                                                                         |
 | `click`       | Escape hatch: clicks the button of one component by id; `expect.process`, `expect.text`.                                                                                                                                                                                                          |
 
@@ -89,19 +90,29 @@ Points worth knowing:
 
 ## Run it
 
-Start the stack and the app (`studioctl env up`, `studioctl run`, with `AppSettings__AppFrontendAssetBaseUrl` for an app
-built from source as above; or an Aspire AppHost), then from `ts/`:
+Start the stack (`studioctl env up -r localtest-v2`, or an Aspire AppHost for `--app-running` below). **The runner
+starts the app** with studioctl and stops it at the end, so it can give the app the environment a test's
+[fakes](#fakes-of-external-services) need; leave the app stopped. From `ts/`:
 
 ```sh
 npm ci
 node src/cli.ts run ../tests/ttd/expression-validation-test \
-  --app-dir ~/code/altinn-studio/src/test/apps/expression-validation-test
+  --app-dir ~/code/altinn-studio/src/test/apps/expression-validation-test --runtime-version 9 \
+  --app-env AppSettings__AppFrontendAssetBaseUrl=https://altinn.studio/designer/app-dist/9.0.0-preview.20
 ```
 
 | Option                     | Meaning                                                                                                                                                                                       |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--app-dir <checkout>`     | The app checkout: the runner starts the app from it (`studioctl run -p <checkout> -d`), reads the layouts from it, and regenerates the per-app schema from it. Required unless `--app-running`. |
+| `--app-mode process\|container` | studioctl's run mode (default `process`).                                                                                                                                            |
+| `--app-image <tag>`        | Container mode: run this prebuilt image of the app (`--image-tag`, `--skip-build`) instead of building one.                                                                                     |
+| `--runtime-version <N>`    | Passed to `studioctl run`, for an app whose files don't show its library version (the in-repo test apps: `9`).                                                                                 |
+| `--app-env KEY=VALUE`      | An extra variable for the app on every start (`studioctl run --env`), such as the frontend base URL above; a fake's variable wins over it.                                                     |
+| `--app-startup-timeout <s>`| `studioctl run --startup-timeout`.                                                                                                                                                            |
+| `--app-running`            | Test the app that runs already, as before the runner started apps: the runner neither starts nor stops it, `--app-dir` is optional (without it the layouts come from the running app's API), and a test that declares fakes fails. |
+| `--fakes-listen host:port` | Where the fakes listen (default `127.0.0.1:0`, or `0.0.0.0:0` with `--app-mode container`; port 0 is a free port).                                                                           |
+| `--fakes-url <url>`        | The address the app is given for the fakes (default `http://<the origin's host>:<the fakes' port>`). See [where the fakes are served](spec/semantics.md#where-the-fakes-are-served).          |
 | `--base-url <origin>`      | The stack's public origin. Without it: `LOCALTEST_ORIGIN`, else `studioctl env status -json` (the studioctl in `STUDIOCTL`, else on `PATH`, with its `STUDIOCTL_HOME`). Under Aspire pass it. |
-| `--app-dir <checkout>`     | The app checkout: layouts are read from it, and the per-app schema is regenerated from it. Without it the layouts come from the running app's API.                                            |
 | `--frontend-version <v>`   | Load the published app frontend `<v>` from app-dist (`?frontendVersion=`), for apps that do not bundle it: the in-repo test apps built from source serve none.                                  |
 | `--driver v9\|v8`          | Override the driver chosen from the app's `altinnNugetVersion`.                                                                                                                              |
 | `--timeout <s>`            | Per wait (saving, process, PDF), default 30.                                                                                                                                                  |
@@ -111,11 +122,12 @@ node src/cli.ts run ../tests/ttd/expression-validation-test \
 | `--browser-path`, `--headed` | A Chromium to use (default `CHROME_PATH`, else Playwright's); show the browser.                                                                                                             |
 | `--ignore-https-errors`    | Accept any certificate in the browser, behind a TLS-intercepting proxy whose CA the browser lacks.                                                                                           |
 
-Output is a line per step (`ok`/`FAIL`/`skip`, the time, notes such as fields that were not filled), a summary, and
-exit code 0 when every test passed, 1 when one failed, 2 on a usage or setup error. The runner does not care which
-runner started the stack: it needs only the origin.
+The studioctl is `STUDIOCTL`, else the one on `PATH`; it needs `run --env` (the localtest-v2 build of this repository).
+The app keeps running between tests that need the same environment and is restarted (without a rebuild) when the next
+test's fakes need other variables ([The app](spec/semantics.md#the-app)). An app that already runs when the run starts
+is refused, because its environment cannot be set: stop it (`studioctl stop -p <checkout>`) or pass `--app-running`.
 
-After `studioctl run` the tests need no wait of their own: it returns only once the front door lists the app as
+After `studioctl run` (the runner's, or yours with `--app-running`) the tests need no wait of their own: it returns only once the front door lists the app as
 provisioned (`GET localtest/api/apps`). An Aspire app resource turns healthy first and is provisioned on that event, so
 a job that starts the tests when the resource is healthy waits for the `altinn.provisioning` property, or for that
 listing, too (a few seconds; until then sign-in of the app's own test users answers `404`). When an instantiation is
@@ -123,14 +135,75 @@ refused (`403`), the failing step says what the stack knows (`src/diagnose.ts`):
 warnings, the Register's warnings and conflicts for the app's test data, and the PDP's decision for `instantiate` from
 `authorization/api/localtest/decision`. A `403` that stays is not a race (task 76).
 
-### Without Node: the container
+Output is a line per step (`ok`/`FAIL`/`skip`, the time, notes such as fields that were not filled), a `fakes` line
+when the test's fakes got requests, a summary, and exit code 0 when every test passed, 1 when one failed, 2 on a usage
+or setup error.
+
+## Fakes of external services
+
+An app that calls an external HTTP service through a configurable base URL is tested against a fake the test
+declares, at the top of the file (the owner's requirements of 2026-12-26 are quoted in
+[`spec/semantics.md`](spec/semantics.md#fakes)):
+
+```json
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "The registry is down, then answers",
+  "app": "ttd/expression-validation-test",
+  "fakes": {
+    "employer-registry": {
+      "env": "EmployerRegistry__BaseUrl",
+      "routes": { "GET /employers/*": { "status": 503 } }
+    },
+    "receiver": {
+      "env": "Receiver__BaseUrl",
+      "routes": { "POST /submissions": { "status": 202, "file": "files/receipt.json" } }
+    }
+  },
+  "steps": [
+    { "type": "signIn", "userId": 1337 },
+    { "type": "data", "task": "Task_1", "data": { "skjema": { "root": { "arbeidserfaring": [{ "arbeidsgiver": "Digdir" }] } } },
+      "expect": { "validation": { "skjema": { "root.arbeidserfaring[0].arbeidsgiver": "Arbeidsgiverregisteret svarer ikke (503)" } }, "cannotSubmit": true } },
+    { "type": "fake", "name": "employer-registry", "routes": { "GET /employers/*": { "json": { "name": "Digdir", "active": true } } } },
+    { "type": "data", "task": "Task_1", "data": { "skjema": { "root": { "arbeidserfaring": [{ "stilling": "Utvikler" }] } } },
+      "expect": { "validation": {} }, "submit": true }
+  ]
+}
+```
+
+- **The runner serves the fakes** from its own process on a free port, and starts the app with each fake's `env`
+  set to `<fakes address>/<name>/`: here `EmployerRegistry__BaseUrl=http://local.altinn.cloud:<port>/employer-registry/`.
+- **Routes**: `METHOD /path` below the fake's base, with `*` (within a segment) and `**` (across); an exact path wins,
+  then the more literal pattern, then the route set last. **Responses**: a static file (relative to the test file,
+  content type from the extension) or inline `json`, with optional `status`, `headers` and `contentType`.
+- **A `fake` step** adds or replaces routes from that point on; `null` removes one.
+- **Always on: a request no route answers fails the test.** The fake answers it `501` with a problem naming the method
+  and path, the steps go on, and the test fails at the end with the list:
+  `FAIL fakes  the app made 1 request(s) the test's fakes do not declare: GET employer-registry/employers/Ukjent AS -> 501`.
+- Every request is recorded (method, path, headers, body, route, status) for a later `expect.requests`; there is no
+  such assertion yet.
+- Not covered: hard-coded hosts in the app's code (no redirect), stateful protocols (eFormidling, Fiks), https to the
+  fake, and an app that joins root-relative paths onto its base (`/api/…` drops the fake's name: such a request is
+  undeclared). Nets Easy has the front door's own fake, which every app gets.
+
+A worked example with a patched public test app: [`fakes/example/`](fakes/example/README.md). The survey of what real
+apps call, and the earlier prototype this replaced: [`fakes/README.md`](fakes/README.md).
+
+**Where the fakes are reachable from** depends on where the runner and the app run; the table is in
+[`spec/semantics.md`](spec/semantics.md#where-the-fakes-are-served). Built and run: the runner on the host (Node) with
+the app as a process and as a container. The runner in its image cannot start the app (studioctl, the app's build tools
+and the container socket are on the host), so in the image only `--app-running` works today, and with it no fakes; see
+[Not wired into the runners yet](#not-wired-into-the-runners-yet) for the way to give the image fakes.
+
+## Without Node: the container
 
 ```sh
 podman build -t localtest-browser-tests localtest/browser-tests     # or docker build
 ```
 
 The image is Playwright's official image (Node and Chromium, multi-arch) with the runner; mount the tests and the app.
-The stack's host names resolve to 127.0.0.1 on the host, which inside a container is the container itself, so either
+It has no studioctl, so it cannot start the app: start the app on the host (`studioctl run -d`) and pass
+`--app-running`; tests that declare fakes then fail ([Fakes](#fakes-of-external-services)). The stack's host names resolve to 127.0.0.1 on the host, which inside a container is the container itself, so either
 share the host's network:
 
 ```sh
@@ -138,7 +211,7 @@ podman run --rm --network host \
   -v "$PWD/localtest/browser-tests/tests:/work/tests" \
   -v "$HOME/code/altinn-studio/src/test/apps/expression-validation-test:/work/app:ro" \
   -v "$PWD/test-results:/results" \
-  localtest-browser-tests run tests/ttd/expression-validation-test --app-dir app \
+  localtest-browser-tests run tests/ttd/expression-validation-test --app-running --app-dir app \
   --base-url http://local.altinn.cloud:8000 --frontend-version 9.0.0-preview.20 --artifacts /results
 ```
 
@@ -147,10 +220,11 @@ or join the stack's network and map the host names to the host, as the stack's o
 ```sh
 podman run --rm --network localtest-v2_network \
   --add-host local.altinn.cloud:host-gateway --add-host app-frontend.local.altinn.cloud:host-gateway \
-  -v … (as above) localtest-browser-tests run … --base-url http://local.altinn.cloud:8000
+  -v … (as above) localtest-browser-tests run … --app-running --base-url http://local.altinn.cloud:8000
 ```
 
-Both were run on Podman 5.7 (rootful, arm64) against a studioctl stack on 2026-12-26 with the same results as Node.
+Both were run on Podman 5.7 (rootful, arm64) against a studioctl stack on 2026-12-26 with the same results as Node
+(before `--app-running` existed, when the runner never started the app).
 Behind a TLS-intercepting proxy (this sandbox) the image's Chromium does not trust the proxy's CA, so the frontend
 from altinn.studio does not load; `--ignore-https-errors` lets it (a local test tool; leave it off elsewhere). On
 Docker Desktop (macOS, Windows) `--network host` is not expected to reach the host's loopback; the second form with
@@ -222,7 +296,19 @@ Goal 2 asks for both runners to offer the same thing. Neither does yet; what it 
 
 - **studioctl**: a `studioctl app test [paths]` that knows the origin and the app directory already (it ran the app),
   and runs the image (`podman run --network host … --base-url <origin> --app-dir /work/app`) or a local Node, with the
-  image pinned in the manifest's tooling section rather than the stack's `containers`.
+  image pinned in the manifest's tooling section rather than the stack's `containers`. With fakes it is also what lets
+  the image serve them, since the image cannot start the app: studioctl starts the runner container on the stack's
+  network (`localtest-v2_network`, the network studioctl's `localtestv2.Network` names) with an alias such as
+  `browser-tests` and `--fakes-listen 0.0.0.0:8080 --fakes-url http://browser-tests:8080`, and starts the app itself
+  with the fakes' variables per set of tests that need the same variables (`run --mode container`; for a process app,
+  `-p 127.0.0.1::8080` on the runner container and the published port in the variables), running the runner with
+  `--app-running` once per set. That is the runner's start-and-restart logic moved into Go, and the `fakes` read from
+  the test files there; not built.
 - **Aspire**: a resource in the AppHost (`builder.AddAltinnBrowserTests(app, "tests/")`) that runs the same image as a
   container after the app is healthy, with the origin from the front door's endpoint and the app's project folder
-  mounted, and its exit code and log in the dashboard.
+  mounted, and its exit code and log in the dashboard. With fakes: the AppHost starts the app, so the package would
+  read the tests' `fakes`, run the runner container on Aspire's network with an endpoint for the fakes, and give the
+  app each variable from that endpoint (`WithEnvironment(env, ReferenceExpression)`; a process app gets the
+  endpoint's localhost address, as for the front door), with `--app-running`; tests whose variables differ need
+  separate app resources or an app restart between them. Nothing here makes that harder: the variables are plain
+  environment, the fakes' address is an option, and the fake's behaviour is in the spec.
