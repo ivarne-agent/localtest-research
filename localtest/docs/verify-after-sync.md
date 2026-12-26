@@ -316,7 +316,7 @@ ls "$STUDIOCTL_HOME/data/infra/localtest-v2/telemetry" 2>&1   # No such file or 
 - Memory: the five containers about 0.64 GB by `podman stats` (Postgres 249 MB, Storage 148, the engine 128,
   `otel-files` 81, the front door 33).
 
-Also useful in minimal mode: `localtest/smoke-test.sh` (one check per emulated service and the platform proxy's emulated route; 100 `ok` since task 71, 95 before, and the one known
+Also useful in minimal mode: `localtest/smoke-test.sh` (one check per emulated service and the platform proxy's emulated route; 103 `ok` since the service owner checks (task 71, 2026-12-26; 100 with the route alone, 95 before), and the one known
 `FAIL`, 6.1, on 2026-10-27) and
 `components/register/smoke-test.sh http://local.altinn.cloud:8000` (the emulated Register).
 
@@ -356,7 +356,7 @@ if memory is short. `--with everything --with monitoring` was 27 containers with
 
 | Group (`env up -r localtest-v2 …`) | Suites, from `$L`                                                                                                                                                                                                                                                      | Last recorded result                                                                                                                                                                                   |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| none (default)                     | `components/{authentication,authorization,events,notifications,platform-proxy,profile,resource-registry}/smoke-test.sh` (platform-proxy's starts a second proxy container and a capture server on the host for its last checks; needs podman and python3), `components/register/smoke-test.sh http://local.altinn.cloud:8000`, `components/dialogporten-adapter/smoke-test.sh --off`, `components/shared/smoke-test.sh` | authentication 43 (2026-12-25, the ID-porten exchange fix; 41 with `dialogporten` before it), authorization 39 (2026-12-06, with the instance check through `process/authinfo`), events 37 (2026-12-25), platform-proxy 19 (task 71, 2026-12-25), notifications 64, profile 52, resource registry 43, register 15, adapter `--off` 7, shared "all ok" |
+| none (default)                     | `components/{authentication,authorization,events,notifications,platform-proxy,profile,resource-registry}/smoke-test.sh` (platform-proxy's starts a second proxy container and a capture server on the host for its last checks; needs podman and python3), `components/register/smoke-test.sh http://local.altinn.cloud:8000`, `components/dialogporten-adapter/smoke-test.sh --off`, `components/shared/smoke-test.sh` | authentication 43 (2026-12-25, the ID-porten exchange fix; 41 with `dialogporten` before it), authorization 39 (2026-12-06, with the instance check through `process/authinfo`), events 37 (2026-12-25), platform-proxy 22 (task 71, 2026-12-26: the service owner read from the stack, an app event accepted, the problem for another org), notifications 64, profile 52, resource registry 43, register 15, adapter `--off` 7, shared "all ok" |
 | `--with dialogporten`              | `components/dialogporten-adapter/smoke-test.sh` **before** `components/dialogporten/smoke-test.sh` (6.7)                                                                                                                                                               | adapter 39, dialogporten 60                                                                                                                                                                            |
 | `--with correspondence`            | `components/correspondence/smoke-test.sh` (`CORRESPONDENCE_RESTART=1` adds the restart)                                                                                                                                                                                | 79 (task 65, 2026-10-29: `--with correspondence` alone, 17 containers)                                                                                                                                 |
 | `--with receipt`                   | `components/receipt/smoke-test.sh`                                                                                                                                                                                                                                     | 27                                                                                                                                                                                                     |
@@ -439,6 +439,12 @@ with the app's, `localtest`'s and `storage`'s spans, its id and span counts prin
 monitoring group, and an `info` line showing that the caller's own trace holds only the front door's spans: app-lib
 starts a trace of its own for each request it receives, so that is expected, not a failure. Stop the app before the
 smoke suites (6.6).
+
+**Another service owner** (task 71): `"$S" env up -r localtest-v2 --service-owner digdir` (a running stack keeps its
+service owner unless the flag names another; `env status` shows it), then `components/platform-proxy/smoke-test.sh`
+(it reads the owner from `GET localtest/api/routes`; 22 `ok` for `digdir` on 2026-12-26: the token's `iss` `digdir`,
+an app event accepted by Events) and an app of `digdir` to an instance; a `ttd` app's `studioctl run` fails with the
+message naming both orgs and `--service-owner ttd`. Go back with `--service-owner ttd` before the other levels.
 
 ### 4.5 The platform regression (Cypress)
 

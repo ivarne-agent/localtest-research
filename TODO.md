@@ -39,7 +39,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 59 | [Upstreaming the localtest modifications](#59-upstreaming-the-localtest-modifications) | in progress (the owner opens the PRs, tracked in `localtest/upstreaming/`; on 2026-12-25 merged: [altinn-storage#1174](https://github.com/Altinn/altinn-storage/pull/1174) (2026-11-20), [#1175](https://github.com/Altinn/altinn-storage/pull/1175) (2026-11-25, taken in by the Storage sync to `d8a1b59`) and [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) (2026-12-11, not synced yet); still open: [altinn-storage#1173](https://github.com/Altinn/altinn-storage/pull/1173) and [#1178](https://github.com/Altinn/altinn-storage/pull/1178); [altinn-accesstoken#280](https://github.com/Altinn/altinn-accesstoken/pull/280), another contributor's, relates to the signing-key items, open) | small each | no |
 | 66 | [A test-tool token generator mock in the front door](#66-a-test-tool-token-generator-mock-in-the-front-door) | in progress: the mock is done (2026-10-29, pinned `sha-8023057`); the upstream follow-up waits on [altinn-auth#4764](https://github.com/Altinn/altinn-auth/pull/4764) (open); see section 66 | small | yes |
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"); 67a done (2026-10-30, pinned `sha-d3bbf4a`); 67b opened as [altinn-studio#21647](https://github.com/Altinn/altinn-studio/pull/21647) and closed 2026-11-11 unmerged; 67c pushed to the app-lib-dotnet fork for the owner to open; see section 67 | medium | yes |
-| 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | in progress (2026-12-25; the owner: "Add the platform proxy, but use the real .go code, not something hacked together in C#"): the component, the front door route and the runners are done; pinned at `sha-199462a` and in the default stack, minimal mode answering the route (branch `proxy-default`, for review; the front door change needs the next images build and pin); open: apps of other orgs (one proxy per org), v8 through the proxy; see section 71 | medium | yes |
+| 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | in progress (2026-12-25; the owner: "Add the platform proxy, but use the real .go code, not something hacked together in C#"): in the default stack, pinned at `sha-2e147aa`; one configurable service owner per stack (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd") with the refusal of other orgs, and every app (v8 included) through its route (branch `one-service-owner`, for review; the front door's refusal needs the next images build and pin); see section 71 | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -481,24 +481,41 @@ the capture server" (the suite no longer passes `PLATFORM_PROXY_SERVICEOWNER` to
 exits without it), so the capture's token checks did not run. A v9 app of main (`expression-validation-test`,
 `--runtime-version 9`) instance 201 on the default stack and 201 in minimal mode, no flag.
 
+**One configurable service owner per stack (2026-12-26, branch `one-service-owner`, for review).** The owner's
+decisions: 2026-12-25, option A, "The proxy system will likely be extended to have app information in some capacity.
+Not sure exactly how yet. I think A is a good start."; then, after the finding that Events, Access Management and
+Notifications read the token's issuer as the app's org (`events/.../Controllers/AppController.cs:77-87`,
+`AppsInstanceDelegationController.cs:300-313`, `OrgExtractorMiddleware.cs:43-59`), 2026-12-26: "Go with one
+configurable org per stack, default ttd". Built: the supervisor reverted (the component is upstream's proxy with
+patches 0001 and 0002); `studioctl env up --service-owner <org>` and the Aspire package's `ServiceOwner` (default the
+manifest's `public.serviceOwner`, `ttd`; upstream's `serviceowner.Parse` rule) fill `{{serviceOwner}}` for the proxy and
+the front door, recorded in the state and shown by `env status`; `studioctl run`/`app env` and `AddAltinnApp` refuse
+an app of another org with both orgs and the command or option for its org, and the front door's proxy route answers
+such an app with a `403` problem saying the same, in both modes (minimal mode too, so both accept the same apps);
+v8 apps through their proxy route in both runners (the direct-address branches gone; the certificate lines stay,
+marked); the NU1903 fix (`System.IdentityModel.Tokens.Jwt` 8.26.0). Verified with `--dev-localtest
+--dev-platform-proxy`: the default stack (14 containers) root 29, front door 86 (the known FAIL), authentication 43,
+authorization 39, Register 15, events 37, the proxy's suite 22; a v9 app of main (`expression-validation-test`) 201;
+the app-lib 8 sample to a one-page PDF; a `digdir` app refused by `studioctl run` with the message. With
+`--service-owner digdir`: the proxy's suite 22 (the token's `iss` `digdir`, an app event accepted by Events), a
+`digdir` copy of the sample to an instance and a PDF, the `ttd` sample refused. Minimal mode (`--service-owner ttd`):
+root 26, front door 103 (the known FAIL), Register 7; the v9 app 201, the sample's PDF, the `digdir` app refused with
+`--minimal --service-owner digdir`. Unit tests: studioctl `CI=true go test ./...` and lint, Aspire 261, front door 257,
+`go-test.sh`. Considered and dropped: one proxy per org under a supervisor (branch `proxy-default`; 6 MB plus about
+26 MB per org), every app signed as `localtest` (the three components above).
+
 **Open.**
 
-- **Apps of other orgs: one proxy per org (the owner, 2026-12-25: it should work for every org, as in production).** A
-  runtime cluster belongs to one service owner, so production runs one proxy per org: upstream reads
-  `PLATFORM_PROXY_SERVICEOWNER` once and fixes it into the token issuer and `identity` (`config.go`, `main.go`), which
-  refuses another org's release (`403`, `not_an_app`); the fake clientset cannot widen it. Design: a small supervisor of
-  our own in the `platform-proxy` container, outside `vendor/`, that starts one unmodified proxy process per org the
-  front door has registered apps for (its own `PLATFORM_PROXY_SERVICEOWNER`, service and health ports; 13-26 MB each),
-  routing by the org in the path or `l5d-client-id`, orgs coming and going as apps register. Rejected: a container per
-  org started by the runners (the manifest knows no orgs); a per-request service owner upstream (not production's
-  model). Until it lands a v9 app of another org gets 403 on the default stack (minimal mode serves every org).
-- **v8 apps through the proxy.** Tested (2026-12-25): the app-lib 8 sample with its nine proxy-routed endpoints set by
-  hand to its route instantiates (201) and finishes its process, every Storage, Register, Profile and Authorization call
-  through the proxy 2xx, its own token replaced; app-lib 8's other addresses are all routed by `internal/proxy/route.go`
-  (events, notifications, correspondence, accessmanagement, authentication) except `ApiPdf2Endpoint` (pdf3's host, not a
-  platform API). So once the proxy serves every org, the runners can give every app its proxy base and drop the
-  `// v8 compatibility:` direct-address branches; until then v8 stays direct (an app of another org would get 403).
-- **Warn or auto-enable**: moot, the proxy is always there.
+- **The final pin.** The front door's refusal on the route (`Localtest__ServiceOwner`) is in no image yet; the
+  manifest and runner changes work on the current pin (the pinned front door ignores the new variable, the pinned proxy
+  reads `PLATFORM_PROXY_SERVICEOWNER` as before), so only the route's problem document waits for the images build.
+- **Apps of several orgs on one stack**: upstream's to lift, a proxy that serves a set of service owners
+  (`localtest/upstreaming/platform-proxy.md`); not proposed while the owner expects upstream's proxy to get app
+  information.
+- **v8 without its certificate (follow-up removal).** Through the proxy the app-lib 8 sample works with its
+  `AccessTokenSettings__*` pointed at a missing file (2026-12-25), so the certificate mount, the three variables and the
+  `KeysFolder` traversal (`// v8 compatibility:` in both runners) could go; kept for now.
+- **Not run**: the stack under Aspire with `ServiceOwner` set (unit tests and the golden comparison only), Cypress.
 
 ## Open follow-ups of done tasks
 
