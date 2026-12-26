@@ -186,7 +186,8 @@ the fakes, overrides, mirrors, smoke tests and READMEs. No `Co-Authored-By`.
 Run the levels the summary named, in [`verify-after-sync.md`](verify-after-sync.md), under the machine's lock: usually
 2.1 (done in 3.4), 2.5, 5.1 with `--dev-<container>` from the component folder, 4.2 with the component's smoke test, and
 4.3 when the component is in an optional group. Record in the TODO entry (or the component README's "Verified") the
-summary's TODO note with the results. After the merge the images workflow builds `sha-<commit>` images; the pinned check
+summary's TODO note with the results. After the merge the images workflow, started by hand
+(`gh workflow run images.yml --ref main`), builds `sha-<commit>` images; the pinned check
 (verify-after-sync 5.2) comes before `tools/bump-tag.sh` moves the pins.
 
 ## 4. Special cases

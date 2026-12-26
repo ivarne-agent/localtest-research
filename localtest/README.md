@@ -225,7 +225,7 @@ those ([the manifest README](studioctl/src/cli/internal/localtestv2/manifest/REA
 
 **Images.** [`images.yml`](../.github/workflows/images.yml) builds
 `ghcr.io/ivarne-agent/localtest-research/localtest-<name>` for every component, the localtest app, Postgres and Redis,
-tagged `sha-<commit>` and `latest`; the manifest pins one build, moved only by `tools/bump-tag.sh`
+tagged `sha-<commit>` and `latest`, only when started by hand or by a pushed version tag (`v*`); the manifest pins one build, moved only by `tools/bump-tag.sh`
 ([`CONVENTIONS.md`](CONVENTIONS.md#tags)).
 
 **`--dev`.** `studioctl env up -r localtest-v2 --dev-<container>[=<path>]` builds

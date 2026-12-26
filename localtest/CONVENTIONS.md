@@ -99,7 +99,9 @@ run the monorepo's `tt02` tag, re-pulled on every start. A pin moves only by
 [`tools/bump-tag.sh`](tools/bump-tag.sh)` sha-<commit>`, run by whoever proved that build against the stack, followed by
 regenerating the golden snapshot (`STUDIOCTL_UPDATE_GOLDEN=1 go test ./internal/cmd/env/localtestv2/` under
 `studioctl/src/cli`) and reviewing its diff. No workflow writes the manifest:
-[`images.yml`](../.github/workflows/images.yml) only pushes `sha-<commit>` and, from main, `latest`.
+[`images.yml`](../.github/workflows/images.yml) only pushes `sha-<commit>` and, from main or a version tag, `latest`,
+and it runs only when started by hand (`gh workflow run images.yml --ref main`) or by a pushed version tag (`v*`),
+never on an ordinary push.
 `env up --latest` (Aspire: `AltinnLocaltestOptions.Tag = "latest"`) runs `latest` instead of the pins. Aspire treats any
 tag that does not start with `sha-` (and has no digest) as floating and pulls it on every start (`StackSpec.ImageOf`),
 so a locally built image given to `Tag` needs a `sha-…` tag, or the pull fails and no container starts (task 60).

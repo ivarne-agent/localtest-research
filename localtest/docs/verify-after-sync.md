@@ -477,7 +477,7 @@ the dashboard's `reset` command (7.2). Details: the package README's "Run under 
 
 ### 5.1 Locally built images, before the images workflow
 
-The images workflow builds only on a push to `main`, so a branch's component change is tested with an image built
+The images workflow builds only when started by hand or by a version tag, so a branch's component change is tested with an image built
 here: `--dev-<container>[=<path>]` builds a Dockerfile (or a folder holding one, default the current folder) and runs
 it as `localtest-v2-dev-<container>` instead of the pin.
 
@@ -495,7 +495,8 @@ run the levels of section 4 that the table in section 1 names, with the same `--
 
 ### 5.2 The pinned check, after `bump-tag.sh`
 
-Once the sync is merged, [`images.yml`](../../.github/workflows/images.yml) builds every research image as
+Once the sync is merged, start [`images.yml`](../../.github/workflows/images.yml) for that commit
+(`gh workflow run images.yml --ref main`, or push a version tag `v*`); it builds every research image as
 `sha-<first 7 of the commit>`:
 
 ```sh

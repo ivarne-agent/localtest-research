@@ -1,5 +1,9 @@
 # Builds the localtest stack's images and pushes them to ghcr.io/<owner>/<repo>/localtest-<name>, tagged with the commit
-# (sha-<short>) and, from main, latest. studioctl pins the sha tag of a build it was tested with and runs latest on request.
+# (sha-<short>), with latest when built from main or a version tag, and with the version tag itself (v*) when that
+# started it. studioctl pins the sha tag of a build it was tested with and runs latest on request.
+# It never runs on an ordinary push (the owner, 2026-12-26: "I want to only build images when tagging a version or
+# something manual that you do to trigger it"): start it by hand for the commit a pin is planned for
+# (gh workflow run images.yml --ref main) or by pushing a version tag (git tag v<version> && git push origin v<version>).
 # This workflow never writes the manifest (localtest/studioctl/src/cli/internal/localtestv2/manifest/manifest.json): whoever
 # proved a build moves the pin with localtest/tools/bump-tag.sh sha-<short> and regenerates the golden snapshot.
 # The build runs natively per architecture (the localtest app is a Native AOT build, which does not cross-compile), and a
@@ -8,14 +12,7 @@ name: images
 
 on:
   push:
-    branches: [main]
-    paths:
-      - "localtest/components/**"
-      - "localtest/localtest/**"
-      - "localtest/postgres/**"
-      - "localtest/postgres-init/**"
-      - "localtest/redis/**"
-      - ".github/workflows/images.yml"
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -107,7 +104,10 @@ jobs:
       - run: |
           repo="${{ env.REGISTRY }}/${GITHUB_REPOSITORY,,}/localtest-${{ matrix.name }}"
           tags=(--tag "$repo:sha-${GITHUB_SHA::7}")
-          [ "$GITHUB_REF" = "refs/heads/main" ] && tags+=(--tag "$repo:latest")
+          case "$GITHUB_REF" in
+            refs/heads/main) tags+=(--tag "$repo:latest") ;;
+            refs/tags/v*) tags+=(--tag "$repo:latest" --tag "$repo:$GITHUB_REF_NAME") ;;
+          esac
           refs=()
           for f in /tmp/digests/*; do refs+=("$repo@$(cat "$f")"); done
           docker buildx imagetools create "${tags[@]}" "${refs[@]}"
