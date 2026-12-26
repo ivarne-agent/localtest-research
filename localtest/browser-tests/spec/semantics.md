@@ -222,8 +222,12 @@ it fails instead of writing. A test file names it with `"$schema": "./app-tests.
   constraints (`minimum`, `maxLength`, `pattern`, `enum`, …) and Altinn's `@xsd…` keywords are dropped: documents are
   partial and tests feed invalid values on purpose. Every `type` also allows `null` (null clears a field). An object
   with `properties` and no `additionalProperties` gets `additionalProperties: false`, so a misspelt field is an error.
+  An `allOf` is closed where it stands instead: its branches (and the definitions an `allOf` branch refers to by
+  `$ref`) stay open, since each branch sees only its own properties, and the node holding the `allOf` gets
+  `unevaluatedProperties: false`, which sees the properties of every branch.
   Every internal `$ref` (`#…`) is rebased to the copy's place in the generated document (`#/$defs/model:<dataTypeId>…`).
-- `expect.validation.<dataTypeId>` keys must be paths of the model: the leaf paths are listed (`propertyNames`): those
+- `expect.validation.<dataTypeId>` keys must be paths of the model, a leaf or an object or list itself (a backend
+  validator may report at a repeating group's list): the paths are listed (`propertyNames`): those
   without lists by `enum`, those with lists by an ECMA-262 regular expression where each list index is `\[\d+\]`.
 - Output is deterministic: keys sorted at every level, two-space indentation, a final newline, no timestamps.
 

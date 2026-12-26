@@ -6,7 +6,8 @@
   "required": ["Innledning"],
   "properties": {
     "Innledning": { "$ref": "#/definitions/Innledning" },
-    "Rader": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/Rad" } }
+    "Rader": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/Rad" } },
+    "Avslutning": { "$ref": "#/definitions/Avslutning" }
   },
   "definitions": {
     "Innledning": {
@@ -17,6 +18,8 @@
         "Alder": { "type": "integer", "minimum": 18 }
       }
     },
-    "Rad": { "type": "object", "properties": { "Merknad": { "type": "string", "pattern": "^[A-Z]" } } }
+    "Rad": { "type": "object", "properties": { "Merknad": { "type": "string", "pattern": "^[A-Z]" } } },
+    "Felles": { "type": "object", "properties": { "Dato": { "type": "string", "format": "date" } } },
+    "Avslutning": { "allOf": [{ "$ref": "#/definitions/Felles" }, { "properties": { "Signatur": { "type": "string" } } }] }
   }
 }

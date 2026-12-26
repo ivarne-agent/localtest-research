@@ -21,6 +21,7 @@ function format(errors: ErrorObject[] | null | undefined): string[] {
   list = list.filter((e) => !list.some((o) => o !== e && o.instancePath.startsWith(`${e.instancePath}/`)));
   return [...new Set(list.map((e) => {
     const extra = e.keyword === 'additionalProperties' ? ` (${(e.params as { additionalProperty: string }).additionalProperty})`
+      : e.keyword === 'unevaluatedProperties' ? ` (${(e.params as { unevaluatedProperty: string }).unevaluatedProperty})`
       : e.keyword === 'propertyNames' ? ` (${(e.params as { propertyName: string }).propertyName})`
       : e.keyword === 'enum' ? ` (${(e.params as { allowedValues: unknown[] }).allowedValues.slice(0, 8).join(', ')}${(e.params as { allowedValues: unknown[] }).allowedValues.length > 8 ? ', …' : ''})`
       : '';

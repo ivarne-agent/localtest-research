@@ -6,7 +6,7 @@ import { isFormDataType } from '../app.ts';
 import { compareDocuments, compareDocumentsExact } from '../compare.ts';
 import { StepFailure, type RunContext } from '../context.ts';
 import { stripIndices, type Json } from '../document.ts';
-import { bindingTargets, findAttachmentComponent, indexedId, resolveField, type LayoutSet } from '../layout.ts';
+import { bindingTargets, findAttachmentComponent, indexedId, resolveField, resolveGroup, type LayoutSet } from '../layout.ts';
 import { xmlToJson } from '../xml.ts';
 
 export function fail(msg: string): never {
@@ -155,7 +155,8 @@ interface ShownError {
 /** The components (indexed ids) bound to a path with indices, and the row indices that make the ids. */
 function componentsFor(set: LayoutSet, dataType: string, p: string) {
   const rows = [...p.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
-  return resolveField(set, dataType, stripIndices(p))
+  // A path can be a repeating group's list itself (a min/max rows error, say): its group shows those messages.
+  return [...resolveField(set, dataType, stripIndices(p)), ...resolveGroup(set, dataType, stripIndices(p))]
     .filter((c) => c.groups.length === rows.length)
     .map((c) => ({ ...c, indexed: indexedId(c.componentId, rows) }));
 }

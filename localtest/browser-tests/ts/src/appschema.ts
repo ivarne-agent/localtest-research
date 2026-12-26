@@ -25,28 +25,49 @@ export function partialModelSchema(model: Schema, base: string): Schema {
     if (ref.startsWith('#/')) return `${base}/${ref.slice(2)}`;
     return ref;
   };
-  const walk = (s: unknown): unknown => {
-    if (Array.isArray(s)) return s.map(walk);
+  // An object that is a branch of an allOf (directly, or a definition an allOf branch refers to) must stay open: each
+  // branch sees only its own properties, so closing it would refuse the other branches' fields. The node holding the
+  // allOf is closed instead with unevaluatedProperties, which sees the properties of every branch.
+  const allOfRefs = new Set<string>();
+  const scan = (s: unknown): void => {
+    if (Array.isArray(s)) return s.forEach(scan);
+    if (!s || typeof s !== 'object') return;
+    const src = s as Schema;
+    if (Array.isArray(src.allOf)) for (const b of src.allOf as Schema[]) if (typeof b?.$ref === 'string') allOfRefs.add(b.$ref);
+    Object.values(src).forEach(scan);
+  };
+  scan(model);
+  const walk = (s: unknown, pointer: string, open: boolean): unknown => {
+    if (Array.isArray(s)) return s.map((x, i) => walk(x, `${pointer}/${i}`, open));
     if (!s || typeof s !== 'object') return s;
     const src = s as Schema;
     const out: Schema = {};
     for (const k of Object.keys(src).sort()) {
       const v = src[k];
+      const at = `${pointer}/${k}`;
       if (k === '$ref' && typeof v === 'string') out[k] = rebase(v);
       else if (k === 'properties' || CONTAINERS.has(k)) {
         const o: Schema = {};
-        for (const pk of Object.keys(v as Schema).sort()) o[pk] = walk((v as Schema)[pk]);
+        for (const pk of Object.keys(v as Schema).sort()) {
+          const child = `${at}/${pk.replace(/~/g, '~0').replace(/\//g, '~1')}`;
+          o[pk] = walk((v as Schema)[pk], child, CONTAINERS.has(k) && allOfRefs.has(child));
+        }
         out[k] = o;
       } else if (k === 'type') {
         const types = Array.isArray(v) ? [...v] : [v];
         if (!types.includes('null')) types.push('null');
         out[k] = types.length === 1 ? types[0] : types.sort();
-      } else if (KEEP.has(k)) out[k] = walk(v);
+      } else if (k === 'allOf') out[k] = (v as unknown[]).map((x, i) => walk(x, `${at}/${i}`, true));
+      else if (KEEP.has(k)) out[k] = walk(v, at, false);
     }
-    if (out.properties && out.additionalProperties === undefined && src.patternProperties === undefined) out.additionalProperties = false;
+    const closable = src.additionalProperties === undefined && src.patternProperties === undefined && src.unevaluatedProperties === undefined;
+    if (!open && closable) {
+      if (out.allOf) out.unevaluatedProperties = false;
+      else if (out.properties) out.additionalProperties = false;
+    }
     return out;
   };
-  return walk(model) as Schema;
+  return walk(model, '#', false) as Schema;
 }
 
 function resolveRef(root: Schema, ref: string, base: string): Schema | undefined {
@@ -64,6 +85,9 @@ export function modelPaths(doc: Schema, start: Schema, base: string): string[] {
     if (typeof s.$ref === 'string') return walk(resolveRef(doc, s.$ref, base), prefix, depth + 1);
     for (const k of ['allOf', 'anyOf', 'oneOf']) for (const x of (s[k] as Schema[] | undefined) ?? []) walk(x, prefix, depth + 1);
     const props = s.properties as Record<string, Schema> | undefined;
+    // Every node is a path validation can be reported at: leaves, and objects and lists themselves (a backend
+    // validator may report at a repeating group's list, a min/max count for example).
+    if (prefix && (props || s.items)) out.add(prefix);
     if (props) {
       for (const [k, v] of Object.entries(props)) walk(v, prefix ? `${prefix}.${k}` : k, depth + 1);
       return;
