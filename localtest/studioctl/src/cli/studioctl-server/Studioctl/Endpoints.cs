@@ -228,7 +228,8 @@ internal static class Endpoints
                     "onRuntimeVersion",
                     on.RuntimeVersion,
                     ToResponse(on.Release),
-                    ToResponse(on.DefaultDockerfile)
+                    ToResponse(on.DefaultDockerfile),
+                    on.LibraryPackage
                 ),
                 LocalRunDecision.WithoutRuntimeVersion without => new AcceptLocalRunResponse(
                     "withoutRuntimeVersion",
@@ -349,11 +350,16 @@ internal static class Endpoints
     /// Studio's default Dockerfile, which a release of the app is built with, or <c>null</c> when a release is built
     /// with the app's own Dockerfile or is refused.
     /// </param>
+    /// <param name="LibraryPackage">
+    /// When the setup is <c>onRuntimeVersion</c>, whether the app's files reference an Altinn.App package, which brings
+    /// the app frontend; <c>null</c> otherwise.
+    /// </param>
     private sealed record AcceptLocalRunResponse(
         string Setup,
         int? RuntimeVersion,
         ReleaseRefusalResponse? Release,
-        DefaultDockerfileResponse? DefaultDockerfile = null
+        DefaultDockerfileResponse? DefaultDockerfile = null,
+        bool? LibraryPackage = null
     );
 
     /// <param name="Line">The line of base images, such as <c>9-11.0</c>.</param>

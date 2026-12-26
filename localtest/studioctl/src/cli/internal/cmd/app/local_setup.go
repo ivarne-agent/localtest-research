@@ -71,6 +71,7 @@ func ResolveLocalRun(
 	switch acceptance.Setup {
 	case studioctlserver.LocalRunOnRuntimeVersion:
 		setup = RuntimeVersionSetup(acceptance.RuntimeVersion)
+		setup.LibraryFromSource = acceptance.LibraryPackage != nil && !*acceptance.LibraryPackage
 		if _, err := setup.Find(); err != nil {
 			return LocalRun{}, fmt.Errorf("the app's setup: %w", err)
 		}

@@ -101,6 +101,7 @@ public sealed class LocalRunGoldenTests
             {
                 ["setup"] = "runtimeVersion",
                 ["runtimeVersion"] = on.RuntimeVersion,
+                ["libraryPackage"] = on.LibraryPackage,
                 ["releaseWarning"] = Describe(on.Release),
             },
             LocalRunDecision.WithoutRuntimeVersion without => new JsonObject

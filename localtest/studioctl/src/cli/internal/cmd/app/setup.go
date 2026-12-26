@@ -18,13 +18,20 @@ import (
 type LocalSetup struct {
 	// RuntimeVersion is the runtime version, or zero for the setup v8 apps have.
 	RuntimeVersion app.RuntimeVersion
+	// LibraryFromSource is set for an app on a runtime version whose files reference no Altinn.App package: it builds
+	// the library from source (project references, as the monorepo's test apps), so it serves no app frontend of its
+	// own, which from v9 comes with the package. Against localtest-v2 it gets the manifest's published one
+	// (appFrontendOf).
+	LibraryFromSource bool
 }
 
 // V8Setup is the setup of an app without a runtime version.
-func V8Setup() LocalSetup { return LocalSetup{RuntimeVersion: 0} }
+func V8Setup() LocalSetup { return LocalSetup{RuntimeVersion: 0, LibraryFromSource: false} }
 
 // RuntimeVersionSetup is the setup of an app on runtime version n.
-func RuntimeVersionSetup(n int) LocalSetup { return LocalSetup{RuntimeVersion: app.RuntimeVersion(n)} }
+func RuntimeVersionSetup(n int) LocalSetup {
+	return LocalSetup{RuntimeVersion: app.RuntimeVersion(n), LibraryFromSource: false}
+}
 
 // IsV8 is whether the setup is the one v8 apps have.
 func (s LocalSetup) IsV8() bool { return s.RuntimeVersion == 0 }

@@ -14,21 +14,25 @@
     "v9-exact": {
       "setup": "runtimeVersion",
       "runtimeVersion": 9,
+      "libraryPackage": true,
       "releaseWarning": null
     },
     "v9-prerelease": {
       "setup": "runtimeVersion",
       "runtimeVersion": 9,
+      "libraryPackage": true,
       "releaseWarning": null
     },
     "v9-exact-runtime-version-9": {
       "setup": "runtimeVersion",
       "runtimeVersion": 9,
+      "libraryPackage": true,
       "releaseWarning": null
     },
     "v9-central-package-management": {
       "setup": "runtimeVersion",
       "runtimeVersion": 9,
+      "libraryPackage": true,
       "releaseWarning": null
     },
     "v8-central-package-management": {
@@ -38,11 +42,13 @@
     "v9-msbuild-property": {
       "setup": "runtimeVersion",
       "runtimeVersion": 9,
+      "libraryPackage": true,
       "releaseWarning": null
     },
     "v9-directory-build-props-property": {
       "setup": "runtimeVersion",
       "runtimeVersion": 9,
+      "libraryPackage": true,
       "releaseWarning": null
     },
     "v8-floating": {
@@ -59,6 +65,7 @@
     "v9-floating-runtime-version-9": {
       "setup": "runtimeVersion",
       "runtimeVersion": 9,
+      "libraryPackage": true,
       "releaseWarning": {
         "reason": "The app references Altinn.App.Api 9.*, which is not one exact version. Reference an exact version.",
         "details": []
@@ -78,6 +85,7 @@
     "any-floating-runtime-version-9": {
       "setup": "runtimeVersion",
       "runtimeVersion": 9,
+      "libraryPackage": true,
       "releaseWarning": null
     },
     "library-source": {
@@ -87,6 +95,7 @@
     "library-source-runtime-version-9": {
       "setup": "runtimeVersion",
       "runtimeVersion": 9,
+      "libraryPackage": false,
       "releaseWarning": null
     },
     "library-source-runtime-version-10": {

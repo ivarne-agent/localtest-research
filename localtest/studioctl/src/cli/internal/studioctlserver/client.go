@@ -294,6 +294,10 @@ type LocalRunAcceptance struct {
 	// DefaultDockerfile is Studio's default Dockerfile, which a release of the app is built with, nil when a release
 	// is built with the app's own Dockerfile or is refused.
 	DefaultDockerfile *DefaultDockerfile `json:"defaultDockerfile"`
+	// LibraryPackage is, for LocalRunOnRuntimeVersion, whether the app's files reference an Altinn.App package, which
+	// brings the app frontend from v9; false for an app that builds the library from source. Nil otherwise, and from a
+	// studioctl-server that does not say.
+	LibraryPackage *bool `json:"libraryPackage"`
 	// Setup is LocalRunOnRuntimeVersion, LocalRunWithoutRuntimeVersion or LocalRunRefused.
 	Setup string `json:"setup"`
 	// RuntimeVersion is the runtime version, for LocalRunOnRuntimeVersion.

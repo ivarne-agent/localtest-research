@@ -226,3 +226,34 @@ func TestResolveLocalSetupFailsWhenStudioctlServerDoesNotAnswer(t *testing.T) {
 		t.Fatalf("ResolveLocalSetup() error = %v, want %v", err, errNoAnswer)
 	}
 }
+
+// An app on a runtime version whose files reference no Altinn.App package builds the library from source, and serves
+// no app frontend of its own; studioctl-server says so, and an answer that does not say is an app with the package.
+func TestResolveLocalSetupKnowsAnAppThatBuildsTheLibraryFromSource(t *testing.T) {
+	t.Parallel()
+
+	no, yes := false, true
+	for name, c := range map[string]struct {
+		libraryPackage *bool
+		want           bool
+	}{
+		"from source":  {libraryPackage: &no, want: true},
+		"with package": {libraryPackage: &yes, want: false},
+		"not said":     {libraryPackage: nil, want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			setup, _, err := resolve(t, studioctlserver.LocalRunAcceptance{
+				Setup:          studioctlserver.LocalRunOnRuntimeVersion,
+				RuntimeVersion: 9,
+				LibraryPackage: c.libraryPackage,
+			})
+			if err != nil {
+				t.Fatalf("ResolveLocalSetup() error = %v", err)
+			}
+			if setup.LibraryFromSource != c.want {
+				t.Errorf("LibraryFromSource = %v, want %v", setup.LibraryFromSource, c.want)
+			}
+		})
+	}
+}

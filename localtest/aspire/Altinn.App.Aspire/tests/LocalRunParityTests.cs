@@ -99,6 +99,7 @@ public sealed partial class LocalRunParityTests
             {
                 ["setup"] = "runtimeVersion",
                 ["runtimeVersion"] = on.RuntimeVersion,
+                ["libraryPackage"] = on.LibraryPackage,
                 ["releaseWarning"] = Describe(on.Release),
             },
             LocalRunDecision.WithoutRuntimeVersion without => new JsonObject

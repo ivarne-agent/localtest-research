@@ -47,7 +47,8 @@ internal static class LocalRunRules
             RuntimeVersionDecision.OnRuntimeVersion on => new LocalRunDecision.OnRuntimeVersion(
                 on.Version.Number,
                 release,
-                DefaultDockerfileLine(releaseDecision)
+                DefaultDockerfileLine(releaseDecision),
+                app is AppDescription.FormsApp { LibraryReference: not null }
             ),
             RuntimeVersionDecision.WithoutRuntimeVersion => new LocalRunDecision.WithoutRuntimeVersion(release),
             RuntimeVersionDecision.Refused refused => new LocalRunDecision.Refused(
@@ -248,10 +249,16 @@ internal abstract record LocalRunDecision
     /// The line of base images whose Studio default Dockerfile a release of the app is built with, or <c>null</c> when
     /// a release is built with the app's own Dockerfile or is refused.
     /// </param>
+    /// <param name="LibraryPackage">
+    /// Whether the app's files reference an Altinn.App package. From v9 the app frontend comes with that package, so an
+    /// app that builds the library from its source instead (project references, as the monorepo's test apps have)
+    /// serves no app frontend of its own.
+    /// </param>
     public sealed record OnRuntimeVersion(
         int RuntimeVersion,
         ReleaseRefusal? Release,
-        BaseImageLine? DefaultDockerfile = null
+        BaseImageLine? DefaultDockerfile = null,
+        bool LibraryPackage = true
     ) : LocalRunDecision;
 
     /// <summary>The app has no runtime version, and gets the setup v8 apps have.</summary>
