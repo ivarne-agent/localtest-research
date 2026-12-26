@@ -150,6 +150,10 @@ internal static class AppEnvironment
             DefaultText("AccessTokenSettings__AccessTokenSigningCertificateFileName", signing.FileName);
         }
         AddPlatformDefaults(values, origin, appFrontendAssetBaseUrl, stack, PlatformApiBase(origin, stack, appId));
+        foreach (var (key, value) in StackFakes(origin, stack))
+        {
+            values.TryAdd(key, value);
+        }
         // Main's OTLP rule (altinn-studio#21524): the telemetry settings only with an endpoint, the shell's or the
         // receiver's (studioctl: the stack's OTLP receiver; the package: Aspire's dashboard, whose endpoint Aspire sets).
         // app-lib 8 sends gRPC by default, as a v9 app does by its contract, so no protocol is set.
@@ -196,6 +200,43 @@ internal static class AppEnvironment
     /// </summary>
     public static OriginValue? PlatformApiBase(PublicOrigin origin, StackRun? stack, AppId appId) =>
         stack is not null ? origin.Url.Then(PlatformProxyPath + appId) : null;
+
+    /// <summary>The variable naming an app's Nets Easy API base URL.</summary>
+    public const string NetsBaseUrl = "NetsPaymentSettings__BaseUrl";
+
+    /// <summary>The variable naming an app's Nets Easy secret key.</summary>
+    public const string NetsSecretApiKey = "NetsPaymentSettings__SecretApiKey";
+
+    /// <summary>
+    /// The front door's Nets fake on the public origin. app-lib's client joins two of its three paths absolutely
+    /// (<c>"/v1/payments"</c>), which drops this path; the front door answers those at the root as well.
+    /// </summary>
+    public const string NetsFakePath = "/localtest/api/nets/";
+
+    /// <summary>
+    /// The secret key the fake accepts (any non-empty key); it replaces the key in the app's own settings, so a real key
+    /// never leaves the machine.
+    /// </summary>
+    public const string NetsPlaceholderKey = "localtest-nets-fake-key";
+
+    /// <summary>
+    /// What a run against the stack gives every app so that its third-party integrations reach the stack's fakes
+    /// (studioctl's <c>stackFakes</c>): Nets Easy's base URL and a placeholder key, which some apps' own
+    /// <c>appsettings.json</c> set to Nets' test or production API. An environment variable wins over every appsettings
+    /// file, v8 and v9 alike, so an app on the stack cannot reach the real Nets through its own settings; set unless the
+    /// shell (here: nothing) has them. Every app gets them, not only one with a payment task: the safety must not depend
+    /// on finding the app's Nets settings, and for an app without payments the section only registers app-lib's Nets
+    /// processor, which nothing selects. Empty without the stack (studioctl's localtest runtime, never the package's).
+    /// </summary>
+    public static IEnumerable<KeyValuePair<string, OriginValue>> StackFakes(PublicOrigin origin, StackRun? stack)
+    {
+        if (stack is null)
+        {
+            yield break;
+        }
+        yield return new(NetsBaseUrl, origin.Url.Then(NetsFakePath));
+        yield return new(NetsSecretApiKey, OriginValue.Literal(NetsPlaceholderKey));
+    }
 
     private static SortedDictionary<string, OriginValue> Current(IEnumerable<string> current)
     {

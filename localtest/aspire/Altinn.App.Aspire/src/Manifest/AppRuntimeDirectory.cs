@@ -114,7 +114,8 @@ internal sealed class AppRuntimeDirectory
         string runtimeDirectory,
         string keysDirectory,
         string otlpEndpoint,
-        string kestrelUrl
+        string kestrelUrl,
+        IEnumerable<KeyValuePair<string, OriginValue>>? fakes = null
     )
     {
         var values = new SortedDictionary<string, OriginValue>(StringComparer.Ordinal);
@@ -179,6 +180,12 @@ internal sealed class AppRuntimeDirectory
                     }
                     break;
             }
+        }
+        // The stack's fakes (AppEnvironment.StackFakes) are the app's own third-party settings, not runtime
+        // configuration: environment variables, as for a v8 app, unless the shell has them.
+        foreach (var (key, value) in fakes ?? [])
+        {
+            values.TryAdd(key, value);
         }
         return values;
     }

@@ -120,7 +120,46 @@ func newAppRunEnv(
 	env.addV8Defaults(secretsDir, stack)
 	env.addPlatformDefaults(topology, appFrontendAssetBaseUrl, stack, platformAPIBase(topology, stack, appID))
 	env.addOTLPDefaults(otlpEndpoint)
+	env.addStackFakes(topology, stack)
 	return env.entries()
+}
+
+// The settings that point an app's Nets Easy payments at the front door's fake (localtest/localtest/Nets/).
+const (
+	envNetsBaseURL      = "NetsPaymentSettings__BaseUrl"
+	envNetsSecretAPIKey = "NetsPaymentSettings__SecretApiKey"
+	// netsFakePath is the fake's prefix on the public origin. app-lib's client joins two of its three paths
+	// absolutely ("/v1/payments"), which drops this path; the front door answers those at the root as well.
+	netsFakePath = "/localtest/api/nets/"
+	// netsPlaceholderKey is the secret key the fake accepts (any non-empty key); it replaces whatever key the app's
+	// own settings carry, so a real key never leaves the machine.
+	netsPlaceholderKey = "localtest-nets-fake-key"
+)
+
+// stackFakes is what a run against localtest-v2 gives every app so that its third-party integrations reach the
+// stack's fakes instead of the real services: today Nets Easy, whose base URL and key some apps' own appsettings.json
+// set to Nets' test or production API. An environment variable wins over every appsettings file, in v8 and v9 alike
+// (v9's configurationOrder), so an app on the stack cannot reach the real Nets through its own settings; only an
+// explicit value in the shell (or a v9 app's runtime-directory app-secrets file, which ranks above environment
+// variables) still wins. Every app gets it, not only one with a payment task: the safety must not depend on finding
+// the app's Nets settings, and for an app without payments the section only registers app-lib's Nets processor,
+// which nothing selects (a processor is chosen by the id the app's order calculator names). nil against the localtest
+// runtime, which has no fake.
+func stackFakes(topology envtopology.Local, stack *stackRun) map[string]string {
+	if stack == nil {
+		return nil
+	}
+	return map[string]string{
+		envNetsBaseURL:      topology.PublicBaseURL(envtopology.ComponentPlatform) + netsFakePath,
+		envNetsSecretAPIKey: netsPlaceholderKey,
+	}
+}
+
+// addStackFakes sets stackFakes unless the shell has them.
+func (e appEnv) addStackFakes(topology envtopology.Local, stack *stackRun) {
+	for key, value := range stackFakes(topology, stack) {
+		e.setDefault(key, value)
+	}
 }
 
 // addV8Defaults sets what only app-lib 8 reads.

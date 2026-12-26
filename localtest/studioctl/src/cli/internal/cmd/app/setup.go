@@ -58,6 +58,9 @@ func (s LocalSetup) Find() (app.RuntimeVersionSetup, error) {
 
 // localChoices are the values studioctl chooses for a run, where the contract leaves a startup value to it.
 type localChoices struct {
+	// fakes are the environment variables that point the app's third-party integrations at the stack's fakes
+	// (stackFakes), set unless the shell has them; nil without localtest-v2.
+	fakes        map[string]string
 	runtimeDir   string
 	keysDir      string
 	otlpEndpoint string
@@ -138,6 +141,11 @@ func newRuntimeVersionRunEnv(
 				return nil, fmt.Errorf("%w: %s", errUnknownStartupValue, startup.Name)
 			}
 		}
+	}
+	// The fakes are the app's own third-party settings, not runtime configuration (which is the platform's values):
+	// environment variables, as for an app without a runtime version.
+	for key, value := range choices.fakes {
+		env.setDefault(key, value)
 	}
 	return env.entries(), nil
 }

@@ -515,7 +515,8 @@ public sealed class GoldenComparisonTests
             golden.GetProperty("runtimeDir").GetString()!,
             golden.GetProperty("keysDir").GetString()!,
             OtlpEndpointOf(golden),
-            golden.GetProperty("kestrelUrl").GetString()!
+            golden.GetProperty("kestrelUrl").GetString()!,
+            AppEnvironment.StackFakes(origin, StackRunOf(golden))
         );
         Assert.Equal(
             golden.GetProperty("environment").EnumerateObject().Select(p => (p.Name, p.Value.GetString())),

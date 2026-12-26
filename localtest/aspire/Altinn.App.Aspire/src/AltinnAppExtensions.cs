@@ -152,7 +152,7 @@ public static class AltinnAppExtensions
             var keysDirectory = AppSecrets.KeysDirectory(stack.DataDirectory, appId.Org, appId.App);
             app.WithEnvironment(context =>
             {
-                foreach (var (key, value) in RuntimeVersionEnvironmentOf(appId, runtimeDirectory, keysDirectory))
+                foreach (var (key, value) in RuntimeVersionEnvironmentOf(stack, appId, runtimeDirectory, keysDirectory))
                 {
                     context.EnvironmentVariables[key] = stack.EnvironmentValue(value);
                 }
@@ -305,12 +305,21 @@ public static class AltinnAppExtensions
     /// (the Kestrel URL, and every <c>OTEL_</c> setting: Aspire points the app at its dashboard and names it there).
     /// </summary>
     internal static IEnumerable<KeyValuePair<string, OriginValue>> RuntimeVersionEnvironmentOf(
+        LocaltestStack stack,
         AppId appId,
         string runtimeDirectory,
         string keysDirectory
     ) =>
         AppRuntimeDirectory
-            .Version9.Environment([], appId, runtimeDirectory, keysDirectory, "", KestrelUrlPlaceholder)
+            .Version9.Environment(
+                [],
+                appId,
+                runtimeDirectory,
+                keysDirectory,
+                "",
+                KestrelUrlPlaceholder,
+                AppEnvironment.StackFakes(stack.Origin, StackRunOf(stack))
+            )
             .Where(kv =>
                 kv.Key is not AppEnvironment.KestrelUrl && !kv.Key.StartsWith("OTEL_", StringComparison.Ordinal)
             );

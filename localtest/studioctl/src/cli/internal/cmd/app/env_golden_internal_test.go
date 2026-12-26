@@ -320,6 +320,7 @@ func TestTheAppEnvironmentMatchesTheGoldenFile(t *testing.T) {
 			keysDir:      c.KeysDir,
 			otlpEndpoint: c.otlpEndpoint(),
 			kestrelURL:   c.KestrelURL,
+			fakes:        stackFakes(c.topology(), c.stackRun()),
 		})
 		if envErr != nil {
 			t.Fatalf("%s: %v", c.Name, envErr)

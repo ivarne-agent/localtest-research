@@ -262,6 +262,7 @@ func (s *Service) runEnv(
 		keysDir:      keysDir,
 		otlpEndpoint: paths.otlpEndpoint,
 		kestrelURL:   kestrelURL,
+		fakes:        stackFakes(topology, onStack),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the environment of %s: %w", setup, err)
