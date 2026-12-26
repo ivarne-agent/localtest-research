@@ -38,6 +38,14 @@ export interface Driver {
    * with the row's delete button (confirming the frontend's warning when it asks). Fails when the group offers none.
    */
   deleteRow(groupId: string, outer: number[], row: number | undefined): Promise<void>;
+  /**
+   * The payment task: open it (the frontend starts the payment and sends the browser to the provider's page, or shows
+   * its pay button), act on the provider's page as the payer (the stack's Nets Easy fake: #nets-pay, #nets-cancel,
+   * #nets-fail) and, unless declined, wait until the browser is back on the app. Returns the fake's state shown.
+   */
+  pay(instanceId: string, task: string, outcome: 'paid' | 'cancelled' | 'declined'): Promise<string>;
+  /** Click the button with this visible name (the payment page's next button), when one is shown. */
+  clickByName(name: RegExp): Promise<boolean>;
   /** Select tab `tab` (its position) of the Tabs component `tabsId`. */
   selectTab(tabsId: string, tab: number): Promise<void>;
   /** Close the group row editors that are open, keeping what was entered. */

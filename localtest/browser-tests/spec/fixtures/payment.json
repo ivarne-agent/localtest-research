@@ -1,0 +1,8 @@
+{
+  "description": "paymentFor(payments, instanceGuid): the payment fake's payment for an instance, matched on myReference (the instance guid app-lib sends), the latest (last listed, the list is oldest first) when there are several; none: null. The fake's store is shared by every app and test, so a test never counts payments. semantics.md, 'expect'.",
+  "cases": [
+    { "name": "matched on myReference", "payments": [{ "paymentId": "a", "myReference": "g1" }, { "paymentId": "b", "myReference": "g2" }], "guid": "g2", "expected": "b" },
+    { "name": "the latest of several (a retry after a cancel)", "payments": [{ "paymentId": "a", "myReference": "g1" }, { "paymentId": "b", "myReference": "g1" }], "guid": "g1", "expected": "b" },
+    { "name": "none for the instance", "payments": [{ "paymentId": "a", "myReference": "g1" }], "guid": "g3", "expected": null }
+  ]
+}

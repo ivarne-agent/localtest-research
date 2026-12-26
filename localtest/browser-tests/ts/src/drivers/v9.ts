@@ -226,6 +226,43 @@ export class V9Driver implements Driver {
     this.lastActivity = Date.now();
   }
 
+  async pay(instanceId: string, task: string, outcome: 'paid' | 'cancelled' | 'declined'): Promise<string> {
+    const onProvider = () => this.page.url().includes('/localtest/api/nets/hostedpaymentpage');
+    if (!onProvider()) {
+      await this.page.goto(this.instanceUrl(instanceId, task));
+      const deadline = Date.now() + this.opts.timeoutMs;
+      while (!onProvider() && Date.now() < deadline) {
+        // The frontend starts a new payment by itself; an existing unpaid one shows its pay button.
+        const payButton = this.page.getByRole('button', { name: /^(betal|pay)$/i });
+        if (await payButton.first().isVisible().catch(() => false)) await payButton.first().click().catch(() => undefined);
+        await this.page.waitForTimeout(300);
+      }
+      if (!onProvider()) throw new Error(`the payment provider's page was not shown (on ${this.page.url()})`);
+    }
+    const state = this.page.locator('#nets-state');
+    await state.waitFor({ timeout: this.opts.timeoutMs });
+    const button = { paid: '#nets-pay', cancelled: '#nets-cancel', declined: '#nets-fail' }[outcome];
+    if ((await this.page.locator(button).count()) === 0) {
+      throw new Error(`the payment page offers no ${button} (state ${await state.getAttribute('data-state')}${outcome === 'cancelled' ? '; the app sent no cancelUrl' : ''})`);
+    }
+    await this.page.locator(button).click();
+    if (outcome === 'declined') {
+      await this.page.locator('#nets-notice').waitFor({ timeout: this.opts.timeoutMs });
+      return (await this.page.locator('#nets-state').getAttribute('data-state')) ?? '?';
+    }
+    const app = this.opts.appBase;
+    await this.page.waitForURL((u) => u.toString().startsWith(app), { timeout: this.opts.timeoutMs });
+    await this.waitForForm().catch(() => undefined);
+    return outcome;
+  }
+
+  async clickByName(name: RegExp): Promise<boolean> {
+    const b = this.page.getByRole('button', { name });
+    if (!(await b.first().isVisible().catch(() => false))) return false;
+    await b.first().click();
+    return true;
+  }
+
   async selectTab(tabsId: string, tab: number): Promise<void> {
     const tabs = this.comp(tabsId).locator('[role="tab"]');
     if ((await tabs.count()) <= tab) throw new Error(`Tabs ${tabsId} has no tab ${tab}`);

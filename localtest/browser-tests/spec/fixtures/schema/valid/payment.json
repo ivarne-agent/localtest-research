@@ -1,0 +1,10 @@
+{
+  "name": "Pay at the payment fake, then check the payment",
+  "app": "ttd/payment-app",
+  "steps": [
+    { "type": "signIn", "userId": 1001 },
+    { "type": "action", "task": "Task_Payment", "action": "pay", "outcome": "declined" },
+    { "type": "action", "task": "Task_Payment", "action": "pay", "outcome": "paid", "expect": { "process": "Task_Receipt" } },
+    { "type": "expect", "payment": { "state": "paid", "amount": 25000, "currency": "NOK", "orderLines": [{ "reference": "fee" }] } }
+  ]
+}

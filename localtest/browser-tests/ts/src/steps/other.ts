@@ -4,15 +4,17 @@ import path from 'node:path';
 import { mergeDocuments, type Json } from '../document.ts';
 import { findActionButton, findComponent, tabsAround, type LayoutSet } from '../layout.ts';
 import { pdfContains, pdfText } from '../pdf.ts';
+import { compareDocuments } from '../compare.ts';
 import { registerStep, type Step } from '../registry.ts';
 import type { RunContext } from '../context.ts';
 import {
-  checkStored, checkTexts, currentTask, fail, storedExpectations, openTask, processState, refreshInstance, requireApi, waitForProcess,
+  checkStored, checkTexts, currentTask, ensureInstance, fail, storedExpectations, openTask, processState, refreshInstance, requireApi, waitForProcess,
 } from './common.ts';
 
 interface ActionStep extends Step {
   task: string;
   action: string;
+  outcome?: 'paid' | 'cancelled' | 'declined';
   expect?: { process?: string; text?: string[] };
 }
 
@@ -28,6 +30,23 @@ registerStep<ActionStep>({
   type: 'action',
   describe: (s) => `${s.task}: ${s.action}`,
   async run(s, ctx) {
+    if (s.action === 'pay' && s.outcome) {
+      // The payment task: the frontend sends the browser to the payment provider (the stack's Nets Easy fake).
+      const inst = await ensureInstance(ctx);
+      if (processState(inst) !== s.task) fail(`the process is on ${processState(inst)}, not ${s.task}`);
+      const state = await ctx.driver.pay(inst.id, s.task, s.outcome);
+      ctx.notes.push(`payment ${state}`);
+      if (s.expect?.process) {
+        // Paid: the app shows the payment as paid with a next button, which moves the process on.
+        const moved = await waitForProcess(ctx, s.expect.process, s.task).then(() => true, () => false);
+        if (!moved) {
+          if (!(await ctx.driver.clickByName(/^(neste|next)$/i))) fail(`the process stayed on ${s.task} after the payment (${state}), and no next button was shown`);
+          ctx.notes.push(`process on ${await waitForProcess(ctx, s.expect.process, s.task)}`);
+        } else ctx.notes.push(`process on ${s.expect.process}`);
+      }
+      await checkTexts(ctx, s.expect?.text);
+      return;
+    }
     await openTask(ctx, s.task);
     const set = await layoutSetOrNone(ctx, s.task);
     const button = set && findActionButton(set, s.action);
@@ -43,6 +62,19 @@ registerStep<ActionStep>({
   },
 });
 
+interface PaymentExpectation {
+  state?: string;
+  amount?: number;
+  currency?: string;
+  orderLines?: Json[];
+}
+
+/** The fake's payment for an instance: matched on myReference (the instance guid app-lib sends), the latest one. */
+export function paymentFor(payments: { myReference?: string; created?: string }[], instanceGuid: string) {
+  const mine = payments.filter((p) => p.myReference === instanceGuid);
+  return mine.length ? mine[mine.length - 1] : undefined;
+}
+
 interface ExpectStep extends Step {
   process?: string;
   pdf?: { dataTypeId: string; contains?: string[] };
@@ -50,6 +82,7 @@ interface ExpectStep extends Step {
   stored?: Record<string, Json>;
   storedExact?: Record<string, Json>;
   attachments?: Record<string, string[]>;
+  payment?: PaymentExpectation;
 }
 
 registerStep<ExpectStep>({
@@ -90,6 +123,21 @@ registerStep<ExpectStep>({
       }
       if (missing.length) fail(`the PDF lacks ${JSON.stringify(missing)}; its text starts ${JSON.stringify(flat.slice(0, 300))}`);
       ctx.notes.push(`PDF ${el.id}, ${flat.length} characters of text`);
+    }
+    if (s.payment) {
+      const guid = ctx.instance.id.split('/')[1];
+      const r = await fetch(`${ctx.origin}/localtest/api/nets/payments`, { headers: { Accept: 'application/json' } });
+      if (!r.ok) fail(`the payment fake answered ${r.status} (is the front door's Nets Easy fake there?)`);
+      const all = (await r.json()) as (Record<string, Json> & { myReference?: string })[];
+      const p = paymentFor(all, guid) as Record<string, Json> | undefined;
+      if (!p) fail(`no payment with myReference ${guid} at the payment fake (${all.length} payment(s) there)`);
+      const problems: string[] = [];
+      if (s.payment.state !== undefined && p.state !== s.payment.state) problems.push(`state ${JSON.stringify(p.state)}, expected ${JSON.stringify(s.payment.state)}`);
+      if (s.payment.amount !== undefined && p.amount !== s.payment.amount) problems.push(`amount ${p.amount}, expected ${s.payment.amount}`);
+      if (s.payment.currency !== undefined && p.currency !== s.payment.currency) problems.push(`currency ${JSON.stringify(p.currency)}, expected ${JSON.stringify(s.payment.currency)}`);
+      if (s.payment.orderLines) for (const m of compareDocuments(s.payment.orderLines, p.orderLines)) problems.push(`orderLines${m.path.startsWith('[') ? '' : '.'}${m.path}: ${m.reason}`);
+      if (problems.length) fail(`payment ${p.paymentId}: ${problems.join('; ')}`);
+      ctx.notes.push(`payment ${p.paymentId} ${p.state}`);
     }
     await checkTexts(ctx, s.text);
   },

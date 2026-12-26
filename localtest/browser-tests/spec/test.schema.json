@@ -466,6 +466,14 @@
           "minLength": 1,
           "description": "The process action (sign, confirm, reject, pay, ...) or a server action's id."
         },
+        "outcome": {
+          "enum": [
+            "paid",
+            "cancelled",
+            "declined"
+          ],
+          "description": "For action pay: what the payer does on the payment provider's page (the stack's Nets Easy fake): pay, cancel (back to the app unpaid) or have the card declined (the payer stays on the page)."
+        },
         "expect": {
           "type": "object",
           "additionalProperties": false,
@@ -478,7 +486,23 @@
             }
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "action": {
+                "const": "pay"
+              }
+            }
+          }
+        }
+      ]
     },
     "expectStep": {
       "type": "object",
@@ -512,6 +536,38 @@
         },
         "attachments": {
           "$ref": "#/$defs/attachmentsMap"
+        },
+        "payment": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "The instance's payment at the stack's payment provider fake (Nets Easy), matched on the instance (myReference); the latest one when there are several.",
+          "properties": {
+            "state": {
+              "enum": [
+                "created",
+                "paid",
+                "cancelled",
+                "failed",
+                "terminated"
+              ]
+            },
+            "amount": {
+              "type": "integer",
+              "description": "In the currency's minor unit (øre)."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            },
+            "orderLines": {
+              "type": "array",
+              "description": "The order lines sent, compared as a subset document (by index).",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
         }
       }
     },

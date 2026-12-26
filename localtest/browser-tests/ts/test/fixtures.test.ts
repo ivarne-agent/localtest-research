@@ -119,3 +119,10 @@ import { pdfContains } from '../src/pdf.ts';
 describe('pdf', () => {
   for (const c of load('pdf.json').cases) it(c.name, () => assert.equal(pdfContains(c.text, c.expected), c.result));
 });
+
+import { paymentFor } from '../src/steps/other.ts';
+describe('payment', () => {
+  for (const c of load('payment.json').cases) {
+    it(c.name, () => assert.equal((paymentFor(c.payments, c.guid) as { paymentId?: string } | undefined)?.paymentId ?? null, c.expected));
+  }
+});

@@ -1,0 +1,5 @@
+{
+  "name": "An outcome belongs to the pay action only",
+  "app": "ttd/payment-app",
+  "steps": [{ "type": "action", "task": "Task_2", "action": "sign", "outcome": "paid" }]
+}

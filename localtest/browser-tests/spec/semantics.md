@@ -100,6 +100,15 @@ for `sign`, the `SigningActions` component; for `confirm`, a `Button` with `mode
 confirmation page's button when the task has no layouts. No button fails the step. Then `expect.process` and
 `expect.text` as for `data`.
 
+**Paying** (`action: "pay"` with `outcome`). The payment task has no button of the app's layouts: the frontend starts
+the payment itself when the task opens (or shows its pay button for an unpaid one, which is pressed) and sends the
+browser to the payment provider, on the stack the front door's Nets Easy fake. There the payer's button is pressed:
+`paid` → `#nets-pay`, `cancelled` → `#nets-cancel` (shown only when the app sent a cancel URL; else the step fails),
+`declined` → `#nets-fail`. For `paid` and `cancelled` the step waits until the browser is back on the app; for
+`declined` the payer stays on the provider's page (`#nets-notice` shown, state `failed`), as at Nets, and a later
+`pay` step can still pay. With `expect.process`, a paid payment that leaves the process on the task is followed by the
+payment page's next button. Without `outcome`, `pay` is an ordinary action button.
+
 ### expect
 
 Assertions without driving the form: `process` (`"ended"` or a task id; waits up to the timeout), `stored` and
@@ -107,7 +116,11 @@ Assertions without driving the form: `process` (`"ended"` or a task id; waits up
 element of `dataTypeId` must exist, waiting up to the timeout; its text, with runs of white space collapsed to one
 space, must contain each of `contains`, also white-space collapsed; a private-use character (U+E000 to U+F8FF) in the
 PDF text matches any one character, since a font's alternate glyph without a Unicode mapping comes out as one: the app
-frontend's Inter "l" (feature cv05) is written as U+E050; fixture `pdf.json`), `text` (visible on the current page).
+frontend's Inter "l" (feature cv05) is written as U+E050; fixture `pdf.json`), `text` (visible on the current page), `payment` (the instance's payment at the stack's payment fake, read from its
+inspection API `GET {origin}/localtest/api/nets/payments` and matched on `myReference`, the instance guid app-lib
+sends, the latest when there are several; `state`, `amount` in the minor unit, `currency`, and `orderLines` compared
+as a subset document; fixture `payment.json`). The fake's store is shared by every app and test on the stack, so a test
+matches on its instance and never counts or clears payments.
 
 ### fill and click (escape hatches)
 
