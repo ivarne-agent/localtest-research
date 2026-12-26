@@ -87,24 +87,30 @@ function resolveRef(root: Schema, ref: string, base: string): Schema | undefined
   return cur as Schema | undefined;
 }
 
-/** Every leaf path of a (partial) model schema, `[]` marking a list index: `root.list[].field`. Recursion is cut at depth 12. */
+/**
+ * Every path of a (partial) model schema, `[]` marking a list index: `root.list[].field`. A `$ref` already being
+ * walked on the way here (a recursive model) is not followed again; the data depth is capped at 40 properties.
+ */
 export function modelPaths(doc: Schema, start: Schema, base: string): string[] {
   const out = new Set<string>();
-  const walk = (s: Schema | undefined, prefix: string, depth: number) => {
-    if (!s || depth > 12) return;
-    if (typeof s.$ref === 'string') return walk(resolveRef(doc, s.$ref, base), prefix, depth + 1);
-    for (const k of ['allOf', 'anyOf', 'oneOf']) for (const x of (s[k] as Schema[] | undefined) ?? []) walk(x, prefix, depth + 1);
+  const walk = (s: Schema | undefined, prefix: string, depth: number, refs: string[] = []) => {
+    if (!s || depth > 40) return;
+    if (typeof s.$ref === 'string') {
+      if (refs.includes(s.$ref)) return;
+      return walk(resolveRef(doc, s.$ref, base), prefix, depth, [...refs, s.$ref]);
+    }
+    for (const k of ['allOf', 'anyOf', 'oneOf']) for (const x of (s[k] as Schema[] | undefined) ?? []) walk(x, prefix, depth, refs);
     const props = s.properties as Record<string, Schema> | undefined;
     // Every node is a path validation can be reported at: leaves, and objects and lists themselves (a backend
     // validator may report at a repeating group's list, a min/max count for example).
     if (prefix && (props || s.items)) out.add(prefix);
     if (props) {
-      for (const [k, v] of Object.entries(props)) walk(v, prefix ? `${prefix}.${k}` : k, depth + 1);
+      for (const [k, v] of Object.entries(props)) walk(v, prefix ? `${prefix}.${k}` : k, depth + 1, refs);
       return;
     }
     if (s.items && typeof s.items === 'object') {
       const before = out.size;
-      walk(s.items as Schema, `${prefix}[]`, depth + 1);
+      walk(s.items as Schema, `${prefix}[]`, depth + 1, refs);
       if (out.size > before) return;
     }
     if (prefix && !s.allOf && !s.anyOf && !s.oneOf) out.add(prefix);

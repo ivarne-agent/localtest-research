@@ -188,9 +188,15 @@ export function findAttachmentComponent(set: LayoutSet, dataTypeId: string): Pla
   return find(set, (c) => isType(c, 'FileUpload', 'FileUploadWithTag') && (c.id === dataTypeId || c.dataTypeId === dataTypeId));
 }
 
-/** The submit button: the last `Button` on the last page that has one (a Button without `mode`, or mode submit). */
+/**
+ * The submit button: the last `Button` without `mode` (or mode submit) in page order; in a task without one, the last
+ * `ActionButton` for the process actions that move a data task on, `confirm` or `sign` (apps that send with them).
+ */
 export function findSubmitButton(set: LayoutSet): Placed | undefined {
-  return find(set, (c) => isType(c, 'Button') && (c.mode === undefined || c.mode === 'submit'), true);
+  return (
+    find(set, (c) => isType(c, 'Button') && (c.mode === undefined || c.mode === 'submit'), true) ??
+    find(set, (c) => isType(c, 'ActionButton') && (c.action === 'confirm' || c.action === 'sign'), true)
+  );
 }
 
 /** The button that performs a process action or server action. */

@@ -136,7 +136,7 @@ registerStep<DataStep>({
 
     const submitButton = () => {
       const b = findSubmitButton(set);
-      if (!b) fail(`no submit button (a Button component) in task ${s.task}`);
+      if (!b) fail(`no submit button (a Button, or an ActionButton for confirm or sign) in task ${s.task}`);
       return b;
     };
 

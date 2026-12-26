@@ -83,7 +83,8 @@ Then, in this order:
    `expect.process`, `"ended"` or a task id). When it does not, the step fails with the error report's messages.
 
 `submit: true` together with `expect.cannotSubmit: true` is invalid. The **submit button** is the last `Button`
-component (no `mode`, or `mode: "submit"`) in the task's layouts, in page order.
+component (no `mode`, or `mode: "submit"`) in the task's layouts, in page order; in a task without one, the last
+`ActionButton` with `action` `confirm` or `sign` (apps that send a data task with a process action).
 
 ### action
 
@@ -209,7 +210,8 @@ repeating group bound to the list with as many groups around it as the list has 
 that offers no delete button for the row, or a row that does not exist, fails the step. Deleting every row deletes
 every row the group shows, also rows the steps did not supply.
 
-How a value is entered, per type: the text of the value (`Input`, `TextArea`); `YYYY-MM-DD` typed in the
+How a value is entered, per type: the text of the value (`Input`, `TextArea`; a number into an `Input` with
+`formatting.number.decimalSeparator` is typed with that separator); `YYYY-MM-DD` typed in the
 component's `format` (day, month and year tokens such as `DD/MM/YYYY` or `dd.MM.yyyy`), else `DD.MM.YYYY`
 (`Datepicker`); `HH:mm` or `HH:mm:ss` as hours, minutes and seconds (`TimePicker`); the input of the binding key
 (`address`, `careOf`, `zipCode`, `houseNumber`; `postPlace` is looked up by the frontend from the zip code and only

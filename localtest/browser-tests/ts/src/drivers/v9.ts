@@ -194,7 +194,10 @@ export class V9Driver implements Driver {
     this.lastActivity = Date.now();
     if (t === 'input' || t === 'textarea') {
       const input = this.page.locator(`#${css(id)}`);
-      const text = value === null ? '' : String(value);
+      let text = value === null ? '' : String(value);
+      const num = (hints?.component?.formatting as { number?: { decimalSeparator?: string } } | undefined)?.number;
+      // A number typed as the user would: with the field's decimal separator.
+      if (num?.decimalSeparator && num.decimalSeparator !== '.' && typeof value === 'number') text = text.replace('.', num.decimalSeparator);
       if (hints?.component?.formatting) {
         await input.click();
         await input.press('ControlOrMeta+a');
