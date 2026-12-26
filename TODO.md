@@ -502,6 +502,21 @@ exits without it), so the capture's token checks did not run. A v9 app of main (
 
 ## Open follow-ups of done tasks
 
+- **The Aspire package on Aspire 17.0.2 (2026-12-26, task 52's follow-up: the OTLP key fixed upstream for 17).**
+  Moved from 13.6.2 (no 14 to 16 were released). The apps are added with `AddDotnetProject` (`AddProject` is obsolete;
+  new dependency `Aspire.Hosting.Dotnet`, `AddAltinnApp` returns `IResourceBuilder<DotnetProjectResource>`), the
+  samples are on `Aspire.Hosting.AppHost` instead of the obsolete `Aspire.AppHost.Sdk`, and the minimal sample moved to
+  `AppHostMinimal/apphost.cs` (the CLI takes a single-file AppHost only as `apphost.cs`). Proven on the stack (Podman
+  5.7, the pin `sha-2e147aa`): the samples' `apphost.run.json` are gone (goal 4): three runs in Production reused the
+  19 containers and an AppHost with `PublicPort = 0` kept its port; the dashboard variables of Linux are not needed
+  (the CLI serves it on https with a certificate it trusts); the container tunnel still fails to build on Podman, so
+  `ASPIRE_ENABLE_CONTAINER_TUNNEL=false` and `DashboardTelemetry.HostWideOtlp` stay; an instance (201) and its trace of
+  161 spans in eight resources in the dashboard; `dotnet test` 255. Left: the smoke suites against the 17 stack; `/otlp`
+  under Aspire is still an image change (the API key header); a C# AppHost now needs the Aspire CLI (installed, or
+  fetched through `dnx`), and its dashboard ports are the CLI's fixed defaults (17193, 21293, 22086), changeable in
+  `aspire.config.json` (goal 5: decide whether the samples should name free ports there). Details: the package README,
+  "Aspire 17".
+
 - **The Aspire package decides the app's setup as studioctl does (2026-12-25).** It compiles studioctl-server's
   `LocalRunRules.cs` and the app model (`Altinn.Studio.Common`'s domain sources), held to
   `studioctl-server-tests/Studioctl/testdata/local-run.golden.json`. Left: the package reads every file of the app

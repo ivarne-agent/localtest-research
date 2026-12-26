@@ -167,10 +167,16 @@ dotnet build -c Release      # 0 Warning(s), 0 Error(s): the AOT and trim analys
 ```sh
 cd "$L/aspire/Altinn.App.Aspire"
 dotnet build src -c Release
-dotnet test tests -c Release     # Passed: 220 (2026-12-25); the parity with studioctl's golden files is part of it
-dotnet csharpier check .         # "Checked 46 files", exit 0
-cd ../samples/app/AppHost && dotnet build apphost.cs && dotnet build apphost-minimal.cs   # 0 Error(s); ASPIRE010 is a warning
+dotnet test tests -c Release     # Passed: 255 (2026-12-26, Aspire 17.0.2); the parity with studioctl's golden files is part of it
+dotnet csharpier check .         # "Checked 55 files", exit 0
+cd ../samples/app && (cd AppHost && dotnet build apphost.cs) && (cd AppHostMinimal && dotnet build apphost.cs)   # 0 Error(s)
+dotnet build App/App.csproj && dotnet build App2/App2.csproj   # the AppHosts add the apps by path and do not build them
 ```
+
+Since Aspire 17 an AppHost's build needs the Aspire CLI's bundle: an installed `aspire`, or `dnx` on `PATH`, which
+fetches the CLI matching the AppHost package (in the sandbox only a `dotnet` symlink is on `PATH`, so
+`export PATH=/usr/local/share/dotnet:$PATH`; without it `ASPIRE009`). Warnings: `NU1903` for `YamlDotNet` 18.1.0
+(through Aspire's `KubernetesClient`), nothing else.
 
 This is what [`manifest-parity.yml`](../../.github/workflows/manifest-parity.yml) runs on a pull request (`go build`
 and `go test` in `$CLI`, `dotnet test tests -c Release` here). The parity tests read studioctl's golden files, so run
@@ -447,16 +453,19 @@ bundle every spec fails ([README](../README.md#run-it), "Cypress"). Never next t
 
 ### 4.6 The Aspire samples
 
-**From TODO records, not re-run.** `env down` the studioctl stack first (both need port 8000), then in
-`$L/aspire/samples/app/AppHost`:
+`env down` the studioctl stack first (both need port 8000), then in `$L/aspire/samples/app/AppHost` (or
+`AppHostMinimal`), with `dnx` or `aspire` on `PATH` (2.4):
 
 ```sh
-ASPIRE_CONTAINER_RUNTIME=podman ASPIRE_ENABLE_CONTAINER_TUNNEL=false ASPIRE_ALLOW_UNSECURED_TRANSPORT=true \
-ASPNETCORE_URLS=http://localhost:18888 ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL=http://localhost:18889 \
-ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL=http://localhost:18887 dotnet run apphost.cs     # or apphost-minimal.cs
+ASPIRE_CONTAINER_RUNTIME=podman ASPIRE_ENABLE_CONTAINER_TUNNEL=false dotnet run apphost.cs
 ```
 
-Recorded: the default stack plus `dialogporten`, 18 containers, platform healthy 22 s after `dotnet run` (4 s when the
+`dotnet run` hands the AppHost to the Aspire CLI, which prints the dashboard's login link (`https://localhost:17193/…`);
+`aspire describe`, `aspire otel traces` and `aspire resource <resource> <command>` (as `dnx --yes aspire.cli@17.0.2 --
+…` without an installed CLI) read the running AppHost. Recorded on Aspire 17.0.2 (2026-12-26, the package README's
+"Run under Podman"): 19 containers, both apps provisioned 82 s after `dotnet run` on new containers and 11 to 17 s when
+they are reused, in Production as in Development; the minimal AppHost's apps 21 s after `dotnet run`. Recorded on
+Aspire 13.6 (from TODO records, not re-run): the default stack plus `dialogporten`, 18 containers, platform healthy 22 s after `dotnet run` (4 s when the
 containers are reused, 32 s on empty volumes), the app provisioned 11 to 40 s after start, about 1.9 GB for the
 containers; the minimal AppHost's four containers healthy in 8 s. Run the smoke suites against it as the
 [README](../README.md#tests) says ("Against an Aspire-hosted stack": deprovision the app and refresh the PDP first):

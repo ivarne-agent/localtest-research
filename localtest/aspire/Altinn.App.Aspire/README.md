@@ -18,64 +18,75 @@ through it, the smoke suites pass, and restarts reuse the containers; see [Run u
 30: two apps in one AppHost work, see [Several apps](#several-apps). The package's volumes are its own (`altinn-localtest-<id>`), not
 studioctl's (`localtest-v2-<id>`). Task 37: [minimal mode](#minimal-mode),
 `AddAltinnLocaltestMinimal()`, in code, tests and the parity golden, and run under Podman on the pin `sha-48648ec`.
-The documentation stays in this repository until the package is adopted.
+Aspire 17.0.2 since 2026-12-26 (from 13.6.2; [Aspire 17](#aspire-17) lists what changed and what each workaround
+of 13 became). The documentation stays in this repository until the package is adopted.
 
 | Path | What |
 | --- | --- |
-| `src/` | The package (`Altinn.App.Aspire`, net10.0, one dependency: `Aspire.Hosting`) |
+| `src/` | The package (`Altinn.App.Aspire`, net10.0, two dependencies: `Aspire.Hosting` and `Aspire.Hosting.Dotnet`, for `AddDotnetProject`) |
 | `src/Manifest/` | The manifest reader and its validation, the run specification of each container (`StackSpec`), the app environment (`AppEnvironment`, a port of studioctl's `internal/cmd/app/env.go`) |
 | `tests/` | xunit v3: the reader, the golden comparisons with studioctl's snapshots, the application model, the registration against a fake front door |
-| [`../samples/app/`](../samples/app) | The sample: `App/`, the `ttd/testapp` fixture completed into an app on app-lib 8.12.15; `App2/`, a copy of it as `ttd/testapp2` that exists only to show two apps in one AppHost; `AppHost/apphost.cs`, a single-file AppHost that adds the default stack, the `dialogporten` group and both apps; and `AppHost/apphost-minimal.cs`, the same apps against [minimal mode](#minimal-mode) |
+| [`../samples/app/`](../samples/app) | The sample: `App/`, the `ttd/testapp` fixture completed into an app on app-lib 8.12.15; `App2/`, a copy of it as `ttd/testapp2` that exists only to show two apps in one AppHost; `AppHost/apphost.cs`, a single-file AppHost that adds the default stack, the `dialogporten` group and both apps; and `AppHostMinimal/apphost.cs`, the same apps against [minimal mode](#minimal-mode) (a folder of its own: Aspire 17's CLI takes a single-file AppHost only by the name `apphost.cs`) |
 
 The build is standalone (its own `Directory.Build.props`, `.editorconfig`, csharpier configuration and `global.json`,
-SDK 10.0.401): `dotnet build src`, `dotnet test tests`, `dotnet csharpier check .`. The sample builds with
-`dotnet build ../samples/app/AppHost/apphost.cs` (and `apphost-minimal.cs`); its `Directory.Build.targets` marks the package's project reference
-as a library (`IsAspireProjectResource=false`), which the `#:project` directive cannot say.
+SDK 10.0.401): `dotnet build src`, `dotnet test tests`, `dotnet csharpier check .`. The samples build with
+`dotnet build ../samples/app/AppHost/apphost.cs` and `../samples/app/AppHostMinimal/apphost.cs`, which needs the
+Aspire CLI ([Use](#use)); they add the apps by path, so `dotnet build ../samples/app/App/App.csproj` (and `App2`)
+builds the apps. On `Microsoft.NET.Sdk` with the `Aspire.Hosting.AppHost` package a `#:project` reference is a library
+reference, so the package's needs no marking (the `Directory.Build.targets` with `IsAspireProjectResource=false` that
+`Aspire.AppHost.Sdk` needed is gone).
 
 ## Use
 
 An app repository gets an `apphost.cs` beside its `App/` folder:
 
 ```csharp
-#:sdk Aspire.AppHost.Sdk@13.6.2
+#:package Aspire.Hosting.AppHost@17.0.2
 #:package Altinn.App.Aspire@0.1.0-alpha.<run>
-#:project ../App/App.csproj
+using Altinn.App.Aspire;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
 var localtest = builder.AddAltinnLocaltest().WithDialogporten();
-builder.AddAltinnApp<Projects.App>(localtest);
+builder.AddAltinnApp(localtest, "../App/App.csproj");
 
 await builder.Build().RunAsync();
-```
-
-and an `apphost.run.json` beside it that runs the AppHost in Development (as Aspire's own single-file template does):
-
-```json
-{ "profiles": { "apphost": { "commandName": "Project", "environmentVariables": { "DOTNET_ENVIRONMENT": "Development" } } } }
 ```
 
 ```sh
 ASPIRE_CONTAINER_RUNTIME=podman ASPIRE_ENABLE_CONTAINER_TUNNEL=false dotnet run apphost.cs   # or aspire run
 ```
 
-Development matters for the full stack's persistent containers: Aspire saves the values it generates for them (the
-dashboard's OTLP API key, which is in every container's environment, and a front door port it allocates) in the
-AppHost's user secrets, but .NET reads user secrets back only in Development. Without `apphost.run.json`,
-`dotnet run apphost.cs` runs in Production and every start recreates all containers
-([The OTLP API key](#telemetry-in-the-dashboard)); `aspire run` defaults to Development, and
-`DOTNET_ENVIRONMENT=Development` on the command line does the same. Aspire 17 removes the need: it keeps these values
-in a secrets file per environment that it reads back in every environment
-([microsoft/aspire#20135](https://github.com/microsoft/aspire/pull/20135)).
+- **The Aspire CLI.** Since Aspire 17 a C# AppHost needs the Aspire CLI's bundle (DCP and the dashboard), and
+  `dotnet run apphost.cs` hands the AppHost to the CLI (`aspire run`). Install it from https://get.aspire.dev or
+  `dotnet tool install -g Aspire.Cli`; without one, the build fetches the version that matches the AppHost package
+  through `dnx` (beside `dotnet` in an SDK install; on a machine where only a `dotnet` symlink is on `PATH`, put the SDK
+  folder on `PATH` too, or the build fails with `ASPIRE009`). The CLI takes a single-file AppHost only by the name
+  `apphost.cs`. On its first run it writes `aspire.config.json` beside it and trusts the ASP.NET Core development
+  certificate for OpenSSL (`~/.aspnet/dev-certs/trust`; on Linux it reports `PartiallyFailedToTrustTheCertificate`,
+  which leaves the browser's trust out and is enough for the dashboard).
+- **No environment is needed.** The AppHost keeps the values it generates for the persistent containers (the
+  dashboard's OTLP API key, in every container's environment, and a front door port it allocates) in
+  `~/.aspire/secrets/<apphost id>/<environment>.json`, which it reads back in every environment
+  ([microsoft/aspire#20135](https://github.com/microsoft/aspire/pull/20135)), so the containers are reused from run to
+  run in Production as in Development. Each environment has its own file, so the first run in another environment
+  recreates the containers once. The CLI runs a single-file AppHost in Development unless `DOTNET_ENVIRONMENT`,
+  `ASPIRE_ENVIRONMENT` or `--environment` names another; nothing in the package depends on it. (Under Aspire 13 the
+  samples needed an `apphost.run.json` running them in Development, since .NET reads user secrets back only there.)
+- **The dashboard** is on `https://localhost:17193` (the CLI's defaults for a single-file AppHost without
+  `apphost.run.json`: the UI on 17193 and 15069, OTLP/gRPC on 21293, the resource service on 22086; a
+  `profiles.default.applicationUrl` and `environmentVariables` in `aspire.config.json` change them), with the trusted
+  development certificate. The variables Aspire 13 needed on Linux (`ASPIRE_ALLOW_UNSECURED_TRANSPORT`,
+  `ASPNETCORE_URLS`, `ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL`, `ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL`) are not needed, and
+  the CLI replaces the last three with its defaults anyway.
+- **The container tunnel** still does not build on Podman 5.7 with Aspire 17.0.2 (DCP 0.27.5): `podman build` refuses
+  its generated Dockerfile (`parsing main Dockerfile: … bufio.Scanner: token too long`) and every container fails to
+  start, so `ASPIRE_ENABLE_CONTAINER_TUNNEL=false` stays ([Reaching the dashboard from a
+  container](#telemetry-in-the-dashboard)). The front door reaches the app through `host.docker.internal` either way.
 
 Stop `studioctl env down -r localtest-v2` first: both need port 8000 at the default origin, and the package refuses to
 start while it is taken, naming the holder (or give the AppHost another port, [The public origin](#the-public-origin)). `local.altinn.cloud` must resolve to this machine (`studioctl env hosts add` writes the
-entries), because the AppHost registers the app through the front door. Aspire's container tunnel does not build on
-Podman 5.7 (`ASPIRE_ENABLE_CONTAINER_TUNNEL=false`); the front door reaches the app through `host.docker.internal`
-either way. Where the ASP.NET Core development certificate is not trusted (Linux), the dashboard needs
-`ASPIRE_ALLOW_UNSECURED_TRANSPORT=true ASPNETCORE_URLS=http://localhost:18888
-ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL=http://localhost:18889 ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL=http://localhost:18887`
-(local use only) or `dotnet dev-certs https --trust`, or it shows no resources and no commands.
+entries), because the AppHost registers the app through the front door.
 
 The package is on this repository owner's GitHub Packages feed (see [Publishing](#publishing)), which needs a
 personal access token (classic) with `read:packages` even for a public package; a `NuGet.config` beside the AppHost
@@ -94,8 +105,8 @@ workflow run's artifact into a local folder source.
 | `AltinnLocaltestOptions.Groups` | The same as `WithGroup` for each |
 | `AltinnLocaltestOptions.PostgresHostPort` | Publishes Postgres on this loopback port, for `psql`; default none, as studioctl |
 | `AltinnLocaltestOptions.PublicHost`, `.PublicPort` | The public origin's host and port ([The public origin](#the-public-origin)); null is the manifest's (`local.altinn.cloud`, 8000), `PublicPort = 0` a port Aspire allocates |
-| `AddAltinnApp<TProject>(localtest, name = "app", configure = null)` | Adds an app project (`Projects.App` for `#:project ../App/App.csproj`): [The app](#the-app) |
-| `AddAltinnApp(localtest, projectPath, name = "app", configure = null)` | The same by the `.csproj`'s path, for an AppHost without the generated `Projects.*` |
+| `AddAltinnApp(localtest, projectPath, name = "app", configure = null)` | Adds an app project by its `.csproj`'s path, relative to the AppHost (Aspire 17's `AddDotnetProject`, which builds it when the AppHost starts; returns `IResourceBuilder<DotnetProjectResource>`): [The app](#the-app) |
+| `AddAltinnApp<TProject>(localtest, name = "app", configure = null)` | The same by the `Projects.App` an AppHost on the obsolete `Aspire.AppHost.Sdk` generates for `#:project ../App/App.csproj`, by its path |
 | `AltinnAppOptions.OpenTelemetry` | Default `true`: `AppSettings__UseOpenTelemetry=true`, so the app's telemetry reaches the dashboard |
 | `AltinnAppOptions.ProvisionWhenReady` | Default `true`: register the app when it is healthy; `false` leaves it to the `provision` command |
 | `AltinnAppOptions.RuntimeVersion` | Default `null`: the app's setup from its files, as `studioctl run` decides it; `9` is `studioctl run --runtime-version 9`, for an app whose files don't show its library version: [The app's setup](#the-apps-setup) |
@@ -117,9 +128,11 @@ var other = builder.AddAltinnLocaltest(configure: o => { o.PublicHost = "altinn.
   `pdf.`, `workflow-engine.`, `app-frontend.`, `af.`, `am.ui.` subdomains), the app's environment, its dashboard link and its
   registration, the dev-server route, `PlatformUri`.
 - `PublicPort = 0`: the front door's `http` endpoint is declared unproxied without a port
-  (`WithHttpEndpoint(port: null, targetPort: 8080, isProxied: false)`), and Aspire 13 allocates a free host port for it
-  while it prepares the run (a persistent front door keeps it in the AppHost's user secrets, which Aspire reads back
-  only when the AppHost runs in Development, [Use](#use); otherwise the port and the container change every run).
+  (`WithHttpEndpoint(port: null, targetPort: 8080, isProxied: false)`), and Aspire allocates a free host port for it
+  while it prepares the run. A persistent front door keeps it in the AppHost's secrets
+  (`Resources:localtest:http:port` in `~/.aspire/secrets/<apphost id>/<environment>.json`), read back in every
+  environment: on 2026-12-26 an AppHost with only `PublicPort = 0` ran twice in Production and kept port 29833 and its
+  14 containers (Aspire 13 kept it only in Development).
   Every value with the port is a `ReferenceExpression` over that endpoint's port in the localhost network context
   (`GetEndpoint("http", KnownNetworkIdentifiers.LocalhostNetwork).Property(EndpointProperty.Port)`), which Aspire
   resolves after the allocation and before any container or app starts. `PlatformUri` is known from then on; before,
@@ -204,7 +217,7 @@ while the group runs; the package points it at the Aspire dashboard's trace page
 (`DashboardTraceLinks`; the engine's own `envs` win). `<dashboard>` is the dashboard's browser address: the `https`
 endpoint (else `http`) of the `aspire-dashboard` resource, which Aspire adds to the model before the start from
 `ASPNETCORE_URLS` (the AppHost's launch profile) or with an allocated port, read on the localhost network, as Aspire's
-own dashboard link reads it; `/traces/detail/{traceId}` is the dashboard's trace page in Aspire 13.6. Without a
+own dashboard link reads it; `/traces/detail/{traceId}` is the dashboard's trace page in Aspire 13.6 and 17. Without a
 dashboard (`DisableDashboard`) the variable is not set. Limits: the engine image in `tt02` does not know the setting yet
 (an upstream change adds it; the engine ignores an unknown setting, so its dashboard shows no trace link until then);
 the link opens the dashboard's login page first when the browser has no dashboard session yet (the token in the
@@ -217,9 +230,9 @@ Every container sends its traces, structured logs and metrics to the Aspire dash
 minimal mode, as studioctl's runner points them at its collector while the monitoring group runs (task 52). A component exports exactly when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (task 53), so the
 package only sets the standard variables:
 
-- **Aspire's `WithOtlpExporter()`** on each container (Aspire 13.6.2, `OtlpConfigurationExtensions`):
+- **Aspire's `WithOtlpExporter()`** on each container (Aspire 17.0.2 as 13.6.2, `OtlpConfigurationExtensions`):
   `OTEL_EXPORTER_OTLP_ENDPOINT`, the dashboard's OTLP/gRPC endpoint resolved for the container's network
-  (`http://host.containers.internal:18889` under Podman with the variables of [Use](#use)), `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`
+  (`https://host.containers.internal:21293` under Podman with the CLI's defaults of [Use](#use)), `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`
   (the protocol Dialogporten needs, as under studioctl), `OTEL_EXPORTER_OTLP_HEADERS=x-otlp-api-key=<the AppHost's OTLP
   key>`, `OTEL_RESOURCE_ATTRIBUTES=service.instance.id=<the container's DCP name>` and, when the AppHost runs in
   Development, 1 s batch delays, `always_on` sampling and exemplars.
@@ -229,11 +242,16 @@ package only sets the standard variables:
   Registry) name themselves and ignore `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` (task 61): their own
   `service.name` is the manifest name, and their `service.instance.id` is the container's host name instead of the DCP
   name. The dashboard shows them under the same names either way; it links no container's telemetry to its resource.
-- Postgres and Redis get the variables and ignore them. The apps export as before (`AddProject` already calls
+- Postgres and Redis get the variables and ignore them. The apps export as before (`AddDotnetProject`, as `AddProject` did, calls
   `WithOtlpExporter`); app-lib names them `testapp` and `testapp2`.
 
 **Reaching the dashboard from a container.** Aspire's default route is its container tunnel; on Podman 5.7 its image
-does not build (`ASPIRE_ENABLE_CONTAINER_TUNNEL=false`, [Use](#use)). Without it a container reaches the host through
+does not build, with Aspire 13.6 and still with 17.0.2 (`ASPIRE_ENABLE_CONTAINER_TUNNEL=false`, [Use](#use)). Run on
+2026-12-26 with the tunnel on: DCP logged `Failed to build PhysicalContainerImage … "Image": "dcptun_developer_ms:0.27.5"
+… Error: parsing main Dockerfile: /var/tmp/libpod_builder…/build/Dockerfile: bufio.Scanner: token too long`, then
+`Container network tunnel proxy 'aspire-container-network-tunnelproxy' failed` and every container `FailedToStart`.
+Aspire 17's `containerTunnel.baseImage` setting changes the base image, not the generated Dockerfile, so it is no way
+out. Tunnel off is therefore the supported mode on Podman, and `DashboardTelemetry.HostWideOtlp` stays. Without it a container reaches the host through
 its network's gateway (`host.containers.internal`, `10.89.0.1` on the session network), but DCP proxies the dashboard's
 endpoints on loopback only, and for a `0.0.0.0` endpoint it binds the interfaces that exist when it starts, which does
 not include the bridge it then creates for the containers. So with the tunnel off the package makes the dashboard's
@@ -244,9 +262,10 @@ dashboard's OTLP API key (anyone who can reach the port and has the key can send
 `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true` anyone at all).
 
 **Ports (goal 5, free ports where possible).** The package publishes no port for telemetry: the dashboard is the
-receiver, and its OTLP ports are Aspire's, allocated per run unless `ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL` names one (the
-variables of [Use](#use) fix it at 18889, which any free port can replace; a fixed one keeps the persistent containers,
-whose environment holds the address, from being recreated on every run). Aspire gives each app and container the
+receiver, and its OTLP ports are Aspire's. Under `dotnet run apphost.cs` (the Aspire CLI) without `apphost.run.json`
+the CLI fixes them at its defaults (OTLP/gRPC 21293, [Use](#use)); `aspire.config.json`'s profile can name others. A
+fixed port keeps the persistent containers, whose environment holds the address, from being recreated on every run;
+an AppHost that allocates it (no `ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL` at all) recreates them on every run. Aspire gives each app and container the
 address itself, so nothing outside the stack has to know it. studioctl's receiver is published on a free loopback port
 too, which `env up` picks ([docs/localtest-v2.md](../../studioctl/src/cli/docs/localtest-v2.md#the-apps-telemetry));
 the manifest's `otlpReceiver.published` is read and not used here. `ModelTests.OnlyTheLocaltestContainerPublishesAPort`
@@ -254,36 +273,34 @@ holds that the package publishes nothing else.
 
 **The front door's `/otlp`** (OTLP over HTTP on the public origin, for a browser or a script) answers 503 "not
 running" under the package: no `services__otlp__http__0` is announced, since no receiver container runs. Announcing
-the dashboard's OTLP/HTTP endpoint there is not small: that endpoint exists only when the AppHost sets
-`ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL` (Aspire 13.6 has no default for it), the dashboard refuses an export without
-its `x-otlp-api-key` header unless it runs unsecured (the front door forwards requests unchanged, so it would have to
-add the header from a setting of its own, an image change), a browser needs the dashboard's CORS setting as well, and
-the persistent front door's environment would then hold the port (an allocated one recreates it every run).
+the dashboard's OTLP/HTTP endpoint there is still not small with Aspire 17 (read from its code on 2026-12-26, not
+implemented): the AppHost adds an OTLP/HTTP endpoint by itself only when neither OTLP URL is configured, and the CLI
+configures the gRPC one for a single-file AppHost, so `ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL` still has to name a port
+(the dashboard process got only `ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL=https://0.0.0.0:21293`). The dashboard still
+refuses an export without its `x-otlp-api-key` header (`Dashboard__Otlp__AuthMode=ApiKey`) unless it runs unsecured, so
+the front door, which forwards requests unchanged, would have to add the header from a setting of its own: an image
+change. What 17 makes cheaper: with an OTLP/HTTP endpoint the AppHost computes the dashboard's CORS origins from the
+resources' endpoints, and the endpoint is https with the development certificate, which the containers trust. The
+persistent front door's environment would hold the port, so it has to be a fixed one.
 
-**TLS.** With the variables of [Use](#use) the OTLP endpoint is plain HTTP, so nothing needs a certificate. With a
-trusted development certificate the dashboard's OTLP endpoint is https; Aspire 13.6 then appends the development
-certificate to each container's OpenSSL trust (`SSL_CERT_DIR`, its default `Append` scope), which .NET and Go read and
-Node (the Arbeidsflate BFF) does not, and the certificate must name the host the container dials
-(`host.containers.internal`, `host.docker.internal`). Not tried here; the HTTP endpoint is the supported local setup.
+**TLS.** Under the Aspire CLI the dashboard's OTLP endpoint is https with the development certificate. Aspire appends
+the certificate to each container's OpenSSL trust (`SSL_CERT_DIR`, its default `Append` scope), which .NET and Go
+read; run on 2026-12-26 (Podman, tunnel off), the .NET components' and both apps' telemetry arrived over it. Node (the
+Arbeidsflate BFF) does not read `SSL_CERT_DIR`; not tried here, since the sample has no Arbeidsflate. (Under Aspire 13
+the README's variables made the endpoint plain HTTP.)
 
 **The OTLP API key and the persistent containers.** The key is in every container's environment, so a new key recreates
-all persistent containers (the 18 of the sample: 22 to 27 s instead of 3 to 4 s). Aspire generates one when none is
-configured (`DistributedApplicationBuilder`, `GetOrSetSecret("AppHost:OtlpApiKey")`) and saves it in the AppHost's user
-secrets (a file-based AppHost has the id `apphost-<hash of its path>`, from the .NET 10 SDK), and the host reads them
-back only in Development (`HostApplicationBuilder`'s default configuration, as for every .NET app). So the key is the
-same on every run when the AppHost runs in Development ([Use](#use): `apphost.run.json`, `aspire run`), and new on every
-run in Production, which is what `dotnet run apphost.cs` without a launch profile gives; a key configured elsewhere
-(`AppHost:OtlpApiKey` in the environment or appsettings) is stable either way. Measured with Aspire 13.6.2 and 13.6.4
-alike; neither a `UserSecretsId` of one's own nor referencing the package as a `#:package` instead of a `#:project`
-changes it. Minimal mode's containers live for the run and need nothing.
-Fixed upstream for Aspire 17 by [microsoft/aspire#20135](https://github.com/microsoft/aspire/pull/20135) (merged
-2026-10-14, in no release yet): the AppHost's generated values go to `~/.aspire/secrets/<apphost id>/<environment>.json`,
-which it reads back in every environment, so the key stays the same in Production too. On `main` the builder generated
-the same key twice in Production and in Development (a probe test, not committed; on `main` a7ea8cd89). Endpoint ports
-Aspire saves go the same way (read from the code, not tested). Until the package moves to Aspire 17, the samples'
-`apphost.run.json` is the fix; it stays useful afterwards for Aspire's other Development defaults.
-A dashboard OTLP port Aspire allocates (no `ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL`) also changes every run and recreates
-them; the variables of [Use](#use) fix it at 18889.
+all persistent containers (the sample's 19: about 42 s instead of 12 to 17 s). Aspire generates one when none is
+configured (`GetOrSetSecret("AppHost:OtlpApiKey")`). Aspire 13 saved it in the AppHost's user secrets, which .NET reads
+back only in Development, so the samples needed `apphost.run.json`. Aspire 17 saves it in
+`~/.aspire/secrets/<apphost id>/<environment>.json` (a file-based AppHost's id is `apphost-<hash of its path>`) and
+reads that back in every environment ([microsoft/aspire#20135](https://github.com/microsoft/aspire/pull/20135)).
+Proven on 2026-12-26 with the full sample (19 containers): three runs with `DOTNET_ENVIRONMENT=Production` and no
+`apphost.run.json` (the AppHost process had `DOTNET_ENVIRONMENT=Production`), the same containers by name and creation
+time each run, `Production.json` written once by the first; then two runs in the CLI's default (Development): the first
+wrote `Development.json`, a key of its own (and Aspire's Development OTLP settings, below), and recreated the containers, the second reused them. A key configured
+elsewhere (`AppHost:OtlpApiKey` in the environment or appsettings) is the same in every environment. Minimal mode's
+containers live for the run and need nothing.
 
 **What the dashboard shows** (2026-10-26, Podman 5.7, the pins `sha-609c646`, both samples):
 
@@ -303,18 +320,25 @@ them; the variables of [Use](#use) fix it at 18889.
 - Minimal sample: the front door (with its emulated Register, Authorization, Profile and Authentication spans), Storage,
   the workflow engine and both apps, all three signals; the app request's trace has 112 spans in three resources.
 - Restarts: the 18 persistent containers are reused (healthy in 3 s) once the key is kept.
+- Aspire 17.0.2 (2026-12-26, the pin `sha-2e147aa`, the full sample in Production, tunnel off), through
+  `aspire otel traces` (the CLI reads the dashboard's telemetry API): spans from Access Management, Authentication,
+  Authorization, Dialogporten's three hosts, Events, the front door, Notifications, Profile, the Register, the Resource
+  Registry, Storage and both apps. `POST ttd/testapp/instances` as user 20001 (party 520001, `201 Created`) was one
+  trace of 161 spans in eight resources (the app 63, the front door 32, Storage 20, Access Management 14,
+  Authorization 10, Authentication 8, Profile 8, the Register 6), as with 13.6. The dashboard page (`https://localhost:17193`,
+  logged in with the token the CLI prints) listed all 22 resources.
 
 ## Minimal mode
 
 ```csharp
 var localtest = builder.AddAltinnLocaltestMinimal();
-builder.AddAltinnApp<Projects.App>(localtest);
+builder.AddAltinnApp(localtest, "../App/App.csproj");
 ```
 
 The Aspire form of `studioctl env up -r localtest-v2 --minimal` (phase 2 of
 [`planned-components/minimal-emulation/README.md`](../../../planned-components/minimal-emulation/README.md); the rule in
 [`localtest/CONVENTIONS.md`, "Minimal mode"](../../CONVENTIONS.md#minimal-mode)). The sample:
-[`../samples/app/AppHost/apphost-minimal.cs`](../samples/app/AppHost/apphost-minimal.cs), both apps.
+[`../samples/app/AppHostMinimal/apphost.cs`](../samples/app/AppHostMinimal/apphost.cs), both apps.
 
 **What runs.** The manifest's `minimal` group: `postgres`, `storage`, `workflow-engine` and `localtest`, the front door
 on `http://local.altinn.cloud:8000`, under the parent `altinn-localtest-minimal`. Each container is built as in the full
@@ -373,14 +397,15 @@ reflection that these are the only public methods that take the minimal builder.
 this AppHost's own persistent `localtest-<hash>`, which it reuses; minimal mode's front door is a session container, so
 the same persistent container left running by a full-stack run is refused by name, with the command that removes it.
 The name is this AppHost's: the hash is of the AppHost's path, so another AppHost file's full stack (the sample's
-`apphost.cs` beside `apphost-minimal.cs`) holding the port gets the general refusal.
+`AppHost/apphost.cs` beside `AppHostMinimal/apphost.cs`) holding the port gets the general refusal.
 
-**Under Podman**, the same flags as the full stack ([Use](#use)):
-`ASPIRE_CONTAINER_RUNTIME=podman ASPIRE_ENABLE_CONTAINER_TUNNEL=false dotnet run apphost-minimal.cs`, and the
-dashboard's variables where the development certificate is not trusted.
+**Under Podman**, the same flags as the full stack ([Use](#use)), in `AppHostMinimal/`:
+`ASPIRE_CONTAINER_RUNTIME=podman ASPIRE_ENABLE_CONTAINER_TUNNEL=false dotnet run apphost.cs`. On Aspire 17.0.2
+(2026-12-26, the pin `sha-2e147aa`) the four containers ran and both apps were provisioned 21 s after `dotnet run`; the
+stop removed the four containers.
 
 **Run under Podman** (task 37 phase 2, 2026-10-23, Podman 5.7 rootful, arm64, the pin `sha-48648ec`, images present,
-`apphost-minimal.cs` with both apps, launched as in [Run under Podman](#run-under-podman)):
+`apphost-minimal.cs` (now `AppHostMinimal/apphost.cs`) with both apps, launched as in [Run under Podman](#run-under-podman)):
 
 - **Start**: the four containers healthy 8 s after `dotnet run` (localtest 3 to 4 s, Postgres 4, Storage 6 to 7, the
   workflow engine 8), both apps provisioned (`"state":"succeeded"`) at 15 s, in each of three starts; against 34 s
@@ -410,7 +435,7 @@ dashboard's variables where the development certificate is not trusted.
 
 ## The app
 
-`AddAltinnApp<Projects.App>(localtest)` reads the app id from `App/config/applicationmetadata.json` (an `id` of the form
+`AddAltinnApp(localtest, "../App/App.csproj")` reads the app id from `App/config/applicationmetadata.json` (an `id` of the form
 `org/app`, else an `InvalidOperationException` naming the file) and adds the project with:
 
 - **No launch profile and no Kestrel endpoints of its own**: the template's profile and its port 5005 are studioctl's.
@@ -514,7 +539,7 @@ cookies, as under studioctl, so app-lib's `keepAlive` cookie works over http.
 ## Several apps
 
 One AppHost runs several apps against one platform: one `AddAltinnApp` per app, each with its own resource name, as the
-sample does (`AddAltinnApp<Projects.App>(localtest)` and `AddAltinnApp<Projects.App2>(localtest, "app2")`). A second
+sample does (`AddAltinnApp(localtest, "../App/App.csproj")` and `AddAltinnApp(localtest, "../App2/App2.csproj", "app2")`). A second
 app under a name already taken is refused by Aspire (`DistributedApplicationException`), and a second resource of an
 app id already added by the package (`InvalidOperationException`), since the two would share the route and the secrets
 directory.
@@ -635,7 +660,59 @@ dashboard's `reset` (Playwright) removed the 18 containers and the four `altinn-
 `localtest-v2-*` ones. SIGINT to the process group: the AppHost gone in 3 s, DCP and the apps within 45 s by
 themselves; nothing to kill.
 
-## History
+Aspire 17.0.2 run (2026-12-26, Podman 5.7, arm64, the pin `sha-2e147aa`, the sample with both apps and
+`WithDialogporten()`, 19 containers, launched in its own process group and stopped with SIGINT to it, as above):
+
+| Run | Environment, flags | Containers | Both apps provisioned (from `dotnet run`) |
+| --- | --- | --- | --- |
+| 1 | `DOTNET_ENVIRONMENT=Production`, tunnel off | created (images present, empty volumes) | 82 s |
+| 2 | the same | reused (same creation times) | 17 s |
+| 3 | Production, tunnel on | the tunnel image fails to build, every container `FailedToStart` ([Telemetry](#telemetry-in-the-dashboard)) | none |
+| 4 | Production, tunnel off, none of Aspire 13's dashboard variables | reused | about 15 s |
+| 5 | the CLI's default (Development), tunnel off | recreated once (a key of its own) | about 42 s |
+| 6 | the same | reused | about 12 s |
+
+`GET localtest/api/apps` listed both apps `succeeded` (1 text, policy, test data, Dialogporten `Synced`); the instance and
+the telemetry of [What the dashboard shows](#telemetry-in-the-dashboard). After SIGINT the AppHost, DCP, the dashboard
+and both apps were gone within 6 to 19 s; the persistent containers stayed. `aspire resource altinn-localtest reset`
+(the `reset` command through the CLI) removed the 19 containers and the four `altinn-localtest-*` volumes. Left behind
+and removed by hand: the network `aspire-persistent-network-<hash>-apphost` and Redis's anonymous volume (one per
+created Redis container). The smoke suites were not run on 17.
+
+## Aspire 17
+
+The move from 13.6.2 to 17.0.2 (2026-12-26). Aspire's versions go from 13.6 straight to 17.0: there were no 14, 15
+or 16 releases (`microsoft/aspire` tags `v13.6.5`, then `v17.0.0` on 2026-11-18; 17.0.2 on 2026-12-16 is the newest on
+NuGet on 2026-12-26).
+
+**What changed for the package** (release notes and https://aspire.dev/whats-new/aspire-17/, breaking changes):
+
+- `AddProject` is obsolete (`CS0618`, an error here): the package adds an app with `Aspire.Hosting.Dotnet`'s
+  `AddDotnetProject` (a new dependency), and `AddAltinnApp` returns `IResourceBuilder<DotnetProjectResource>`.
+  `AddDotnetProject` has no generic form; the package's `AddAltinnApp<TProject>` stays, by the metadata's path. The
+  model gains Aspire's hidden `__dotnet-project-build` resource, which builds the apps before they start.
+- `Aspire.AppHost.Sdk` is obsolete (`ASPIRE012`): the samples reference `Aspire.Hosting.AppHost` on the default SDK and
+  add the apps by path, and the `Directory.Build.targets` the SDK needed is gone.
+- A C# AppHost needs the Aspire CLI's bundle, and `dotnet run` hands it to the CLI ([Use](#use)), which accepts a
+  single-file AppHost only as `apphost.cs` (hence `AppHostMinimal/`), defaults it to Development, sets the dashboard's
+  URLs, trusts the development certificate and writes `aspire.config.json`.
+- The NuGet audit's `NU1903` for `Aspire.Hosting` 13.6.2 is gone; `YamlDotNet` 18.1.0's (through Aspire's
+  `KubernetesClient`) stays.
+- Not relevant here: the removed RabbitMQ, MongoDB and Azure AI client packages, Cosmos DB, Docker Swarm, AKS, Helm,
+  Let's Encrypt, `ResourceUrlAnnotation.DisplayOrder`, empty required parameters (the package declares none), OTLP's
+  64 MiB request limit (the components' own exporters).
+
+**The workarounds of 13, each tested on this machine** (Linux arm64, Podman 5.7 behind `docker`):
+
+| Workaround | With 17.0.2 | Evidence |
+| --- | --- | --- |
+| The AppHost in Development (`apphost.run.json`) so that the persistent containers keep the OTLP key and an allocated port | **Removed**: the samples' `apphost.run.json` are gone; nothing in the package depended on it | [The OTLP API key](#telemetry-in-the-dashboard): three Production runs on the same 19 containers; [`PublicPort = 0`](#the-public-origin) kept its port and containers in Production |
+| `ASPIRE_ENABLE_CONTAINER_TUNNEL=false` on Podman, and `DashboardTelemetry.HostWideOtlp` for it | **Kept**: the tunnel image still does not build; tunnel off stays the supported mode on Podman, and so does the host-wide OTLP endpoint (with the tunnel on, nothing is changed, as before) | Run 3 above: `bufio.Scanner: token too long` |
+| `ASPIRE_ALLOW_UNSECURED_TRANSPORT` and fixed dashboard URLs on Linux | **Removed** from the docs: under the CLI the dashboard runs on https with the development certificate the CLI trusts, shows every resource, and the components' telemetry reaches it; the CLI overrides the URL variables anyway | Run 4 above; the dashboard process had `SSL_CERT_DIR=…:/home/agent/.aspnet/dev-certs/trust` |
+| `PortGuard` | **Kept**: Aspire 17 has no check of its own for a taken port of a container endpoint (none in `Aspire.Hosting`'s code); not run-tested again | |
+| `/otlp` answering 503 under Aspire | **Unchanged** (report only): still needs a named OTLP/HTTP port and the API key header from the front door, an image change | [The front door's `/otlp`](#telemetry-in-the-dashboard) |
+| `InNetworkHealthCheck` (Aspire has no exec check) | **Kept**: Aspire 17's HTTP probes (now stable) probe an endpoint, and only the front door publishes one | read from the code |
+| `Directory.Build.targets` (`IsAspireProjectResource=false`) | **Removed**: without `Aspire.AppHost.Sdk` a project reference is a library | the samples build without it, no `ASPIRE004` |
 
 Runs of the package before task 27b (21d to 21f, 2026-10-22, Podman 5.7 rootful, arm64), when it still carried its
 own proxy; the findings that still apply:
@@ -650,3 +727,6 @@ own proxy; the findings that still apply:
 - `WithFrontendDevServer` against a running Vite server. (The `provision` and `deprovision` commands were run from the
   dashboard in task 30, on the second app; see [Several apps](#several-apps).)
 - An SELinux host (bind mounts without relabelling), rootless Podman, Docker.
+- On Aspire 17: the smoke suites, the dashboard's commands from the page (`reset` ran through the CLI), Node's trust of
+  the https OTLP endpoint (Arbeidsflate), a machine with the Aspire CLI installed instead of fetched through `dnx`, and
+  the container tunnel on Docker.
