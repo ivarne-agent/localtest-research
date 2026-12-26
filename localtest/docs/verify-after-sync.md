@@ -514,7 +514,7 @@ Once the sync is merged, start [`images.yml`](../../.github/workflows/images.yml
 ```sh
 gh run list -R ivarne-agent/localtest-research -w images -L 3
 gh run watch <run id> -R ivarne-agent/localtest-research       # must end "completed success"
-"$L/tools/bump-tag.sh" sha-<commit>                              # "Pinned 20 images to sha-…"
+"$L/tools/bump-tag.sh" sha-<commit>                              # "Pinned 22 images to sha-…"
 cd "$CLI" && STUDIOCTL_UPDATE_GOLDEN=1 go test ./internal/cmd/env/localtestv2/ && git -C "$WT" diff --stat
 ```
 

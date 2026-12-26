@@ -41,7 +41,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"); 67a done (2026-10-30, pinned `sha-d3bbf4a`); 67b opened as [altinn-studio#21647](https://github.com/Altinn/altinn-studio/pull/21647) and closed 2026-11-11 unmerged; 67c pushed to the app-lib-dotnet fork for the owner to open; see section 67 | medium | yes |
 | 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | done (2026-12-26, pinned `sha-21cc6a4`): in the default stack, one configurable service owner per stack (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd") with the refusal of other orgs, every app (v8 included) through its route; follow-ups in section 71 | medium | yes |
 | 72 | [Browser tests for apps](#72-browser-tests-for-apps) | in progress (landed on main at `ea6f1089`; the owner's requirements of 2026-12-26 in section 72): 4 of 4 tests pass on `expression-validation-test` once the app gets its frontend from app-dist; the PDF text check loses `l` (Inter `cv05`); v8 driver, `action`, `fill` and `click` never run; not wired into studioctl or Aspire | medium | yes |
-| 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | synced on branch `storage-sync` (2026-12-26): Storage `9c257e5` answers the lookup, a v9 service task recovers after a failed attempt with `--dev-storage`; waits for review, the images workflow and a pin | medium | yes |
+| 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | done (2026-12-26, pinned `sha-b5652ec`): Storage `9c257e5` answers app-lib 9's lookup before a retried workflow step (204, the replay, 412; was 400), a v9 service task recovers after a failed attempt; Postgres at Storage's migration `v0.40` | medium | yes |
 | 74 | [A Nets Easy fake in the front door](#74-a-nets-easy-fake-in-the-front-door) | in progress (2026-12-26; the owner: "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global variable to hold payment state needed for the Apis."): built on branch `nets-fake`, not pushed; needs an images build and a pin before a stack without `--dev-localtest` has it; see section 72 | medium | yes |
 | 75 | [Test data with invalid check digits](#75-test-data-with-invalid-check-digits) | approved in principle, not started (the owner, 2026-12-26: "Seems like we need 2, but that ends up being a task for later"): the Register replaces an invalid number with the nearest valid one at load instead of skipping the party | medium | yes |
 
@@ -610,8 +610,19 @@ process ended with `ref-data-as-pdf`, the app's log showing six lookups answered
 `scope-check-test.sh` pinned against synced: the same status codes everywhere; a missing instance on `GET instances/{id}`
 now answers an `instance_not_found` problem instead of an empty 404. Not run: upstream's unit tests (not vendored),
 minimal mode, the optional groups, the Aspire package, other component suites (authentication, profile, notifications,
-resource registry, register). **Next:** review and merge, the images workflow, the pinned check (verify-after-sync 5.2),
-`bump-tag.sh`.
+resource registry, register).
+
+**Pinned (2026-12-26, `sha-b5652ec`).** The images workflow on `b5652ecc` (run 52017925427) succeeded;
+`tools/bump-tag.sh sha-b5652ec` (22 images, the golden diff only the tags); studioctl `CI=true go test ./...` and the
+Aspire tests (265) pass. Pinned check (verify-after-sync 5.2, studioctl of the pin commit, no `--dev-` flag), the
+authorization suite first after `env reset`: the default stack (14 containers) authorization 39 (the new
+`process/authinfo` 404 text of `0568577a` seen in the PDP's log and filtered, the first run of that change on a stack),
+root 29, front door 86 (the known `FRONTEND_DIST` FAIL), authentication 43, Register 15, events 37, the proxy's suite 22,
+`smoke/nets.sh` 22; Postgres at `v0.40`; the lookup by hand 204, 200 (the commit), 200 (the replay), 412. Minimal mode:
+root 26, front door 103 (the known FAIL), Register 7, `smoke/nets.sh` 22, the telemetry files of `localtest`, `storage`
+and `workflow-engine`; Postgres at `v0.40` and the lookup alike. All equal to the last pinned check (task 74). Not run on
+the pin: the v9 app with pdf3 stopped (proven with `--dev-storage` above), the other component suites and the optional
+groups.
 ## 74. A Nets Easy fake in the front door
 
 **The owner, 2026-12-26:** "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global
