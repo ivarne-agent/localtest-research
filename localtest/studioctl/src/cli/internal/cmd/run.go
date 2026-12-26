@@ -117,6 +117,8 @@ func (c *RunCommand) UsageFor(commandPath string) string {
 		"  --image-tag IMAGE     Use a specific app container image tag (container mode)",
 		"  --pull                Pull app container image before start (container mode)",
 		"  --skip-build          Skip building the app before start",
+		"  --env KEY=VALUE       Set an environment variable in the app; wins over the shell and studioctl's",
+		"                       defaults (repeatable; process and container mode)",
 		runtimeVersionUsage,
 		"  --startup-timeout DURATION",
 		fmt.Sprintf("                       Wait duration for app startup (default %s)", defaultAppStartupTimeout),
@@ -138,6 +140,9 @@ type runFlags struct {
 	jsonOutput     bool
 	// runtimeVersion is the runtime version of the app's libraries that the developer names, or zero.
 	runtimeVersion runtimeVersionFlag
+	// env is the --env KEY=VALUE entries, in the order given: the app's own settings the caller decides, such as a
+	// browser test runner pointing an external service's base URL at its fake.
+	env appEnvFlag
 }
 
 type runDetachedOutput struct {
@@ -225,6 +230,7 @@ func (c *RunCommand) parseRunFlags(args []string, commandPath string) (runFlags,
 	fs.DurationVar(&flags.startupTimeout, "startup-timeout", defaultAppStartupTimeout, "Wait duration for app startup")
 	fs.BoolVar(&flags.jsonOutput, "json", false, "Output as JSON")
 	fs.Var(&flags.runtimeVersion, "runtime-version", "Runtime version of the app's libraries")
+	fs.Var(&flags.env, "env", "Environment variable for the app (KEY=VALUE)")
 
 	var cmdArgs, dotnetArgs []string
 	for i, arg := range args {
@@ -274,6 +280,40 @@ func (v *runtimeVersionFlag) Set(value string) error {
 	}
 	*v = runtimeVersionFlag(number)
 	return nil
+}
+
+// appEnvFlag is --env KEY=VALUE, repeatable. The entries win over the shell's environment and over every default
+// studioctl gives the app: they are the caller's explicit choice, the way a shell variable wins over a default.
+type appEnvFlag []string
+
+// errAppEnvNotKeyValue is an --env value without a key.
+var errAppEnvNotKeyValue = errors.New("must be KEY=VALUE with a non-empty KEY")
+
+func (f *appEnvFlag) String() string {
+	if f == nil {
+		return ""
+	}
+	return strings.Join(*f, ",")
+}
+
+func (f *appEnvFlag) Set(value string) error {
+	key, _, ok := strings.Cut(value, "=")
+	if !ok || strings.TrimSpace(key) == "" {
+		return errAppEnvNotKeyValue
+	}
+	*f = append(*f, value)
+	return nil
+}
+
+// withAppEnv puts the --env entries in front of base: the app's environment keeps the first entry of a key, so they
+// win over base (the shell's environment for a process run).
+func withAppEnv(flagEnv appEnvFlag, base []string) []string {
+	env := make([]string, 0, len(flagEnv)+len(base))
+	// The last --env of a key wins, as on a command line.
+	for i := len(flagEnv) - 1; i >= 0; i-- {
+		env = append(env, flagEnv[i])
+	}
+	return append(env, base...)
 }
 
 func validateRunFlags(flags runFlags) error {
@@ -467,7 +507,7 @@ func (c *RunCommand) runDotnet(
 		ctx,
 		appPath,
 		args,
-		os.Environ(),
+		withAppEnv(flags.env, os.Environ()),
 		topology,
 		appsvc.DotnetRunOptions{
 			OTLPEndpoint:            c.collectorEndpoint(ctx, topology),
@@ -1480,6 +1520,7 @@ func (c *RunCommand) runDocker(
 		RandomHostPort:          flags.randomHostPort,
 		AppFrontendAssetBaseUrl: runAppFrontendAssetBaseUrl(topology, flags),
 		Setup:                   run.Setup,
+		Env:                     withAppEnv(flags.env, nil),
 	})
 	if specErr != nil {
 		return fmt.Errorf("build docker run spec: %w", specErr)

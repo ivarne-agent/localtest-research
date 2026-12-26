@@ -43,6 +43,8 @@ func TestRunEnvironment(t *testing.T) {
 		frontend  string
 		current   []string
 		container bool
+		// containerEnv is the caller's explicit environment for a container run (studioctl run --env).
+		containerEnv []string
 	}{
 		{name: "native"},
 		{name: "native_on_port_80", port: "80"},
@@ -64,6 +66,14 @@ func TestRunEnvironment(t *testing.T) {
 		{name: "container", container: true},
 		{name: "container_with_collector", container: true, otlp: collector},
 		{name: "container_with_frontend_option", container: true, frontend: frontend},
+		{
+			name:      "container_with_env",
+			container: true,
+			containerEnv: []string{
+				"EmployerRegistry__BaseUrl=http://local.altinn.cloud:41234/employer-registry/",
+				"ASPNETCORE_ENVIRONMENT=Staging",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -85,7 +95,11 @@ func TestRunEnvironment(t *testing.T) {
 					repocontext.Detection{AppRoot: appPath, InAppRepo: true},
 					nil,
 					topology,
-					appsvc.DockerRunOptions{AppFrontendAssetBaseUrl: tc.frontend, OTLPEndpoint: tc.otlp},
+					appsvc.DockerRunOptions{
+						AppFrontendAssetBaseUrl: tc.frontend,
+						OTLPEndpoint:            tc.otlp,
+						Env:                     tc.containerEnv,
+					},
 				)
 				if err != nil {
 					t.Fatalf("BuildDockerRunSpec() error = %v", err)
