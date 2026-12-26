@@ -5,6 +5,7 @@ using Localtest.Home;
 using Localtest.Home.Instances;
 using Localtest.IdPorten;
 using Localtest.Maskinporten;
+using Localtest.Nets;
 using Localtest.Provisioning;
 using Localtest.Proxy;
 using Localtest.ServiceOwners;
@@ -23,7 +24,8 @@ using Microsoft.Extensions.FileProviders;
 // fake Maskinporten (Maskinporten/), which production Authentication trusts; the old localtest's start page and
 // test helpers (Home/), which sign in and exchange tokens through production Authentication; and a headless
 // authorization-code flow for the registered OIDC clients production Authentication is seeded with (Authentication/);
-// and a mock of the online test tool's platform access token generator (TokenGenerator/).
+// a mock of the online test tool's platform access token generator (TokenGenerator/); and a fake Nets Easy
+// payment provider with its hosted payment page (Nets/), whose payments are held in memory.
 // Forwarding is YARP's IHttpForwarder; the route table is code (PlatformRoutes) and the app and dev-server routes arrive
 // over HTTP (RoutesApi), saved on the data volume. Each feature keeps its own API under localtest/api/{feature}/.
 var builder = WebApplication.CreateSlimBuilder(args);
@@ -78,6 +80,8 @@ builder.Services.AddSingleton(sp => new ServiceOwnerList(
     sp.GetRequiredService<ILogger<ServiceOwnerList>>()));
 builder.Services.AddHostedService<ServiceOwnerLoader>();
 builder.Services.AddSingleton<TestTokens>();
+// The fake Nets Easy's webhook delivery (Nets/); its payments are the process-wide NetsState.Payments.
+builder.Services.AddSingleton<NetsWebhooks>();
 // The instances page (Home/Instances/): Storage's instance query with a test token, rendered as HTML.
 builder.Services.AddSingleton<StorageClient>();
 builder.Services.AddSingleton<InstanceLinks>();
@@ -141,13 +145,16 @@ InstancesApi.Map(app);
 AuthenticationApi.Map(app);
 // The online test tool's platform access token generator, at its own path (TokenGenerator/).
 TokenGeneratorApi.Map(app);
+// A fake Nets Easy: the Payment API app-lib calls, the hosted payment page and an inspection API (Nets/), under
+// localtest/api/nets/ and, for app-lib's absolute paths, at /v1/payments.
+NetsApi.Map(app);
 // Any other localtest/api/… path is the localtest app's own and unknown: its own 404, not the app-runner hint below.
 // (The specific feature routes win by route precedence; a plain RequestDelegate, as for the fallback.)
 app.Map("/localtest/api/{**rest}", context =>
 {
     context.Response.StatusCode = StatusCodes.Status404NotFound;
     context.Response.ContentType = "text/plain; charset=utf-8";
-    return context.Response.WriteAsync("Unknown localtest API path. The features' APIs are under localtest/api/{apps,routes,idporten,maskinporten,authentication}/.\n");
+    return context.Response.WriteAsync("Unknown localtest API path. The features' APIs are under localtest/api/{apps,routes,idporten,maskinporten,authentication,nets}/.\n");
 });
 // Everything else is forwarded. An explicit catch-all pattern: MapFallback's default ({*path:nonfile}) would skip
 // every path that looks like a file (…/report.pdf, …/main.js). A plain RequestDelegate, because the AOT request
