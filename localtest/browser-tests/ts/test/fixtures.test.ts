@@ -46,6 +46,7 @@ describe('resolve', () => {
     it(c.name, () => {
       const got = resolveField(set, c.dataType, c.field).map((x) => ({
         componentId: x.componentId, page: x.page, groups: x.groups.map((g) => [g.groupId, g.field]), fillable: x.fillable,
+        ...(x.tabs ? { tabs: x.tabs.map((tb) => [tb.tabsId, tb.tab]) } : {}),
       }));
       assert.deepEqual(got, c.expected);
     });

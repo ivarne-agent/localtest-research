@@ -35,6 +35,8 @@ export interface Driver {
    * with the row's delete button (confirming the frontend's warning when it asks). Fails when the group offers none.
    */
   deleteRow(groupId: string, outer: number[], row: number | undefined): Promise<void>;
+  /** Select tab `tab` (its position) of the Tabs component `tabsId`. */
+  selectTab(tabsId: string, tab: number): Promise<void>;
   /** Close the group row editors that are open, keeping what was entered. */
   closeRows(): Promise<void>;
   fill(componentType: string, componentId: string, value: Json, hints?: FillHints): Promise<void>;

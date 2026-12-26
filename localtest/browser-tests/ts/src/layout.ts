@@ -79,6 +79,8 @@ export interface Candidate {
   bindingKey: string;
   /** Repeating groups around the component, outermost first. */
   groups: GroupRef[];
+  /** Tabs around the component (outside repeating groups), outermost first. */
+  tabs?: TabRef[];
   fillable: boolean;
   /** Why it is not fillable, when it is not. */
   reason?: string;
@@ -92,11 +94,22 @@ interface Located {
   parents: Component[];
 }
 
+/** A tab of a `Tabs` component a component sits in: the tab must be selected for the component to show. */
+export interface TabRef {
+  tabsId: string;
+  /** The tab's position among the component's tabs. */
+  tab: number;
+}
+
 function locateAll(set: LayoutSet): Located[] {
   const out: Located[] = [];
   set.pages.forEach((page, pageIndex) => {
     const parentOf = new Map<string, Component>();
     for (const c of page.components) for (const ch of c.children ?? []) parentOf.set(childId(ch), c);
+    for (const c of page.components) {
+      if (!isType(c, 'Tabs')) continue;
+      for (const tab of (c.tabs as { children?: string[] }[] | undefined) ?? []) for (const ch of tab.children ?? []) parentOf.set(childId(ch), c);
+    }
     page.components.forEach((component, componentIndex) => {
       const parents: Component[] = [];
       let p = parentOf.get(component.id);
@@ -107,6 +120,20 @@ function locateAll(set: LayoutSet): Located[] {
       out.push({ component, page, pageIndex, componentIndex, parents });
     });
   });
+  return out;
+}
+
+/** The tabs around a component, outermost first. */
+function tabsOf(l: Located): TabRef[] {
+  const out: TabRef[] = [];
+  const chain = [...l.parents, l.component];
+  for (let i = 0; i < chain.length - 1; i++) {
+    const p = chain[i];
+    if (!isType(p, 'Tabs')) continue;
+    const id = chain[i + 1].id;
+    const tab = ((p.tabs as { children?: string[] }[] | undefined) ?? []).findIndex((x) => (x.children ?? []).some((c) => childId(c) === id));
+    if (tab >= 0) out.push({ tabsId: p.id, tab });
+  }
   return out;
 }
 
@@ -140,6 +167,7 @@ export function resolveField(set: LayoutSet, dataType: string, field: string): C
         topIndex,
         bindingKey: b.key,
         groups: groupsOf(l, set.defaultDataType),
+        ...(tabsOf(l).length ? { tabs: tabsOf(l) } : {}),
         fillable: typeOk && !readOnly,
         reason: !typeOk ? `component type ${l.component.type} is not filled from data` : readOnly ? 'read-only' : undefined,
       });

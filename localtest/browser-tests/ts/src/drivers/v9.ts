@@ -212,6 +212,13 @@ export class V9Driver implements Driver {
     this.lastActivity = Date.now();
   }
 
+  async selectTab(tabsId: string, tab: number): Promise<void> {
+    const tabs = this.comp(tabsId).locator('[role="tab"]');
+    if ((await tabs.count()) <= tab) throw new Error(`Tabs ${tabsId} has no tab ${tab}`);
+    const t = tabs.nth(tab);
+    if ((await t.getAttribute('aria-selected')) !== 'true') await t.click();
+  }
+
   async closeRows(): Promise<void> {
     // Rows stay open; the frontend saves on change. Nothing to do for v9.
   }

@@ -59,6 +59,7 @@ function markUnfilled(ctx: RunContext, dt: string, p: string, why: string): void
 async function fillOne(ctx: RunContext, task: string, set: LayoutSet, dt: string, op: FillOp): Promise<void> {
   for (const c of op.candidates) {
     await ctx.driver.gotoPage(task, c.page);
+    for (const tab of c.tabs ?? []) if (await ctx.driver.isVisible(tab.tabsId)) await ctx.driver.selectTab(tab.tabsId, tab.tab);
     if (!(await openRows(ctx, c, op.rows))) continue;
     const id = indexedId(c.componentId, op.rows);
     // A component shown by an expression over a value just entered appears after the frontend re-evaluates; give it time.

@@ -199,7 +199,8 @@ order: the page of the first candidate, the top-level component on that page tha
 the component itself), the row indices (shorter first when one is a prefix), then layout order (fixture:
 `resolve.json`, `plan`).
 
-A leaf is filled with the first candidate that is visible: go to its page; for each group around it, the group must be
+A leaf is filled with the first candidate that is visible: go to its page; select the tab of each `Tabs` component
+around it (a component in a tab's `children` shows only while that tab is selected); for each group around it, the group must be
 visible and row `i` must be open (an existing row is opened for editing; the row after the last is added with the
 group's add button; any later row fails); the component's id in the row is `<id>-<row>` (`<id>-<outer>-<inner>`
 nested). When no candidate is visible, the leaf is not filled (`no visible component for <path>`). That is not a

@@ -1,5 +1,5 @@
 {
-  "description": "resolveField(layoutSet, dataType, field) = candidates (componentId, page, groups as [groupId, list field], fillable); planFill(layoutSet, dataType, document) = ordered fills (path, first candidate) and unfillable paths, and the row deletions in the order to perform them (path, row; row null for every row), or 'error' when the document is refused. semantics.md, 'Resolving a field' and 'Driving the form'.",
+  "description": "resolveField(layoutSet, dataType, field) = candidates (componentId, page, groups as [groupId, list field], fillable, and tabs as [tabsId, tab position] when inside a Tabs component); planFill(layoutSet, dataType, document) = ordered fills (path, first candidate) and unfillable paths, and the row deletions in the order to perform them (path, row; row null for every row), or 'error' when the document is refused. semantics.md, 'Resolving a field' and 'Driving the form'.",
   "layoutSet": {
     "id": "Task_1",
     "defaultDataType": "model",
@@ -23,7 +23,10 @@
           { "id": "farge", "type": "Checkboxes", "dataModelBindings": { "simpleBinding": "root.farger" } },
           { "id": "navn-igjen", "type": "Input", "dataModelBindings": { "simpleBinding": "root.navn" } },
           { "id": "adresse", "type": "Address", "dataModelBindings": { "address": "root.gate", "zipCode": "root.postnr" } },
-          { "id": "kart", "type": "Map", "dataModelBindings": { "simpleBinding": "root.posisjon" } }
+          { "id": "kart", "type": "Map", "dataModelBindings": { "simpleBinding": "root.posisjon" } },
+          { "id": "faner", "type": "Tabs", "tabs": [{ "id": "fane1", "children": ["kommentar-a"] }, { "id": "fane2", "children": ["kommentar-b"] }] },
+          { "id": "kommentar-a", "type": "TextArea", "dataModelBindings": { "simpleBinding": "root.kommentarA" } },
+          { "id": "kommentar-b", "type": "TextArea", "dataModelBindings": { "simpleBinding": "root.kommentarB" } }
         ]
       }
     ]
@@ -61,6 +64,11 @@
       "name": "a component with several bindings is a candidate for each (Address)",
       "dataType": "model", "field": "root.postnr",
       "expected": [{ "componentId": "adresse", "page": "side2", "groups": [], "fillable": true }]
+    },
+    {
+      "name": "a component in the second tab of a Tabs component carries the tab",
+      "dataType": "model", "field": "root.kommentarB",
+      "expected": [{ "componentId": "kommentar-b", "page": "side2", "groups": [], "fillable": true, "tabs": [["faner", 1]] }]
     },
     { "name": "nothing bound", "dataType": "model", "field": "root.ukjent", "expected": [] }
   ],
