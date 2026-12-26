@@ -180,7 +180,10 @@ export class V9Driver implements Driver {
     const rows = body.locator(':scope > tr');
     const existing = (await body.count()) ? await rows.count() : await this.editors(gid).count();
     if (row < existing) {
-      await rows.nth(row).locator('button').first().click();
+      // The row's edit button (it carries aria-expanded); the first button can be the row's validation popover.
+      const tr = rows.nth(row);
+      const edit = tr.locator('button[aria-expanded]');
+      await ((await edit.count()) ? edit.first() : tr.locator('button').first()).click();
     } else if (row === existing) {
       await this.page.locator(`#add-button-${css(gid)}`).click();
     } else {
