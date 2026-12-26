@@ -84,6 +84,14 @@ export class V9Driver implements Driver {
   async openInstance(instanceId: string, task: string, pageId?: string): Promise<void> {
     await this.page.goto(this.instanceUrl(instanceId, task, pageId));
     await this.waitForForm();
+    // An app the frontend cannot render (a layout error, a failed request) shows an error page instead of the form.
+    const error = this.page.locator('[data-testid="AltinnError"]');
+    if (await error.first().isVisible().catch(() => false)) {
+      const details = this.page.getByRole('button', { name: /detaljer|details/i });
+      if (await details.first().isVisible().catch(() => false)) await details.first().click().catch(() => undefined);
+      const text = (await error.first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+      throw new Error(`the app frontend shows an error page instead of the form: ${text.slice(0, 400)}`);
+    }
   }
 
   protected async waitForForm(): Promise<void> {
