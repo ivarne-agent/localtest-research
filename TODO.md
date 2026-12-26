@@ -39,7 +39,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 59 | [Upstreaming the localtest modifications](#59-upstreaming-the-localtest-modifications) | in progress (the owner opens the PRs, tracked in `localtest/upstreaming/`; on 2026-12-25 merged: [altinn-storage#1174](https://github.com/Altinn/altinn-storage/pull/1174) (2026-11-20), [#1175](https://github.com/Altinn/altinn-storage/pull/1175) (2026-11-25, taken in by the Storage sync to `d8a1b59`) and [altinn-profile#1076](https://github.com/Altinn/altinn-profile/pull/1076) (2026-12-11, not synced yet); still open: [altinn-storage#1173](https://github.com/Altinn/altinn-storage/pull/1173) and [#1178](https://github.com/Altinn/altinn-storage/pull/1178); [altinn-accesstoken#280](https://github.com/Altinn/altinn-accesstoken/pull/280), another contributor's, relates to the signing-key items, open) | small each | no |
 | 66 | [A test-tool token generator mock in the front door](#66-a-test-tool-token-generator-mock-in-the-front-door) | in progress: the mock is done (2026-10-29, pinned `sha-8023057`); the upstream follow-up waits on [altinn-auth#4764](https://github.com/Altinn/altinn-auth/pull/4764) (open); see section 66 | small | yes |
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"); 67a done (2026-10-30, pinned `sha-d3bbf4a`); 67b opened as [altinn-studio#21647](https://github.com/Altinn/altinn-studio/pull/21647) and closed 2026-11-11 unmerged; 67c pushed to the app-lib-dotnet fork for the owner to open; see section 67 | medium | yes |
-| 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | in progress (2026-12-25; the owner: "Add the platform proxy, but use the real .go code, not something hacked together in C#"): in the default stack, pinned at `sha-2e147aa`; one configurable service owner per stack (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd") with the refusal of other orgs, and every app (v8 included) through its route (branch `one-service-owner`, for review; the front door's refusal needs the next images build and pin); see section 71 | medium | yes |
+| 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | done (2026-12-26, pinned `sha-21cc6a4`): in the default stack, one configurable service owner per stack (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd") with the refusal of other orgs, every app (v8 included) through its route; follow-ups in section 71 | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -504,17 +504,30 @@ root 26, front door 103 (the known FAIL), Register 7; the v9 app 201, the sample
 `go-test.sh`. Considered and dropped: one proxy per org under a supervisor (branch `proxy-default`; 6 MB plus about
 26 MB per org), every app signed as `localtest` (the three components above).
 
-**Open.**
+**Pinned (2026-12-26, `sha-21cc6a4`).** The images workflow on `21cc6a47` (run 51872065430) succeeded, all 22 research
+images for linux/amd64 and linux/arm64; `tools/bump-tag.sh sha-21cc6a4` (the golden diff only the tags); studioctl
+`CI=true go test ./...` and the Aspire tests (261) pass. Pinned check (verify-after-sync 5.2, studioctl of the pin
+commit, no `--dev-` flag): the default stack (14 containers, service owner `ttd`) root 29 and one skip, front door 86
+(the known `FRONTEND_DIST` FAIL), authentication 43, authorization 38 and one FAIL (see below), Register 15, events 37,
+the proxy's suite 22 (no expected FAILs); a v9 app of main (`expression-validation-test`) 201; the app-lib 8 sample to a
+one-page PDF; a `digdir` app refused by `studioctl run` with the message. `--service-owner digdir`: the proxy's suite
+22, among them the pinned front door's `403` problem for a `ttd` app and an app event accepted by Events (the token's
+`iss` `digdir`); a `digdir` copy of the sample to a PDF; the `ttd` sample refused. Minimal mode (`--service-owner ttd`):
+root 26 and four skips, front door 103 (the known FAIL), Register 7 and eight skips; the v9 app 201, the sample's PDF,
+the `digdir` app refused with `--minimal --service-owner digdir`. The pinned proxy runs one process, `./platform-proxy`
+(the image's entrypoint; no supervisor). The authorization FAIL, new: Access Management's authorized parties for Ola
+(12345) list organisations 700000-700006 besides his own party; the Register's seed gives him none, and the same check
+passed at 01:20 on the same volumes, so it is Access Management data imported into the shared Postgres volume by
+another agent's app test data in between (not reset: the volumes are shared).
 
-- **The final pin.** The front door's refusal on the route (`Localtest__ServiceOwner`) is in no image yet; the
-  manifest and runner changes work on the current pin (the pinned front door ignores the new variable, the pinned proxy
-  reads `PLATFORM_PROXY_SERVICEOWNER` as before), so only the route's problem document waits for the images build.
+**Left (follow-ups, the task is done):**
+
 - **Apps of several orgs on one stack**: upstream's to lift, a proxy that serves a set of service owners
   (`localtest/upstreaming/platform-proxy.md`); not proposed while the owner expects upstream's proxy to get app
   information.
-- **v8 without its certificate (follow-up removal).** Through the proxy the app-lib 8 sample works with its
-  `AccessTokenSettings__*` pointed at a missing file (2026-12-25), so the certificate mount, the three variables and the
-  `KeysFolder` traversal (`// v8 compatibility:` in both runners) could go; kept for now.
+- **v8 without its certificate.** Through the proxy the app-lib 8 sample works with its `AccessTokenSettings__*`
+  pointed at a missing file (2026-12-25), so the certificate mount, the three variables and the `KeysFolder` traversal
+  (`// v8 compatibility:` in both runners) could go.
 - **Not run**: the stack under Aspire with `ServiceOwner` set (unit tests and the golden comparison only), Cypress.
 
 ## Open follow-ups of done tasks
