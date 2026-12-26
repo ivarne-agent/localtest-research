@@ -1,0 +1,19 @@
+[
+  {
+    "accountId": "f1c5a000-0000-4000-8000-00000000a001",
+    "name": "localtest Fiks Arkiv archive",
+    "role": "archive",
+    "organizationNumber": "910075918",
+    "certificateFile": "keys/archive.crt",
+    "privateKeyFile": "keys/archive.key"
+  },
+  {
+    "accountId": "f1c5a000-0000-4000-8000-00000000c001",
+    "name": "localtest app (the stack's service owner)",
+    "role": "client",
+    "organizationNumber": "991825827",
+    "integrationId": "f1c5a000-0000-4000-8000-0000000001d1",
+    "integrationPassword": "localtest",
+    "certificateFile": "keys/app.crt"
+  }
+]

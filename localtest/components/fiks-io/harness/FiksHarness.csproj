@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Drives the Fiks IO fake (and its broker) with the KS client app-lib uses (KS.Fiks.IO.Client 8.0.2), configured as
+       app-lib's FiksIOClient configures it, and with app-lib's own client (Altinn.App.Clients.Fiks). Not part of any
+       image; a proof for ../README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);NU1603</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Altinn.App.Clients.Fiks" Version="9.0.0-preview.20" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.1" />
+  </ItemGroup>
+</Project>

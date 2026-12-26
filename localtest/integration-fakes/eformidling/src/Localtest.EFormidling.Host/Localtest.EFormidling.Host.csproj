@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The eFormidling fake on its own, as the front door will compile it (the same settings as Localtest.csproj:
+       Native AOT, trimmed, warnings as errors). The sources are ../EFormidling/, which move to
+       localtest/localtest/EFormidling/ when the front door takes them (see ../../README.md, "Merging"). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>Localtest.EFormidling</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../EFormidling/*.cs" Link="EFormidling/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
