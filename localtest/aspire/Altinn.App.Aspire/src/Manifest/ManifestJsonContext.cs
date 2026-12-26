@@ -11,4 +11,5 @@ namespace Altinn.App.Aspire.Manifest;
 [JsonSerializable(typeof(IReadOnlyList<ManifestGroup>))]
 [JsonSerializable(typeof(ManifestContainer))]
 [JsonSerializable(typeof(ManifestPublic))]
+[JsonSerializable(typeof(ManifestAppFrontend))]
 internal sealed partial class ManifestJsonContext : JsonSerializerContext;

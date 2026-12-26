@@ -13,6 +13,7 @@ public sealed class ManifestTests
             { "name": "extra", "containers": ["worker"] }
           ],
           "public": { "host": "example.test", "port": 8000, "serviceOwner": "ttd", "subdomains": ["pdf"] },
+          "appFrontend": { "distribution": "https://altinn.studio/designer/app-dist", "version": "9.0.0" },
           "containers": {
             "db": { "registry": "example.org/db", "tag": "1", "port": 5432, "health": "tcp",
                     "volumes": { "db-data": "/data" } },
@@ -22,6 +23,9 @@ public sealed class ManifestTests
           }
         }
         """;
+
+    private const string AppFrontend =
+        "\"appFrontend\": { \"distribution\": \"https://altinn.studio/designer/app-dist\", \"version\": \"9.0.0\" },";
 
     private static LocaltestManifest Parse(string json) => LocaltestManifest.Parse(Encoding.UTF8.GetBytes(json));
 
@@ -44,6 +48,11 @@ public sealed class ManifestTests
             manifest.GroupNames
         );
         Assert.Equal(30, manifest.Names.Count);
+        Assert.StartsWith(
+            "https://altinn.studio/designer/app-dist/9.",
+            manifest.AppFrontend.AssetBaseUrl,
+            StringComparison.Ordinal
+        );
         Assert.Equal("postgres", manifest.Names[0]);
         var localtest = manifest.Containers["localtest"];
         Assert.Equal((8080, "/health", true), (localtest.HttpPort, localtest.HealthCheck, localtest.IsHttp));
@@ -92,6 +101,19 @@ public sealed class ManifestTests
             { "volume \"Db_data\"", "\"db-data\":", "\"Db_data\":" },
             { "volume \"db--data\"", "\"db-data\":", "\"db--data\":" },
             { "duplicate group extra", "\"name\": \"default\"", "\"name\": \"extra\"" },
+            {
+                "appFrontend.distribution \"https://altinn.studio/designer/app-dist/\"",
+                "\"distribution\": \"https://altinn.studio/designer/app-dist\"",
+                "\"distribution\": \"https://altinn.studio/designer/app-dist/\""
+            },
+            {
+                "appFrontend.distribution \"/app-frontend\"",
+                "\"distribution\": \"https://altinn.studio/designer/app-dist\"",
+                "\"distribution\": \"/app-frontend\""
+            },
+            { "appFrontend.version \"9.0.0/../x\"", "\"version\": \"9.0.0\"", "\"version\": \"9.0.0/../x\"" },
+            { "appFrontend.distribution \"\"", AppFrontend, "" },
+            { "latest", "\"version\": \"9.0.0\"", "\"version\": \"9.0.0\", \"latest\": true" },
             {
                 "caBundle: envs sets STUDIO_CA_BUNDLE",
                 "\"envs\": { \"A\": \"b\" }",

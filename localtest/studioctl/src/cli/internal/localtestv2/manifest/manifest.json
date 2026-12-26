@@ -10,6 +10,7 @@
     { "name": "monitoring", "containers": ["grafana", "otel-collector"] }
   ],
   "public": { "host": "local.altinn.cloud", "port": 8000, "serviceOwner": "ttd", "subdomains": ["pdf", "workflow-engine", "app-frontend", "af", "am.ui"] },
+  "appFrontend": { "distribution": "https://altinn.studio/designer/app-dist", "version": "9.0.0-preview.20" },
   "containers": {
     "postgres": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-postgres",

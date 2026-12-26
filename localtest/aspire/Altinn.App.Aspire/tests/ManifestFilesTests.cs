@@ -14,6 +14,7 @@ public sealed class ManifestFilesTests
         {
           "groups": [{ "name": "default", "containers": ["localtest"] }],
           "public": { "host": "example.test", "port": 8000, "serviceOwner": "ttd" },
+          "appFrontend": { "distribution": "https://altinn.studio/designer/app-dist", "version": "9.0.0" },
           "containers": {
             "localtest": {
               "registry": "example.org/collector", "tag": "1",

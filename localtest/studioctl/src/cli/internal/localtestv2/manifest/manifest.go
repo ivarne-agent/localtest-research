@@ -70,7 +70,9 @@ type Manifest struct {
 	Groups     []Group
 	names      []string
 	shipped    []string
-	Public     Public
+	// AppFrontend is the published app frontend for apps that serve none of their own (appfrontend.go).
+	AppFrontend AppFrontend
+	Public      Public
 }
 
 // Group names the root containers of one group. The group starts them and their transitive dependencies.
@@ -189,9 +191,10 @@ func MustDefault() *Manifest {
 // files in its folders count (ShippedFiles), and nil ships none.
 func Parse(data []byte, files fs.FS) (*Manifest, error) {
 	var file struct {
-		Containers json.RawMessage `json:"containers"`
-		Groups     []Group         `json:"groups"`
-		Public     Public          `json:"public"`
+		Containers  json.RawMessage `json:"containers"`
+		Groups      []Group         `json:"groups"`
+		AppFrontend AppFrontend     `json:"appFrontend"`
+		Public      Public          `json:"public"`
 	}
 	if err := strictDecode(data, &file); err != nil {
 		return nil, fmt.Errorf("%w: %w", errInvalid, err)
@@ -201,12 +204,13 @@ func Parse(data []byte, files fs.FS) (*Manifest, error) {
 		return nil, fmt.Errorf("%w: %w", errInvalid, err)
 	}
 	m := &Manifest{
-		Containers: map[string]Container{},
-		files:      files,
-		Groups:     file.Groups,
-		names:      nil,
-		shipped:    shipped,
-		Public:     file.Public,
+		Containers:  map[string]Container{},
+		files:       files,
+		Groups:      file.Groups,
+		names:       nil,
+		shipped:     shipped,
+		Public:      file.Public,
+		AppFrontend: file.AppFrontend,
 	}
 	if err := m.readContainers(file.Containers); err != nil {
 		return nil, fmt.Errorf("%w: %w", errInvalid, err)
@@ -377,6 +381,9 @@ func (m *Manifest) check() error {
 		return err
 	}
 	if err := m.checkPublic(); err != nil {
+		return err
+	}
+	if err := m.checkAppFrontend(); err != nil {
 		return err
 	}
 	if err := m.checkPasswords(); err != nil {

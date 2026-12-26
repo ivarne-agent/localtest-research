@@ -26,6 +26,9 @@ func TestTheEmbeddedManifestParses(t *testing.T) {
 	if got := m.GroupNames(); !slices.Equal(got, want) {
 		t.Fatalf("groups %v, want %v", got, want)
 	}
+	if got := m.AppFrontend.AssetBaseURL(); !strings.HasPrefix(got, "https://altinn.studio/designer/app-dist/9.") {
+		t.Fatalf("app frontend %q, want a v9 version on app-dist", got)
+	}
 }
 
 // mutated parses the embedded manifest after mutate has changed its JSON form.
@@ -52,6 +55,14 @@ func containerNamed(m map[string]any, name string) map[string]any {
 	return c
 }
 
+func appFrontendOf(m map[string]any) map[string]any {
+	a, ok := m["appFrontend"].(map[string]any)
+	if !ok {
+		panic("no appFrontend")
+	}
+	return a
+}
+
 func groupNamed(m map[string]any, name string) map[string]any {
 	groups, ok := m["groups"].([]any)
 	if !ok {
@@ -72,6 +83,25 @@ func TestParseRefusesAnInvalidManifest(t *testing.T) {
 		want   error
 	}{
 		"unknown top-level key": {func(m map[string]any) { m["version"] = 2 }, errUnknownKey},
+		"no appFrontend":        {func(m map[string]any) { delete(m, "appFrontend") }, errValue},
+		"appFrontend distribution with a trailing slash": {
+			func(m map[string]any) {
+				appFrontendOf(m)["distribution"] = "https://altinn.studio/designer/app-dist/"
+			},
+			errValue,
+		},
+		"relative appFrontend distribution": {
+			func(m map[string]any) { appFrontendOf(m)["distribution"] = "/app-frontend" },
+			errValue,
+		},
+		"appFrontend version with a path": {
+			func(m map[string]any) { appFrontendOf(m)["version"] = "9.0.0/../x" },
+			errValue,
+		},
+		"unknown appFrontend key": {
+			func(m map[string]any) { appFrontendOf(m)["latest"] = true },
+			errUnknownKey,
+		},
 		"unknown container key": {
 			func(m map[string]any) { containerNamed(m, "storage")["command"] = []any{"sh"} },
 			errUnknownKey,

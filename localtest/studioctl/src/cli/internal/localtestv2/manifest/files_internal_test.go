@@ -119,7 +119,8 @@ func TestParseRefusesBadFiles(t *testing.T) {
 func TestParseRefusesAContainerPathNamedTwiceAndANonStringSource(t *testing.T) {
 	t.Parallel()
 	const manifest = `{"groups":[{"name":"default","containers":["a"]}],"public":{"host":"local.altinn.cloud","serviceOwner":"ttd",` +
-		`"port":8000},"containers":{"a":{"registry":"r","tag":"t",` +
+		`"port":8000},"appFrontend":{"distribution":"https://altinn.studio/designer/app-dist","version":"9.0.0"},` +
+		`"containers":{"a":{"registry":"r","tag":"t",` +
 		`"files":{"/etc/config.yaml":"monitoring/otel-collector.yaml","/etc/config.yaml":"monitoring/dashboards/app.json"}}}}`
 	if _, err := Parse([]byte(manifest), testFiles()); !errors.Is(err, errDuplicate) {
 		t.Fatalf("container path named twice: %v", err)
