@@ -237,7 +237,9 @@ component, or error report entries linking to it), and then no error on that dat
   it is open). The messages they show (errors, warnings and information) and, after a refused submit, the error report
   entries that link to them are collected; an entry that links to the component without a row (the report's form for
   a field of a closed row) counts for every row of it. Each expected message must be contained in one of them after white space is collapsed
-  (case counts). No visible candidate fails the path.
+  (case counts). When no candidate is visible (a field of a subform's data element, or one no component of the task
+  shows), the messages the app's validation API reports at that data type and path are used instead; none there fails
+  the path.
 - **No other errors:** every validation error of the instance must be at a listed path. The errors are those the
   app's validation API reports with severity error (`GET …/validate`; field and data element give the data type and
   path), and, after a refused submit, the error report's entries (an entry links to a component, whose binding and row

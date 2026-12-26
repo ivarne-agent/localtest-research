@@ -225,6 +225,16 @@ export async function checkValidation(
   const problems: string[] = [];
   const listed = new Set<string>();
   const listedUploads = new Map<string, string>();
+  let issuesCache: { dataType?: string; field?: string; message: string }[] | undefined;
+  const backendIssues = async () => {
+    if (!issuesCache) {
+      const inst = await refreshInstance(ctx);
+      issuesCache = (await ctx.api!.validate(inst.id))
+        .filter((i) => i.severity === 1)
+        .map((i) => ({ dataType: inst.data.find((d) => d.id === i.dataElementId)?.dataType, field: i.field ?? undefined, message: i.description || i.customTextKey || i.code || '?' }));
+    }
+    return issuesCache;
+  };
   const taskWant = expected.$task === undefined ? undefined : Array.isArray(expected.$task) ? expected.$task : [expected.$task as string];
   for (const [dt, fields] of Object.entries(expected)) {
     if (dt === '$task') continue;
@@ -264,7 +274,14 @@ export async function checkValidation(
       }
       if (!visible && shown.length) visible = true;
       if (!visible) {
-        problems.push(`${dt}: ${p}: no visible component shows validation for this field`);
+        // No component of this task shows the field (a subform's data element, a field without a component): the
+        // backend's validation result is what a user is told, so match against it.
+        const backend = (await backendIssues()).filter((i) => i.dataType === dt && i.field === p).map((i) => i.message);
+        if (backend.length) {
+          for (const w of want) if (!backend.some((s) => messageMatches(w, s))) problems.push(`${dt}: ${p}: expected ${JSON.stringify(w)}, the backend reports ${JSON.stringify(backend)}`);
+          continue;
+        }
+        problems.push(`${dt}: ${p}: no visible component shows validation for this field, and the backend reports none there`);
         continue;
       }
       for (const w of want) {
