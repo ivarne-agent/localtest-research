@@ -36,7 +36,20 @@ in the task's layouts and fills them, page by page, so a test survives layout ch
 ```
 
 Working tests against a real app: [`tests/ttd/expression-validation-test/`](tests/ttd/expression-validation-test)
-(an in-repo test app of the monorepo, run from source). All four pass on the stack.
+(an in-repo test app of the monorepo, run from source). All four pass on the stack. Two more monorepo test apps, run the same way (monorepo `c4e645bea2`, frontend
+`9.0.0-preview.20`, pinned images `sha-b5652ec`), all passing on 2026-12-27:
+
+- [`tests/ttd/payment-test/`](tests/ttd/payment-test): the payment task through the stack's Nets Easy fake in Chromium:
+  `paid.json`, `cancelled-then-paid.json`, `declined-then-paid.json`, each ending with the process ended, the fake's
+  payment (`expect.payment`: state, amount 187500 øre, NOK, both order lines) and the payment receipt PDF holding the
+  order lines. The app ships with app-lib's fake processor, so start a copy with two changes: in
+  `App/logic/OrderDetailsCalculator.cs` `PaymentProcessorId = "Nets Easy"`, and a `NetsPaymentSettings` section in
+  `App/appsettings.json` with a `TermsUrl` (the fake requires one; the runners set only `BaseUrl` and the key, which win
+  over whatever `BaseUrl` the section names).
+- [`tests/ttd/component-library/`](tests/ttd/component-library), as it is: `lookup.json` (PersonLookup and
+  OrganizationLookup against the stack's Register: the names come back for the seed's 01899699552 and 897069644),
+  `address.json` (Address, the post place from the zip code), `attachment-tags.json` (two uploads to a `FileUpload`
+  with tag options, stored with the tags chosen).
 
 **An app built from source serves no app frontend**, because the bundled frontend comes only with the NuGet package.
 `--frontend-version` fixes the runner's browser alone: the PDF generator (pdf3) opens the app's page itself, without the
@@ -267,6 +280,10 @@ Found on the proving app and by resolving every binding of 59 v9 apps' layouts; 
 - Filled from data since the app-test round of 2026-12-26: `TimePicker` (`HH:mm`), `Address` (each binding's input;
   `postPlace` comes from the zip code), `PersonLookup` and `OrganisationLookup` (the key binding is typed and searched;
   the registry's answer sets the rest), a `Datepicker`'s own `format`, and attachment tags (`{ "file", "tag" }`).
+  Address, both lookups and tags ran against real apps on 2026-12-27 (the component-library tests above; a downloaded
+  service owner's app passed its PersonLookup step, and another's Address in the earlier round): the lookup had pressed
+  the component's help-text button instead of its search button, now fixed. Not yet run: tags on the older
+  `FileUploadWithTag` type (the same markup in the current frontend).
 - Component types not filled from data: `Likert`, `List`, `Map`, custom components (`Custom`, web components),
   `BrokerFileTransfer`; read-only components are never filled.
 - Repeating group rows are filled in order; a row cannot be skipped (`{}` leaves a row as it is). Groups in all three

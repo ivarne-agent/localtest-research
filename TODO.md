@@ -558,15 +558,18 @@ process ends and the PDF holds the name and the employer.
 
 **Open.**
 
-- **The PDF text check loses every `l` in a v9 PDF.** The app frontend sets `font-feature-settings: "cv05"` (Inter's
-  `l` with a tail); Chromium writes that alternate glyph with a ToUnicode entry of U+E050 (private use), and pdfjs's
-  default text normalisation drops private-use characters, so "Altinn" reads "A tinn" (`pdftotext` reads it right). The
-  joining of items with a space then splits the word too. Fix in `ts/src/pdf.ts`: `getTextContent({
-  disableNormalization: true })`, join items with `''` and a newline after `hasEOL`, and in `contains` let a
-  private-use character in the PDF match any one expected character (or map U+E050 to `l`, which covers only Inter
-  `cv05`). Owned by the `browser-tests-apps` branch.
+- ~~The PDF text check loses every `l` in a v9 PDF~~: fixed on main (`404c09e3`: no normalisation, a private-use
+  character matches any one expected character). **Verified on a real run 2026-12-27**: `payment-test`'s PDFs from
+  pdf3 hold U+E050 for every `l` (199 in the form PDF, 38 in the receipt); "Ola Nordmann", "Kjemikalier", "Klær" are
+  found, where the old extraction finds none of them.
 - **The "403 right after start" of the downloaded-app runs is task 76:** not a race but app test data that gives a seed
   organisation number another party; the runners' provisioning wait is enough, no extra wait in the library.
+- **Verified 2026-12-27 (branch `verify-nets-drivers`):** `action pay` and `expect.payment` against a real app
+  (monorepo `payment-test`, paid / cancelled / declined, tests in `tests/ttd/payment-test/`; and a downloaded service
+  owner's app); PersonLookup, OrganizationLookup, Address and attachment tags (`tests/ttd/component-library/`, and a
+  downloaded app's PersonLookup step). Bugs found and fixed: a lookup pressed the help text's button instead of
+  search; a repeating group shown by an expression was given up on before it appeared; the pay action waited the full
+  timeout before pressing the receipt's next button.
 - **Stubbed, never run:** the v8 driver (`ts/src/drivers/v8.ts`, marked `v8 compatibility`, never run against an app-lib
   8 app), the `action` step (`sign`, `confirm`, `reject`, server actions), the `fill` and `click` escape hatches.
 - **Not wired into the runners (goal 2):** a `studioctl app test` and an Aspire resource running the same image; what
@@ -662,8 +665,18 @@ has no Nets checks, `smoke/nets.sh` is them.
 
 **Open.**
 
-- The browser-test library: an `action` step `pay` and an `expect` on the fake's payment (proposal in the front door's
-  README, "Nets Easy"); the library is another branch's.
+- ~~The browser-test library's `pay` and `expect.payment`~~: on main, **verified 2026-12-27** with a v9 app in
+  Chromium (monorepo `payment-test`: paid, cancelled then paid, declined then paid, to the receipt PDF; front door
+  README, "Verified (2026-12-27)").
+- **Webhooks (2026-12-27).** The fake's deliveries to an app on the public origin timed out (no hairpin from the front
+  door's container to its own published port); fixed on branch `verify-nets-drivers` (own listener on loopback), proven
+  with `--dev-localtest`, **needs the next images build and pin**. An app still gets no webhook on the stack: app-lib
+  registers none in `Development`; in `Production` it cannot sign anyone in on the HTTP stack (OpenID document must be
+  HTTPS); and studioctl (and Aspire) provision no `AppCodes:PaymentsCallback` code, so the listener answers `500`. With
+  a code added at run time the listener validated the hook and set the payment `Paid`, then its `process/next` as the
+  service owner got `403` from the PDP (not traced: `payment-test`'s policy or the stack's service-owner token).
+  Owner's decisions: provision a development `PaymentsCallback` code in both runners (as for the workflow engine);
+  whether app-lib's webhook registration gets an explicit setting instead of `IsDevelopment()` (goal 4).
 - The owner's decisions: every app gets the Nets settings (not only one with a payment task); the root `/v1/payments`
   until app-lib joins its paths relatively (or a `nets.` subdomain instead); the webhook's `IsDevelopment()` gate.
 

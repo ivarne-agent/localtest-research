@@ -372,7 +372,19 @@ background: `payment.created` on create, `payment.checkout.completed` and `payme
 attempt is recorded (`webhookDeliveries`), the secret never logged. app-lib registers its
 `payment.checkout.completed` hook only outside `Development` (an `IsDevelopment()` gate, goal 4), so under the runners'
 default environment no app asks for one and the app learns the outcome from its own `GET` when the browser comes back.
-The hook's URL is on the public origin, which the front door reaches through the host gateway like any container.
+A hook on the public origin (an app behind this front door) is sent to the front door's own listener on loopback,
+with the public authority as `Host`, so the front door routes it to the app as any request: through the host gateway
+the published port leads back to the front door's own container, which Podman does not hairpin (every delivery timed
+out after 30 s until 2026-12-27). Any other URL is called as given.
+
+What an app on the stack sees of the webhooks today (verified 2026-12-27, below): under `Development` nothing (no hook
+registered; the app learns the outcome when the browser comes back, and a payer who never returns leaves the instance
+on the payment task although the fake says `paid`). Its listener itself works once two more things are in place, which
+the runners do not provide: an `AppCodes:PaymentsCallback` code in the provisioned `app-codes.json` (studioctl writes
+only `WorkflowEngineCallback`; without it the listener answers `500` "AppCodes:PaymentsCallback is not configured",
+and app-lib reads the codes from that file only, not from other configuration), and outside `Development` the hook
+registration, which the app cannot reach on this HTTP stack: in `Production` app-lib requires HTTPS for Authentication's
+OpenID document (`RequireHttps = !IsDevelopment()`) and refuses every signed-in request.
 
 **Left out**, because app-lib does not call it: charges (`POST v1/payments/{id}/charges`; app-lib asks for `charge:
 true`), refunds, cancelling a reservation, `PUT …/orderitems`, `…/referenceinformation`, subscriptions, the embedded
@@ -553,6 +565,29 @@ default `localhost:4317`. studioctl sets the variables on every container while 
   settings with `UseSetting`, which the builder sees ([Emulation/README.md](Emulation/README.md#how-the-mode-switches-on)).
 - `tests/` sits inside the project folder: `Localtest.csproj` excludes it (`DefaultItemExcludes`) and so does
   `.dockerignore`.
+
+## Verified (2026-12-27): a v9 app through the Nets fake in the browser, and the webhooks
+
+Pinned images `sha-b5652ec` (the front door from this folder with `--dev-localtest` for the webhook fix), studioctl of
+the same commit under an isolated home, default stack, service owner `ttd`.
+
+- **A v9 app in Chromium**, through the browser-test library's `action pay` and `expect.payment`: the monorepo's
+  `payment-test` from source (`c4e645bea2`, frontend `9.0.0-preview.20` from app-dist), its processor set to
+  "Nets Easy" and its own `NetsPaymentSettings:BaseUrl` pointing nowhere (`127.0.0.1:9`); `studioctl app env` showed
+  the fake. The three tests in `../browser-tests/tests/ttd/payment-test/` pass: paid; cancelled (back in the app, the
+  fake's payment `cancelled`), then paid with a new payment; declined (`#nets-notice`, the fake's state `failed`), then
+  paid on the same payment. Each ends with the process ended, the fake's payment `paid`, 187500 øre, NOK, both order
+  lines, and the payment receipt PDF (text checked). The app shows the paid payment with a "Neste" button; the process
+  moves only when it is pressed (`confirm`).
+- **Webhooks**, by API (`payment-test`, `Development`): with the fake marking the app's payment `paid` and no browser
+  coming back, the instance stays on the payment task (no hook in the create request, `webhookDeliveries` empty). A
+  hook registered on a second payment at the fake, pointing at the app's `nets-webhook-listener` with the secret
+  app-lib derives from a `PaymentsCallback` code: on the pinned front door the delivery timed out after 30 s (the
+  hairpin above); with the fix it reached the app in 30 ms. With the code added to the app's `app-codes.json` (a
+  run-time edit, which app-lib polls) the app accepted the secret, updated the payment to `Paid` and asked its own
+  `process/next` with `confirm` as the service owner, which the PDP refused (`403`; the app's policy, not traced
+  further), so the listener answered `500`. Without the code it answers `500` at once. `--environment=Production` (to
+  get app-lib's own hook) stops at sign-in: the OpenID document must be HTTPS outside `Development`.
 
 ## Verified (2026-12-26): the Nets fake on the stack
 
