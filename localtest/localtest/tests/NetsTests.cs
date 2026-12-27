@@ -457,6 +457,36 @@ public sealed class NetsTests
         Assert.DoesNotContain("0123456789abcdef0123456789abcdef", view.ToJsonString());
     }
 
+    [Theory]
+    [InlineData("http://local.altinn.cloud:8000/ttd/payapp/instances/501337/0b4f7c1e/payment/nets-webhook-listener?x=1", "http://127.0.0.1:8080/ttd/payapp/instances/501337/0b4f7c1e/payment/nets-webhook-listener?x=1", "local.altinn.cloud:8000")]
+    [InlineData("http://LOCAL.altinn.cloud:8000/hook", "http://127.0.0.1:8080/hook", "local.altinn.cloud:8000")]
+    [InlineData("http://pdf.local.altinn.cloud:8000/hook", "http://127.0.0.1:8080/hook", "pdf.local.altinn.cloud:8000")]
+    [InlineData("http://local.altinn.cloud:9000/hook", "http://local.altinn.cloud:9000/hook", null)]
+    [InlineData("http://host.docker.internal:8000/hook", "http://host.docker.internal:8000/hook", null)]
+    [InlineData("http://notlocal.altinn.cloud:8000/hook", "http://notlocal.altinn.cloud:8000/hook", null)]
+    public void AWebhookOnThePublicOriginGoesToTheFrontDoorsOwnListener(string url, string target, string? host)
+    {
+        // From inside the front door's container the public origin (host gateway, published port) leads back to the
+        // container itself, which Podman does not hairpin: the delivery timed out on the stack.
+        var settings = new LocaltestSettings("http://local.altinn.cloud:8000/", "/certs/x.pfx");
+
+        var (routed, hostHeader) = NetsWebhooks.Route(new Uri(url), settings, "http://127.0.0.1:8080");
+
+        Assert.Equal(target, routed.ToString());
+        Assert.Equal(host, hostHeader?.ToLowerInvariant());
+    }
+
+    [Fact]
+    public void WithoutAnOwnListenerAWebhookGoesWhereTheAppSaid()
+    {
+        var settings = new LocaltestSettings("http://local.altinn.cloud:8000/", "/certs/x.pfx");
+
+        var (routed, host) = NetsWebhooks.Route(new Uri("http://local.altinn.cloud:8000/hook"), settings, null);
+
+        Assert.Equal("http://local.altinn.cloud:8000/hook", routed.ToString());
+        Assert.Null(host);
+    }
+
     [Fact]
     public async Task NoAppCanBeRegisteredAtTheRootSegmentTheApiUses()
     {
