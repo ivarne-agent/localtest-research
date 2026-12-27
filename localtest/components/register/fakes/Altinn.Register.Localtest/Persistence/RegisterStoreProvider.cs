@@ -18,6 +18,8 @@ namespace Altinn.Register.Localtest.Persistence;
 /// </remarks>
 public sealed class RegisterStoreProvider
 {
+    private const string SeedSource = "the seed";
+    private const string ServiceOwnerSource = "the service owners";
 
     private readonly IOptions<LocaltestRegisterOptions> _options;
     private readonly StaticExternalRoleDefinitionPersistence _roleDefinitions;
@@ -25,9 +27,15 @@ public sealed class RegisterStoreProvider
     private readonly ILogger<RegisterStore> _storeLogger;
     private readonly ILogger<RegisterStoreProvider> _logger;
     private readonly SemaphoreSlim _lock = new(1, 1);
+
+    /// <summary>
+    /// Every person and organisation number this Register has served since it started, with the party it was then:
+    /// Access Management keeps the parties it imported and refuses a number under another party (task 76).
+    /// </summary>
+    private readonly Dictionary<string, ServedParty> _served = new(StringComparer.Ordinal);
+
     private ImmutableList<RegisteredApp> _apps = [];
-    private ImmutableArray<string> _conflicts = [];
-    private ImmutableArray<string> _identityWarnings = [];
+    private TestDataFile _seed;
     private volatile RegisterStore _current;
 
     public RegisterStoreProvider(
@@ -42,28 +50,51 @@ public sealed class RegisterStoreProvider
         _serviceOwners = serviceOwners;
         _storeLogger = storeLogger;
         _logger = logger;
-        var seed = LoadSeed();
-        _current = Build([("seed", seed)], seed, out _conflicts);
+        _seed = LoadSeed();
+        if (TestDataValidator.ValidateSeed(_seed, serviceOwners.Known) is { Count: > 0 } errors)
+        {
+            throw new InvalidOperationException(
+                $"The localtest register seed {options.Value.TestDataPath} has {errors.Count} error(s):{Environment.NewLine}- "
+                + string.Join(Environment.NewLine + "- ", errors));
+        }
+
+        _current = Build();
         serviceOwners.Loaded += OnServiceOwnersLoaded;
     }
 
     public RegisterStore Current => _current;
 
-    public RegistrationState State => new(_apps, _conflicts, [.. _identityWarnings, .. _current.Warnings], _current.Users.Length, _current.Parties.Length);
+    public RegistrationState State => new(_apps, _current.Users.Length, _current.Parties.Length);
 
     /// <summary>
     /// Registers an app with the test data the app runner posted (the app's <c>App/wwwroot/testData.json</c> as is),
-    /// or with none. The Register fetches nothing itself. Posting again replaces the earlier data.
+    /// or with none. The Register fetches nothing itself. Posting again replaces the earlier data. Test data with errors
+    /// (<see cref="TestDataValidator"/>, and a number this Register served under another party) is refused, and the
+    /// Register keeps what it had.
     /// </summary>
-    public async Task<RegistrationState> Register(string org, string app, TestDataFile? data, CancellationToken cancellationToken)
+    public async Task<RegistrationResult> Register(string org, string app, TestDataFile? data, CancellationToken cancellationToken)
     {
         await _lock.WaitAsync(cancellationToken);
         try
         {
+            var source = Source(org, app);
+            if (data is not null)
+            {
+                var others = _apps.Where(a => a.Data is not null && !a.Matches(org, app)).Select(a => (Source(a.Org, a.App), a.Data!));
+                var errors = TestDataValidator.Validate(data, _seed, others, _serviceOwners.Known).Concat(ServedElsewhere(data, source)).ToList();
+                if (errors.Count > 0)
+                {
+                    _logger.LogError(
+                        "Refused the test data of {Source}: {Count} error(s); the register keeps its previous data:{NewLine}- {Errors}",
+                        source, errors.Count, Environment.NewLine, string.Join(Environment.NewLine + "- ", errors));
+                    return new RegistrationResult(State, errors);
+                }
+            }
+
             var registered = new RegisteredApp(org, app, data is null ? AppTestDataStatus.NoTestData : AppTestDataStatus.TestData, data, DateTimeOffset.UtcNow);
             var existing = _apps.FirstOrDefault(a => a.Matches(org, app));
             _apps = existing is null ? _apps.Add(registered) : _apps.Replace(existing, registered);
-            return RefreshLocked();
+            return new RegistrationResult(Rebuild(), []);
         }
         finally
         {
@@ -83,7 +114,7 @@ public sealed class RegisterStoreProvider
             }
 
             _apps = _apps.Remove(existing);
-            return RefreshLocked();
+            return Rebuild();
         }
         finally
         {
@@ -91,12 +122,23 @@ public sealed class RegisterStoreProvider
         }
     }
 
-    public async Task<RegistrationState> Refresh(CancellationToken cancellationToken)
+    /// <summary>Re-reads the seed (edits apply) and rebuilds. A seed with errors is refused and the current one kept.</summary>
+    public async Task<RegistrationResult> Refresh(CancellationToken cancellationToken)
     {
         await _lock.WaitAsync(cancellationToken);
         try
         {
-            return RefreshLocked();
+            var seed = LoadSeed();
+            if (TestDataValidator.ValidateSeed(seed, _serviceOwners.Known) is { Count: > 0 } errors)
+            {
+                _logger.LogError(
+                    "Refused the edited seed {Path}: {Count} error(s); the register keeps the seed it had:{NewLine}- {Errors}",
+                    _options.Value.TestDataPath, errors.Count, Environment.NewLine, string.Join(Environment.NewLine + "- ", errors));
+                return new RegistrationResult(State, errors);
+            }
+
+            _seed = seed;
+            return new RegistrationResult(Rebuild(), []);
         }
         finally
         {
@@ -104,70 +146,47 @@ public sealed class RegisterStoreProvider
         }
     }
 
-    private RegistrationState RefreshLocked()
+    private static string Source(string org, string app) => $"app {org}/{app}";
+
+    private RegistrationState Rebuild()
     {
-        // The seed is re-read too, so edits to testData.json apply on refresh. A broken seed keeps the current store.
-        var seed = LoadSeed();
-        var withData = _apps.Where(a => a.Data is not null).ToList();
-        var appsOnly = _apps.Count > 0 && withData.Count == _apps.Count;
-        IEnumerable<(string, TestDataFile)> sources = withData.Select(a => ($"app {a.Org}/{a.App}", a.Data!));
-        if (!appsOnly)
-        {
-            sources = sources.Prepend(("seed", seed));
-        }
-
-        _current = Build(sources, seed, out _conflicts);
-        _identityWarnings = appsOnly ? [.. SeedIdentityChanges(withData, seed)] : [];
-        foreach (var warning in _identityWarnings)
-        {
-            _logger.LogWarning("{Warning}", warning);
-        }
-
-        _logger.LogInformation(
-            "Localtest register rebuilt from {Sources} and the service owners: {Users} users, {Parties} parties, {Conflicts} conflicts",
-            appsOnly ? "registered apps only" : "seed and registered apps",
-            _current.Users.Length,
-            _current.Parties.Length,
-            _conflicts.Length);
+        _current = Build();
         return State;
     }
 
     /// <summary>
-    /// In the apps-only mode the seed is left out, so an app may give an organisation number or national identity
-    /// number of the seed another party (another <c>partyUuid</c>, or another <c>partyId</c> and so another derived
-    /// UUID). The Register serves it as written, but the services that keep their data across registrations already
-    /// hold the seed's party under that number: Access Management's import refuses a second organisation with the same
-    /// name and number (a unique index), the whole batch with it, and that batch's test users get no roles. Found
-    /// 2026-12-26 (TODO.md task 76); the warning names the entry and the seed's identity to copy.
+    /// A number of the file this Register served under another party since it started, from an app (the seed and the
+    /// service owners are <see cref="TestDataValidator"/>'s): Access Management imported that party and keeps it, and
+    /// its import refuses the number under another party, taking the app's users with it.
     /// </summary>
-    private static IEnumerable<string> SeedIdentityChanges(IEnumerable<RegisteredApp> apps, TestDataFile seed)
+    private IEnumerable<string> ServedElsewhere(TestDataFile data, string source)
     {
-        var seedOrgs = seed.Orgs.GroupBy(o => o.OrgNumber).ToDictionary(g => g.Key, g => g.First());
-        var seedPersons = seed.Persons.Where(p => !string.IsNullOrEmpty(p.Ssn)).GroupBy(p => p.Ssn!).ToDictionary(g => g.Key, g => g.First());
-        foreach (var app in apps)
+        foreach (var person in data.Persons.Where(p => !string.IsNullOrEmpty(p.Ssn)))
         {
-            foreach (var org in app.Data!.Orgs)
+            if (Clash($"ssn {person.Ssn}", person.PartyId, person.PartyUuid) is { } served)
             {
-                if (!string.IsNullOrEmpty(org.OrgNumber) && seedOrgs.TryGetValue(org.OrgNumber, out var known) && Uuid(org.PartyUuid, org.PartyId) != Uuid(known.PartyUuid, known.PartyId))
-                {
-                    yield return $"app {app.Org}/{app.App}: organisation {org.OrgNumber} is party {org.PartyId} ({Uuid(org.PartyUuid, org.PartyId)}) "
-                        + $"here and party {known.PartyId} ({Uuid(known.PartyUuid, known.PartyId)}) in the seed; Access Management keeps the seed's "
-                        + "party and its Register import fails, so this data's users get no roles. Give the entry the seed's partyId and partyUuid, or leave it out";
-                }
-            }
-
-            foreach (var person in app.Data.Persons)
-            {
-                if (!string.IsNullOrEmpty(person.Ssn) && seedPersons.TryGetValue(person.Ssn, out var known) && Uuid(person.PartyUuid, person.PartyId) != Uuid(known.PartyUuid, known.PartyId))
-                {
-                    yield return $"app {app.Org}/{app.App}: person {person.Ssn} is party {person.PartyId} ({Uuid(person.PartyUuid, person.PartyId)}) "
-                        + $"here and party {known.PartyId} ({Uuid(known.PartyUuid, known.PartyId)}) in the seed; Access Management keeps the seed's "
-                        + "party and its Register import may fail, so this data's users may get no roles. Give the entry the seed's partyId and partyUuid";
-                }
+                yield return Message(TestDataValidator.Describe(person), served);
             }
         }
 
-        static Guid Uuid(Guid? uuid, int partyId) => uuid ?? RegisterStore.UuidFromPartyId(partyId);
+        foreach (var org in data.Orgs)
+        {
+            if (Clash($"orgNumber {org.OrgNumber}", org.PartyId, org.PartyUuid) is { } served)
+            {
+                yield return Message(TestDataValidator.Describe(org), served);
+            }
+        }
+
+        ServedParty? Clash(string key, int partyId, Guid? partyUuid)
+            => _served.TryGetValue(key, out var served) && served.Source is not SeedSource and not ServiceOwnerSource
+                && served.Uuid != TestDataValidator.Uuid(partyUuid, partyId)
+                    ? served
+                    : null;
+
+        string Message(string entry, ServedParty served)
+            => $"{entry}: this register served the number as party {served.PartyId} (partyUuid {served.Uuid}) for {(served.Source == source ? "this app's earlier registration" : served.Source)}, "
+                + "and Access Management keeps the party it imported then and refuses the number under another party, so the app's users would get no roles. "
+                + $"Give the entry partyId {served.PartyId} and partyUuid {served.Uuid} again, or reset the stack (studioctl env reset -r localtest-v2, or the Aspire dashboard's reset command) to start afresh";
     }
 
     private TestDataFile LoadSeed()
@@ -181,7 +200,15 @@ public sealed class RegisterStoreProvider
     {
         try
         {
-            await Refresh(CancellationToken.None);
+            await _lock.WaitAsync(CancellationToken.None);
+            try
+            {
+                Rebuild();
+            }
+            finally
+            {
+                _lock.Release();
+            }
         }
         catch (Exception ex)
         {
@@ -189,19 +216,59 @@ public sealed class RegisterStoreProvider
         }
     }
 
-    private RegisterStore Build(IEnumerable<(string Source, TestDataFile Data)> sources, TestDataFile seed, out ImmutableArray<string> conflicts)
+    /// <summary>
+    /// The store from the seed and the registered apps' data (validated when they registered), plus the service owners;
+    /// records the numbers it serves.
+    /// </summary>
+    private RegisterStore Build()
     {
-        var found = new List<string>();
-        var merged = TestDataMerger.Merge(sources, found);
-        ServiceOwnerList.AddTo(merged, seed, _serviceOwners.Known);
-        foreach (var conflict in found)
+        var withData = _apps.Where(a => a.Data is not null).ToList();
+        var appsOnly = _apps.Count > 0 && withData.Count == _apps.Count;
+        var sources = withData.Select(a => (Source(a.Org, a.App), a.Data!)).ToList();
+        if (!appsOnly)
         {
-            _logger.LogWarning("Test data conflict: {Conflict}", conflict);
+            sources.Insert(0, (SeedSource, _seed));
         }
 
-        conflicts = [.. found];
-        return new RegisterStore(merged, _roleDefinitions, _storeLogger);
+        var conflicts = new List<string>();
+        var merged = TestDataMerger.Merge(sources, conflicts);
+        foreach (var conflict in conflicts)
+        {
+            // The files were validated against each other and the seed; a conflict here is a bug in the validation.
+            _logger.LogError("Test data conflict after validation: {Conflict}", conflict);
+        }
+
+        ServiceOwnerList.AddTo(merged, _seed, _serviceOwners.Known);
+        foreach (var (source, data) in sources)
+        {
+            Serve(data, source);
+        }
+
+        Serve(merged, ServiceOwnerSource);
+        var store = new RegisterStore(merged, _roleDefinitions, _storeLogger);
+        _logger.LogInformation(
+            "Localtest register rebuilt from {Sources} and the service owners: {Users} users, {Parties} parties",
+            appsOnly ? "registered apps only" : "seed and registered apps",
+            store.Users.Length,
+            store.Parties.Length);
+        return store;
     }
+
+    /// <summary>Records the numbers of <paramref name="data"/> not recorded yet, with their party and where they came from.</summary>
+    private void Serve(TestDataFile data, string source)
+    {
+        foreach (var person in data.Persons.Where(p => !string.IsNullOrEmpty(p.Ssn)))
+        {
+            _served.TryAdd($"ssn {person.Ssn}", new ServedParty(person.PartyId, TestDataValidator.Uuid(person.PartyUuid, person.PartyId), source));
+        }
+
+        foreach (var org in data.Orgs)
+        {
+            _served.TryAdd($"orgNumber {org.OrgNumber}", new ServedParty(org.PartyId, TestDataValidator.Uuid(org.PartyUuid, org.PartyId), source));
+        }
+    }
+
+    private sealed record ServedParty(int PartyId, Guid Uuid, string Source);
 }
 
 public enum AppTestDataStatus
@@ -219,4 +286,7 @@ public sealed record RegisteredApp(string Org, string App, AppTestDataStatus Sta
         => string.Equals(Org, org, StringComparison.OrdinalIgnoreCase) && string.Equals(App, app, StringComparison.OrdinalIgnoreCase);
 }
 
-public sealed record RegistrationState(IReadOnlyList<RegisteredApp> Apps, IReadOnlyList<string> Conflicts, IReadOnlyList<string> Warnings, int Users, int Parties);
+public sealed record RegistrationState(IReadOnlyList<RegisteredApp> Apps, int Users, int Parties);
+
+/// <summary>The outcome of a registration or refresh: the state afterwards, and the errors that refused it (empty: done).</summary>
+public sealed record RegistrationResult(RegistrationState State, IReadOnlyList<string> Errors);

@@ -28,14 +28,11 @@ public sealed class RegisterStore
 
         var parties = new List<PartyRecord>();
         var assignments = new List<RoleAssignment>();
-        var warnings = new List<string>();
         ulong version = 0;
 
-        void Warn(string message)
-        {
-            warnings.Add(message);
-            logger.LogWarning("{Message}", message);
-        }
+        // The data was checked by TestDataValidator before it was merged; what it refuses cannot reach this point.
+        static InvalidOperationException Unvalidated(string message)
+            => new($"Test data that TestDataValidator should have refused reached the register: {message}");
 
         var orgByPartyId = new Dictionary<int, (TestOrg Org, Guid Uuid)>();
         foreach (var org in data.Orgs.OrderBy(o => o.PartyId))
@@ -56,8 +53,7 @@ public sealed class RegisterStore
                 // name = the e-mail (register.get_or_create_email_user). Legacy username users are not modelled.
                 if (string.IsNullOrWhiteSpace(person.Email))
                 {
-                    Warn($"Skipping self-identified person with partyId {person.PartyId}: no 'email' (self-identified users are e-mail registrations)");
-                    continue;
+                    throw Unvalidated($"self-identified person with partyId {person.PartyId}: no 'email' (self-identified users are e-mail registrations)");
                 }
 
                 var email = person.Email.Trim().ToLowerInvariant();
@@ -88,8 +84,7 @@ public sealed class RegisterStore
 
             if (!PersonIdentifier.TryParse(person.Ssn, null, out var identifier))
             {
-                Warn($"Skipping person with partyId {person.PartyId}: '{person.Ssn}' is not a valid national identity number (mod-11 check)");
-                continue;
+                throw Unvalidated($"person with partyId {person.PartyId}: '{person.Ssn}' is not a valid national identity number (mod-11 check)");
             }
 
             var record = new PersonRecord
@@ -128,8 +123,7 @@ public sealed class RegisterStore
         {
             if (!OrganizationIdentifier.TryParse(org.OrgNumber, null, out var identifier))
             {
-                Warn($"Skipping organisation with partyId {org.PartyId}: '{org.OrgNumber}' is not a valid organisation number (mod-11 check)");
-                continue;
+                throw Unvalidated($"organisation with partyId {org.PartyId}: '{org.OrgNumber}' is not a valid organisation number (mod-11 check)");
             }
 
             parties.Add(new OrganizationRecord
@@ -161,11 +155,6 @@ public sealed class RegisterStore
                 ParentOrganizationUuid = FieldValue.Unset,
             });
 
-            if (string.IsNullOrWhiteSpace(org.UnitType))
-            {
-                Warn($"Organisation {org.PartyId} has no unitType; using {DefaultUnitType(org)} (set it explicitly in testData.json)");
-            }
-
             if (org.ParentPartyId is int parentId)
             {
                 if (orgByPartyId.TryGetValue(parentId, out var parent))
@@ -175,7 +164,7 @@ public sealed class RegisterStore
                 }
                 else
                 {
-                    Warn($"Organisation {org.PartyId} has unknown parentPartyId {parentId}");
+                    throw Unvalidated($"organisation {org.PartyId} has unknown parentPartyId {parentId}");
                 }
             }
         }
@@ -192,8 +181,7 @@ public sealed class RegisterStore
             {
                 if (!uint.TryParse(forPartyId, CultureInfo.InvariantCulture, out var forId) || !byPartyId.TryGetValue(forId, out var forParty))
                 {
-                    Warn($"Person {person.PartyId} has {what} for unknown party '{forPartyId}'");
-                    return null;
+                    throw Unvalidated($"person {person.PartyId} has {what} for unknown party '{forPartyId}'");
                 }
 
                 if (!grants.TryGetValue(forId, out var grant))
@@ -261,8 +249,7 @@ public sealed class RegisterStore
                 var owner = orgByPartyId.Values.FirstOrDefault(o => o.Org.OrgNumber == systemUser.OrgNumber);
                 if (owner.Org is null || !byPartyId.ContainsKey(checked((uint)owner.Org.PartyId)))
                 {
-                    Warn($"System user {systemUser.Id} belongs to unknown organisation '{systemUser.OrgNumber}'");
-                    continue;
+                    throw Unvalidated($"system user {systemUser.Id} belongs to unknown organisation '{systemUser.OrgNumber}'");
                 }
 
                 parties.Add(new SystemUserRecord
@@ -309,7 +296,6 @@ public sealed class RegisterStore
         })];
         MaxPartyVersionId = version;
         TestData = data;
-        Warnings = [.. warnings];
 
         logger.LogInformation("Localtest register loaded: {Parties} parties, {Users} users, {Assignments} external role assignments", Parties.Length, Users.Length, Assignments.Length);
     }
@@ -344,9 +330,6 @@ public sealed class RegisterStore
 
     public IReadOnlyDictionary<string, TestUser> UsersByUsername { get; }
 
-    /// <summary>Problems found while building this snapshot (skipped persons, unknown parties, ...).</summary>
-    public ImmutableArray<string> Warnings { get; }
-
     public TestUser? UserBySsn(string ssn)
         => ByPersonIdentifier.TryGetValue(ssn, out var party) && party.UserIds.HasValue && party.UserIds.Value.HasCurrentValue
             ? UsersByUserId.GetValueOrDefault(checked((int)party.UserIds.Value.CurrentValue.Value))
@@ -378,9 +361,9 @@ public sealed class RegisterStore
 
     /// <summary>
     /// The production Register always has a unit type (Access Management's import rejects an organisation without
-    /// one). Old testData.json files leave it null: sub-units become BEDR and main units AS, with a load warning.
+    /// one). Old testData.json files leave it null: sub-units become BEDR and main units AS (a documented tolerance).
     /// </summary>
-    private static string DefaultUnitType(TestOrg org) => org.ParentPartyId is null ? "AS" : "BEDR";
+    private static string DefaultUnitType(TestOrg org) => TestDataValidator.DefaultUnitType(org);
 
     private static FieldValue<string> Text(string? value)
         => string.IsNullOrEmpty(value) ? FieldValue.Null : value;
