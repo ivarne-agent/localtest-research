@@ -674,7 +674,7 @@ localtest's built-in users and organisations copied from the docs example). The 
 (`components/register/fakes/Altinn.Register.Localtest/Persistence/RegisterStore.cs`, the two `TryParse` sites), so the
 app has no users to sign in as. It blocked 10 of the 35 apps task 72 tried.
 
-**Since task 78 an invalid number is an error that fails the app's registration** (the owner, 2026-12-27: "Just fix the
+**Since task 79 an invalid number is an error that fails the app's registration** (the owner, 2026-12-27: "Just fix the
 testData.json files locally, and leave the real solution for another day"). The substitution below would turn such a
 file into one that loads; it then has to run before `TestDataValidator` (or the validator accepts a number it can
 substitute) and must not give a seed number another party, which the validator refuses.
@@ -762,7 +762,7 @@ role assignments. The previous run's logs are gone. What the probes did show, fo
    Measured under Aspire 17 (2026-12-27): the v8 sample healthy 3.2 s before its provisioning finished; its test user's
    instantiation 401 for 2.4 s more (package README, "Run under Podman").
 
-**Superseded by task 78** (2026-12-27): such test data is now refused at registration (the Register's identity check,
+**Superseded by task 79** (2026-12-27): such test data is now refused at registration (the Register's identity check,
 with the seed's party id and UUID to copy), the app stops with the errors in both runners, and the provisioning warning
 remains only for parties of other data. Options 2 and 3 below are done there (option 2 for a rejection: no retry, the
 real error printed; option 3: the Aspire app ends `FailedToStart`, which `WaitFor` sees).

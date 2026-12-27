@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test for the localtest register: seeded users (with the schema v3 reserved flag and organisations' notification
 # addresses), the system users with their access packages, party list with sub-units, the KRR stand-in and app registration with posted test data (the register
-# fetches nothing), and the refusal of test data with errors (the owner's decision of 2026-12-27, task 78). Start the
+# fetches nothing), and the refusal of test data with errors (the owner's decision of 2026-12-27, task 79). Start the
 # register, then run
 #   ./smoke-test.sh [REGISTER_URL]   (default http://127.0.0.1:5020, a register run as a plain process; against the
 #                                     stack pass http://local.altinn.cloud:8000)

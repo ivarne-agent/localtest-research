@@ -272,7 +272,7 @@ publishes it as the public port (8000 by default).
   container-mode app: `http://<org>-<app>:5005` on the stack's network) routes
   `/{org}/{app}/` to the app and provisions it from the app's own API (see [What the app runner
   pushes](README.md#what-the-app-runner-pushes)); `DELETE` deprovisions it and removes the route; both idempotent. A
-  provisioning the app's own artefacts make impossible (test data with errors, task 78) is `rejected` (`422` with every
+  provisioning the app's own artefacts make impossible (test data with errors, task 79) is `rejected` (`422` with every
   error): the runners print the errors and stop the app, and the route answers them; one the platform failed is
   `failed` (`502`) and retried.
 - **The frontend dev server**: `PUT`/`DELETE localtest/api/routes/frontend-dev-server` routes

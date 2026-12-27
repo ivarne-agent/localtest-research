@@ -106,7 +106,7 @@ registered app has test data only the apps' data is loaded, otherwise the apps' 
 service owners the front door knows are added either way ([`../README.md`](../README.md#service-owners)). Registration
 rebuilds it, and so does the service owners' arrival; deprovisioning removes the app's contribution. The emulated
 `exchange/maskinporten` names the org from the same list, as production does from the CDN. Test data with errors is
-refused before anything changes, with the Register's own rules (`TestData/TestDataValidator.cs`, task 78): the
+refused before anything changes, with the Register's own rules (`TestData/TestDataValidator.cs`, task 79): the
 provisioning is rejected with every error, as in the default stack, and the store keeps what it had. The Register's
 check of identifiers it served earlier under another party is not here: it stands in for Access Management's memory,
 which minimal mode does not have. The emulated Register, Profile, Authorization, Access Management, Notifications, the

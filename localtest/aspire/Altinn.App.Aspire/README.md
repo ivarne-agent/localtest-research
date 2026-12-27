@@ -529,7 +529,7 @@ Dialogporten when its adapter runs; [`localtest/localtest/README.md`](../../loca
 The answer is logged on the AppHost's console and in the app's log; a refusal (`502` with the failing step) or an
 unreachable front door turns the app's `app_provisioning` check **degraded** (the dashboard's warning; the app keeps
 running) and the property `altinn.provisioning` holds the last outcome. A **rejection** (`422`: the app's own artefacts,
-such as test data with errors, make the provisioning impossible; task 78, the owner's decision of 2026-12-27: "Errors in
+such as test data with errors, make the provisioning impossible; task 79, the owner's decision of 2026-12-27: "Errors in
 testData.json should make the app registration fail and the app should stop with an obvious error") is logged as an
 error with every error on its own line, in the app's console log and on the AppHost's console; `altinn.provisioning`
 holds the errors (the provisioning check turns unhealthy too, which a stopped resource no longer shows), and the package stops the app with Aspire's own stop command and
