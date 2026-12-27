@@ -579,6 +579,10 @@ the same commit under an isolated home, default stack, service owner `ttd`.
   paid on the same payment. Each ends with the process ended, the fake's payment `paid`, 187500 øre, NOK, both order
   lines, and the payment receipt PDF (text checked). The app shows the paid payment with a "Neste" button; the process
   moves only when it is pressed (`confirm`).
+- **A downloaded service owner's app** (not public; app-lib 9 preview from NuGet with its bundled frontend, a
+  signing task before a Nets payment task, and Nets' production API in its own `appsettings.json`): the effective
+  base URL was the fake (`studioctl app env`, and the same value as an app argument); in Chromium declined then paid,
+  and cancelled then paid, each to the end with the receipt PDF; its other six tests pass too.
 - **Webhooks**, by API (`payment-test`, `Development`): with the fake marking the app's payment `paid` and no browser
   coming back, the instance stays on the payment task (no hook in the create request, `webhookDeliveries` empty). A
   hook registered on a second payment at the fake, pointing at the app's `nets-webhook-listener` with the secret

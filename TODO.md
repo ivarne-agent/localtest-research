@@ -566,7 +566,8 @@ process ends and the PDF holds the name and the employer.
   organisation number another party; the runners' provisioning wait is enough, no extra wait in the library.
 - **Verified 2026-12-27 (branch `verify-nets-drivers`):** `action pay` and `expect.payment` against a real app
   (monorepo `payment-test`, paid / cancelled / declined, tests in `tests/ttd/payment-test/`; and a downloaded service
-  owner's app); PersonLookup, OrganizationLookup, Address and attachment tags (`tests/ttd/component-library/`, and a
+  owner's app with a Nets payment task on app-lib 9 preview: declined then paid, cancelled then paid, each to the
+  receipt PDF, 8 of 8 of its tests); PersonLookup, OrganizationLookup, Address and attachment tags (`tests/ttd/component-library/`, and a
   downloaded app's PersonLookup step). Bugs found and fixed: a lookup pressed the help text's button instead of
   search; a repeating group shown by an expression was given up on before it appeared; the pay action waited the full
   timeout before pressing the receipt's next button.
