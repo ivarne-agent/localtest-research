@@ -387,6 +387,9 @@ func (c *AppCommand) runTestGroup(ctx context.Context, run *appTestRun, g apptes
 	exitCode, err := run.client.ContainerWait(ctx, id)
 	<-logsDone
 	if err != nil {
+		if ctx.Err() != nil {
+			return groupOutcome{err: errAppRunStopped, results: nil}
+		}
 		return groupOutcome{err: fmt.Errorf("wait for the browser-test runner: %w", err), results: nil}
 	}
 	if rmErr := os.RemoveAll(controlDir); rmErr != nil {
@@ -534,6 +537,11 @@ func (c *AppCommand) printAppTestSummary(groups []apptest.Group, outcomes []grou
 			continue
 		}
 		o := outcomes[i]
+		if errors.Is(o.err, errAppRunStopped) {
+			lines = append(lines, fmt.Sprintf("group %d (%s): stopped before its tests ended", i+1, g.Describe()))
+			failed += len(g.Tests)
+			continue
+		}
 		if o.err != nil {
 			lines = append(
 				lines,

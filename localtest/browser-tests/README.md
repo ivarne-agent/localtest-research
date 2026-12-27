@@ -262,7 +262,8 @@ How the container is set up:
   gets; sign-in, instantiation, submit and the PDF ran in it (the example's record).
 - **Mounts**: the app's folder read-only at `/work` (the runner's working directory, so it prints a test's path as it
   is in the app); test folders outside the app read-only below `/tests`; the results folder writable at `/results`,
-  the one place the runner writes. It runs as the developer's user (with `keep-id` under Podman), so the results are
+  the one place the runner writes (the runner prints container paths: `/results/<test>/failure.png` is
+  `<results>/<test>/failure.png` on the host). It runs as the developer's user (with `keep-id` under Podman), so the results are
   theirs.
 - **The per-app schema** is still regenerated on every run: the runner writes it to the results folder
   (`--schema-out`) and studioctl copies it as `app-tests.schema.json` beside each folder of the app's tests, when it
