@@ -791,6 +791,22 @@ PDP's `NotApplicable`; after the app stopped, the seed's refresh `notImported: [
 tests' `npm test` and typecheck pass. **Not verified:** the Aspire package with these images (it shows the front door's
 answer, which now carries the warning); whether the earlier reruns' 403 had another cause.
 
+**The unexplained reruns, reproduced (2026-12-27, branch `verify-nets-drivers`, pinned `sha-b5652ec`).** A downloaded
+app's test data redefined a seed **user id** (1337, party 501337) under its own party UUID and another identity number.
+The same mechanism as above, on another index: Access Management's import fails (`23505 … ix_entity_userid, Key
+(userid)=(1337)`), all of the app's users are skipped and the refresh writes 0 role assignments while the app is
+registered (the in-place testData fix of the downloaded apps aligned organisation numbers, not user ids). The new
+part: that app's own tests asked for decisions as 1337 for an organisation (500000) in that window, and after the app
+was stopped and Access Management's refreshes had written the seed's 152 role assignments again, the PDP still
+answered `NotApplicable` for 1337 on 500000 for at least 3 minutes (twelve probes, 15 s apart), so the next app, which
+had passed on a fresh stack, got `403` on every instantiation; 1337 on its own party and on a sub-unit stayed `Permit`.
+Without those decisions in the window (the app started and stopped, no tests) the next app passed. Reproduced twice on
+fresh stacks; not traced which cache keeps the empty answer past the PDP's one-minute role cache (the PDP's, Access
+Management's PIP or its authorized parties). The library's 403 diagnosis printed the provisioning time and the PDP's
+`NotApplicable` each time, but cannot point at the earlier app. Options: the Register's warning (above) also for a seed
+user id under another party; a refresh that resets the PDP's and Access Management's caches; the runner's diagnosis
+listing apps that were registered on the stack before.
+
 ## Open follow-ups of done tasks
 
 - **The Aspire package follows Aspire's conventions (2026-12-26, branch `aspire-conventions`).** The owner's decision on
