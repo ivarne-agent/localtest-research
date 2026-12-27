@@ -1,5 +1,5 @@
 {
-  "description": "Fakes (semantics.md, \"Fakes\"): which route answers a request, what it answers, what a fake step changes, which requests fail the test, and the app's environment. Paths of files are relative to this folder. A request's url is what the fake server gets: /<fake>/<path below the fake's base>.",
+  "description": "Fakes (semantics.md, \"Fakes\"): which route answers a request, what it answers, what a fake step changes, which requests fail the test, and the app's environment. Paths of files are relative to this folder. A request names the fake whose address it reached (each fake has an address of its own) and its url, the path with the query as sent.",
   "scenarios": [
     {
       "name": "precedence: an exact path, then more literal characters, then the route set last",
@@ -16,13 +16,13 @@
         }
       },
       "actions": [
-        { "request": { "method": "GET", "url": "/skatt/api/v1/person/0101" }, "expect": { "status": 204, "route": "GET /api/v1/person/0101" } },
-        { "request": { "method": "GET", "url": "/skatt/api/v1/person/1234?full=true" }, "expect": { "status": 200, "route": "GET /api/v1/person/*", "contentType": "application/json", "json": { "name": "Kari Nordmann", "born": "1990-05-17" } } },
-        { "request": { "method": "GET", "url": "/skatt/api/v1/person/xy" }, "expect": { "status": 211, "route": "GET /api/v1/person/x*" } },
-        { "request": { "method": "GET", "url": "/skatt/api/v1/person/x" }, "expect": { "status": 211, "route": "GET /api/v1/person/x*" } },
-        { "request": { "method": "GET", "url": "/skatt/api/v1/person/1234/more" }, "expect": { "status": 299, "route": "GET /api/**" } },
-        { "request": { "method": "GET", "url": "/skatt/api/v1/person/Ukjent%20AS" }, "expect": { "status": 200, "route": "GET /api/v1/person/*" } },
-        { "request": { "method": "POST", "url": "/skatt/api/v1/person/1234" }, "expect": { "status": 501, "route": null } }
+        { "request": { "fake": "skatt", "method": "GET", "url": "/api/v1/person/0101" }, "expect": { "status": 204, "route": "GET /api/v1/person/0101" } },
+        { "request": { "fake": "skatt", "method": "GET", "url": "/api/v1/person/1234?full=true" }, "expect": { "status": 200, "route": "GET /api/v1/person/*", "contentType": "application/json", "json": { "name": "Kari Nordmann", "born": "1990-05-17" } } },
+        { "request": { "fake": "skatt", "method": "GET", "url": "/api/v1/person/xy" }, "expect": { "status": 211, "route": "GET /api/v1/person/x*" } },
+        { "request": { "fake": "skatt", "method": "GET", "url": "/api/v1/person/x" }, "expect": { "status": 211, "route": "GET /api/v1/person/x*" } },
+        { "request": { "fake": "skatt", "method": "GET", "url": "/api/v1/person/1234/more" }, "expect": { "status": 299, "route": "GET /api/**" } },
+        { "request": { "fake": "skatt", "method": "GET", "url": "/api/v1/person/Ukjent%20AS" }, "expect": { "status": 200, "route": "GET /api/v1/person/*" } },
+        { "request": { "fake": "skatt", "method": "POST", "url": "/api/v1/person/1234" }, "expect": { "status": 501, "route": null } }
       ],
       "undeclared": ["POST skatt/api/v1/person/1234 -> 501"]
     },
@@ -32,9 +32,9 @@
         "reg": { "env": "Reg__BaseUrl", "routes": { "GET /a/*": { "status": 201 }, "GET /*/b": { "status": 202 } } }
       },
       "actions": [
-        { "request": { "method": "GET", "url": "/reg/a/b" }, "expect": { "status": 202, "route": "GET /*/b" } },
+        { "request": { "fake": "reg", "method": "GET", "url": "/a/b" }, "expect": { "status": 202, "route": "GET /*/b" } },
         { "fake": { "name": "reg", "routes": { "GET /a/*": { "status": 203 } } } },
-        { "request": { "method": "GET", "url": "/reg/a/b" }, "expect": { "status": 203, "route": "GET /a/*" } }
+        { "request": { "fake": "reg", "method": "GET", "url": "/a/b" }, "expect": { "status": 203, "route": "GET /a/*" } }
       ],
       "undeclared": []
     },
@@ -52,10 +52,10 @@
         }
       },
       "actions": [
-        { "request": { "method": "POST", "url": "/mottak/innsending" }, "expect": { "status": 202, "contentType": "application/json", "headers": { "location": "/innsending/abc" }, "json": { "id": "abc" } } },
-        { "request": { "method": "DELETE", "url": "/mottak/innsending/abc" }, "expect": { "status": 204, "body": "" } },
-        { "request": { "method": "GET", "url": "/mottak/dokument" }, "expect": { "status": 200, "contentType": "application/vnd.example+json" } },
-        { "request": { "method": "GET", "url": "/mottak/null" }, "expect": { "status": 200, "json": null } }
+        { "request": { "fake": "mottak", "method": "POST", "url": "/innsending" }, "expect": { "status": 202, "contentType": "application/json", "headers": { "location": "/innsending/abc" }, "json": { "id": "abc" } } },
+        { "request": { "fake": "mottak", "method": "DELETE", "url": "/innsending/abc" }, "expect": { "status": 204, "body": "" } },
+        { "request": { "fake": "mottak", "method": "GET", "url": "/dokument" }, "expect": { "status": 200, "contentType": "application/vnd.example+json" } },
+        { "request": { "fake": "mottak", "method": "GET", "url": "/null" }, "expect": { "status": 200, "json": null } }
       ],
       "undeclared": []
     },
@@ -63,24 +63,24 @@
       "name": "a fake step adds, replaces and removes routes from then on",
       "fakes": { "reg": { "env": "Reg__BaseUrl", "routes": { "GET /employers/*": { "status": 503 } } } },
       "actions": [
-        { "request": { "method": "GET", "url": "/reg/employers/Digdir" }, "expect": { "status": 503 } },
+        { "request": { "fake": "reg", "method": "GET", "url": "/employers/Digdir" }, "expect": { "status": 503 } },
         { "fake": { "name": "reg", "routes": { "GET /employers/*": { "json": { "name": "Digdir", "active": true } }, "GET /health": { "status": 204 } } } },
-        { "request": { "method": "GET", "url": "/reg/employers/Digdir" }, "expect": { "status": 200, "json": { "name": "Digdir", "active": true } } },
-        { "request": { "method": "GET", "url": "/reg/health" }, "expect": { "status": 204 } },
+        { "request": { "fake": "reg", "method": "GET", "url": "/employers/Digdir" }, "expect": { "status": 200, "json": { "name": "Digdir", "active": true } } },
+        { "request": { "fake": "reg", "method": "GET", "url": "/health" }, "expect": { "status": 204 } },
         { "fake": { "name": "reg", "routes": { "GET /health": null } } },
-        { "request": { "method": "GET", "url": "/reg/health" }, "expect": { "status": 501, "route": null } }
+        { "request": { "fake": "reg", "method": "GET", "url": "/health" }, "expect": { "status": 501, "route": null } }
       ],
       "undeclared": ["GET reg/health -> 501"]
     },
     {
-      "name": "a fake without routes, and a name no fake has: every request is undeclared",
+      "name": "a fake without routes, and a fake the test does not declare: every request is undeclared",
       "fakes": { "kart": { "env": "Map__BaseUrl" } },
       "actions": [
-        { "request": { "method": "GET", "url": "/kart/tiles/1/2/3.png" }, "expect": { "status": 501, "route": null, "contentType": "application/problem+json" } },
-        { "request": { "method": "GET", "url": "/other/x" }, "expect": { "status": 501, "route": null } },
-        { "request": { "method": "GET", "url": "/" }, "expect": { "status": 501, "route": null } }
+        { "request": { "fake": "kart", "method": "GET", "url": "/tiles/1/2/3.png" }, "expect": { "status": 501, "route": null, "contentType": "application/problem+json" } },
+        { "request": { "fake": "other", "method": "GET", "url": "/x" }, "expect": { "status": 501, "route": null } },
+        { "request": { "fake": "kart", "method": "GET", "url": "/" }, "expect": { "status": 501, "route": null } }
       ],
-      "undeclared": ["GET kart/tiles/1/2/3.png -> 501", "GET other/x -> 501", "GET / -> 501"]
+      "undeclared": ["GET kart/tiles/1/2/3.png -> 501", "GET other/x -> 501", "GET kart/ -> 501"]
     }
   ],
   "errors": [
@@ -91,19 +91,19 @@
   ],
   "appEnv": [
     {
-      "name": "each fake's env is its base URL under the fakes' address, with a trailing slash",
-      "fakesUrl": "http://local.altinn.cloud:41234",
+      "name": "each fake's env is its own address, with a trailing slash",
+      "addresses": { "skatt": "http://local.altinn.cloud:41234", "employer-registry": "http://local.altinn.cloud:41235" },
       "fakes": { "skatt": { "env": "SkattClient__BaseUrl" }, "employer-registry": { "env": "EmployerRegistry__BaseUrl" } },
       "expected": {
-        "SkattClient__BaseUrl": "http://local.altinn.cloud:41234/skatt/",
-        "EmployerRegistry__BaseUrl": "http://local.altinn.cloud:41234/employer-registry/"
+        "SkattClient__BaseUrl": "http://local.altinn.cloud:41234/",
+        "EmployerRegistry__BaseUrl": "http://local.altinn.cloud:41235/"
       }
     },
     {
-      "name": "a fakes address with a trailing slash",
-      "fakesUrl": "http://browser-tests:8080/",
+      "name": "an address with a trailing slash (the runner in its container, at its network alias)",
+      "addresses": { "skatt": "http://browser-tests-ttd-app:8001/" },
       "fakes": { "skatt": { "env": "SkattClient__BaseUrl" } },
-      "expected": { "SkattClient__BaseUrl": "http://browser-tests:8080/skatt/" }
+      "expected": { "SkattClient__BaseUrl": "http://browser-tests-ttd-app:8001/" }
     }
   ]
 }

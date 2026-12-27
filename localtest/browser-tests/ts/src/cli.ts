@@ -5,20 +5,23 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { APP_SCHEMA_FILE, generateAppSchema } from './appschema.ts';
+import { parseFakePorts } from './fakeserver.ts';
 import { runTests } from './runner.ts';
 import { loadBaseSchema } from './schema.ts';
 import { discoverOrigin } from './stack.ts';
 
 const USAGE = `usage:
   run <test.json|dir>... --app-dir <app checkout> [--app-mode process|container [--app-image <tag>]] [--runtime-version N]
-      [--app-env KEY=VALUE]... [--app-startup-timeout <seconds>] [--fakes-listen host:port] [--fakes-url <url>]
+      [--app-env KEY=VALUE]... [--app-startup-timeout <seconds>] [--fakes-listen <host>] [--fake-port NAME=PORT]...
       [--base-url <origin>] [--frontend-version <v>] [--driver v9|v8] [--timeout <seconds>] [--artifacts <dir>]
       [--browser-path <chromium>] [--headed] [--ignore-https-errors] [--check-schema] [--report <file.json>]
-  run <test.json|dir>... --app-running [--app-dir <app checkout>] [...]
+  run <test.json|dir>... --app-running [--app-dir <app checkout>] [--fake-port NAME=PORT]... [--control-dir <dir>]
+      [--schema-out <file>] [...]
   schema --app-dir <app checkout> --out <dir>
 
 The runner starts the app with studioctl (and stops it), with each test's fakes in its environment;
---app-running tests an app that runs already (tests that declare fakes then fail).
+--app-running tests an app that runs already: only the fakes given by --fake-port are served (the caller started the
+app with each fake's variable at that port, as 'studioctl app test' does); a test declaring another fake fails.
 The origin is --base-url, else LOCALTEST_ORIGIN, else 'studioctl env status -json'.`;
 
 function parseEnv(list: string[] | undefined): Record<string, string> {
@@ -56,7 +59,9 @@ async function main(argv: string[]): Promise<number> {
       'app-env': { type: 'string', multiple: true },
       'app-startup-timeout': { type: 'string' },
       'fakes-listen': { type: 'string' },
-      'fakes-url': { type: 'string' },
+      'fake-port': { type: 'string', multiple: true },
+      'control-dir': { type: 'string' },
+      'schema-out': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -116,7 +121,9 @@ async function main(argv: string[]): Promise<number> {
     appEnv: parseEnv(values['app-env']),
     appStartupTimeoutS: values['app-startup-timeout'] ? Number(values['app-startup-timeout']) : undefined,
     fakesListen: values['fakes-listen'],
-    fakesUrl: values['fakes-url'],
+    fakePorts: parseFakePorts(values['fake-port']),
+    controlDir: values['control-dir'],
+    schemaOut: values['schema-out'],
     log: (l) => console.log(l),
   });
   const failed = results.filter((r) => !r.ok);

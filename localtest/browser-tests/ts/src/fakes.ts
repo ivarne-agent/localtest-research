@@ -40,7 +40,7 @@ export interface Route {
 export interface RecordedRequest {
   fake: string;
   method: string;
-  /** The path below the fake's base, with the query, as sent. */
+  /** The request's path with the query, as sent (the fake's address has no path of its own). */
   path: string;
   headers: Record<string, string>;
   body: string;
@@ -95,7 +95,7 @@ function patternRegex(pattern: string): RegExp {
   return new RegExp(`^${re}$`);
 }
 
-/** The path a pattern is matched against: below the fake's base, without the query, percent-decoded per segment. */
+/** The path a pattern is matched against: the request's path without the query, percent-decoded per segment. */
 export function matchPath(rawPath: string): string {
   const noQuery = rawPath.split('?')[0] || '/';
   return noQuery.split('/').map((seg) => {
@@ -212,14 +212,15 @@ export class FakeSet {
     f.routes.apply(routes, testDir);
   }
 
-  /** Answers a request for `/<fake>/<path>` and records it. */
-  handle(method: string, url: string, headers: Record<string, string>, body: Buffer): FakeResponse {
-    const m = /^\/([^/?]+)(.*)$/.exec(url);
-    const name = m?.[1] ?? '';
-    const rest = m ? (m[2].startsWith('/') ? m[2] : `/${m[2]}`) : url;
+  /**
+   * Answers a request that reached the fake `name` (each fake has an address of its own: the listener says which) and
+   * records it. `url` is the request's path with its query, as sent.
+   */
+  handle(name: string, method: string, url: string, headers: Record<string, string>, body: Buffer): FakeResponse {
+    const rest = url.startsWith('/') ? url : `/${url}`;
     const fake = this.fakes.get(name);
     const route = fake?.routes.match(method, rest);
-    const response = route?.response ?? undeclared(fake ? name : undefined, name, method, rest);
+    const response = route?.response ?? undeclared(fake !== undefined, name, method, rest);
     this.requests.push({
       fake: name, method: method.toUpperCase(), path: rest, headers,
       body: body.subarray(0, MAX_BODY).toString('utf8'), route: route?.key ?? null, status: response.status,
@@ -231,26 +232,29 @@ export class FakeSet {
     return this.requests.filter((r) => r.route === null);
   }
 
-  /** The environment the app needs: each fake's `env` → its base URL under fakesUrl (with a trailing slash). */
-  appEnv(fakesUrl: string): Record<string, string> {
-    return appEnvFor(Object.fromEntries([...this.fakes].map(([n, f]) => [n, { env: f.env }])), fakesUrl);
+  /** The environment the app needs: each fake's `env` → its address (`addresses`, by fake name), with a trailing slash. */
+  appEnv(addresses: Record<string, string>): Record<string, string> {
+    return appEnvFor(Object.fromEntries([...this.fakes].map(([n, f]) => [n, { env: f.env }])), addresses);
   }
 }
 
-/** `fakes` of a test file → the variables the app is started with. */
-export function appEnvFor(declared: Record<string, { env: string }> | undefined, fakesUrl: string): Record<string, string> {
-  const base = fakesUrl.replace(/\/+$/, '');
+/** `fakes` of a test file and each fake's address → the variables the app is started with. */
+export function appEnvFor(declared: Record<string, { env: string }> | undefined, addresses: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [name, d] of Object.entries(declared ?? {})) out[d.env] = `${base}/${name}/`;
+  for (const [name, d] of Object.entries(declared ?? {})) {
+    const address = addresses[name];
+    if (address === undefined) throw new Error(`fake ${name} has no address`);
+    out[d.env] = `${address.replace(/\/+$/, '')}/`;
+  }
   return out;
 }
 
-function undeclared(known: string | undefined, name: string, method: string, rest: string): FakeResponse {
-  const problem = known
+function undeclared(declared: boolean, name: string, method: string, rest: string): FakeResponse {
+  const problem = declared
     ? { title: `Request not declared for fake '${name}'`, status: UNDECLARED_STATUS,
         detail: `${method.toUpperCase()} ${rest} is not declared in the test; declare it in the test's "fakes" or in a "fake" step. The test fails.` }
-    : { title: `No fake named '${name}'`, status: UNDECLARED_STATUS,
-        detail: `${method.toUpperCase()} /${name}${rest} names no fake the test declares. The test fails.` };
+    : { title: `The test declares no fake '${name}'`, status: UNDECLARED_STATUS,
+        detail: `${method.toUpperCase()} ${rest} reached the fake '${name}', which the running test does not declare. The test fails.` };
   return { status: UNDECLARED_STATUS, headers: { 'content-type': 'application/problem+json' }, body: Buffer.from(JSON.stringify(problem)) };
 }
 

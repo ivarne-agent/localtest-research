@@ -657,7 +657,7 @@
     },
     "fakes": {
       "type": "object",
-      "description": "Fakes of the external HTTP services the app calls, by name. The runner serves them and starts the app with each fake's `env` set to the fake's base URL (`<fakes address>/<name>/`). A request to a fake that no route answers fails the test. See semantics.md, \"Fakes\".",
+      "description": "Fakes of the external HTTP services the app calls, by name. The runner serves each at an address of its own (`http://<host>:<port>/`) and the app is started with each fake's `env` set to it. A request to a fake that no route answers fails the test. See semantics.md, \"Fakes\".",
       "propertyNames": {
         "$ref": "#/$defs/fakeName"
       },
@@ -668,7 +668,7 @@
     "fakeName": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]*$",
-      "description": "A fake's name: lower-case letters, digits and -. It is the first path segment of the fake's base URL."
+      "description": "A fake's name: lower-case letters, digits and -. It names the fake in `fake` steps and in the list of undeclared requests."
     },
     "fakeDeclaration": {
       "type": "object",
@@ -680,7 +680,7 @@
         "env": {
           "type": "string",
           "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-          "description": "The app's configuration key that holds the service's base URL, as an environment variable (`Section__Key`, for example `SkattClient__BaseUrl`). The app is started with it set to the fake's base URL, which ends in /."
+          "description": "The app's configuration key that holds the service's base URL, as an environment variable (`Section__Key`, for example `SkattClient__BaseUrl`). The app is started with it set to the fake's address, `http://<host>:<port>/`."
         },
         "routes": {
           "$ref": "#/$defs/fakeRoutes"
@@ -692,7 +692,7 @@
     },
     "fakeRoutes": {
       "type": "object",
-      "description": "Route → response. The key is a method, one space and a path below the fake's base, such as `GET /api/v1/person/*` (`*` any characters but /, `**` any characters). Matched against the percent-decoded path without the query; an exact path wins over a pattern, then the pattern with more literal characters, then the route set last.",
+      "description": "Route → response. The key is a method, one space and the request's path, such as `GET /api/v1/person/*` (`*` any characters but /, `**` any characters). Matched against the percent-decoded path without the query; an exact path wins over a pattern, then the pattern with more literal characters, then the route set last.",
       "propertyNames": {
         "$ref": "#/$defs/fakeRouteKey"
       },

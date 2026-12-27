@@ -138,7 +138,7 @@ describe('fakes', () => {
           set.apply(a.fake.name, a.fake.routes, FIX);
           continue;
         }
-        const r = set.handle(a.request.method, a.request.url, {}, Buffer.alloc(0));
+        const r = set.handle(a.request.fake, a.request.method, a.request.url, {}, Buffer.alloc(0));
         const e = a.expect;
         assert.equal(r.status, e.status, `${a.request.method} ${a.request.url}: status`);
         if ('route' in e) assert.equal(set.requests.at(-1)!.route, e.route, `${a.request.method} ${a.request.url}: route`);
@@ -158,5 +158,5 @@ describe('fakes', () => {
       });
     });
   }
-  for (const c of f.appEnv) it(`appEnv: ${c.name}`, () => assert.deepEqual(appEnvFor(c.fakes, c.fakesUrl), c.expected));
+  for (const c of f.appEnv) it(`appEnv: ${c.name}`, () => assert.deepEqual(appEnvFor(c.fakes, c.addresses), c.expected));
 });

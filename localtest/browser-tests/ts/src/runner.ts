@@ -1,5 +1,6 @@
 // Runs test files: validates them against the (per-app) schema, then runs each test's steps in a fresh browser context.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import path from 'node:path';
 import { chromium, type Browser } from 'playwright-core';
 import { AppModel, appIdOf, DirectorySource, HttpSource } from './app.ts';
@@ -45,10 +46,20 @@ export interface RunOptions {
   appStartupTimeoutS?: number;
   /** The studioctl binary (default STUDIOCTL, else studioctl on PATH). */
   studioctl?: string;
-  /** host:port the fakes listen on (default 127.0.0.1:0, 0.0.0.0:0 for an app in a container). */
+  /** The interface the fakes listen on (default 127.0.0.1, 0.0.0.0 for an app in a container). */
   fakesListen?: string;
-  /** The base the app reaches the fakes at (default http://<the origin's host>:<the fakes' port>). */
-  fakesUrl?: string;
+  /**
+   * The port of each fake (default a free port). With appRunning these are the fakes the caller started the app with
+   * (each fake's variable at that port): only they are served, and a test declaring another one fails.
+   */
+  fakePorts?: Record<string, number>;
+  /**
+   * For a caller that starts the app itself once the fakes listen (studioctl app test): the runner writes
+   * `fakes-listening.json` (each fake's port) here, then waits for a file `app-started` before the first test.
+   */
+  controlDir?: string;
+  /** Write the generated per-app schema to this file instead of beside the tests (the caller copies it there). */
+  schemaOut?: string;
   /** write: regenerate the per-app schema and write it when it changed; check: fail when the file differs. */
   schemaMode: 'write' | 'check';
   log: (line: string) => void;
@@ -58,10 +69,6 @@ interface TestFile {
   file: string;
   doc: { name: string; app: string; fakes?: Record<string, FakeDeclaration>; steps: Step[] };
   raw: unknown;
-}
-
-function declaresFakes(t: TestFile): boolean {
-  return Object.keys(t.doc.fakes ?? {}).length > 0;
 }
 
 /** Everything about a test's fakes that can be checked before the app starts: names, route keys, files. */
@@ -103,13 +110,16 @@ export interface TestResult {
   artifacts?: string[];
 }
 
+/** Folders beside tests that hold no tests: uploads, expected documents, and results. */
+const SKIPPED_DIRS = new Set(['files', 'expected', 'node_modules', 'test-results']);
+
 export function findTestFiles(p: string): string[] {
   if (statSync(p).isFile()) return [path.resolve(p)];
   const out: string[] = [];
   for (const e of readdirSync(p, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const full = path.join(p, e.name);
     if (e.isDirectory()) {
-      if (e.name === 'files' || e.name === 'expected' || e.name === 'node_modules' || e.name.startsWith('.')) continue;
+      if (SKIPPED_DIRS.has(e.name) || e.name.startsWith('.')) continue;
       out.push(...findTestFiles(full));
     } else if (e.name.endsWith('.json') && !e.name.endsWith('.schema.json')) out.push(path.resolve(full));
   }
@@ -136,6 +146,10 @@ function appSchema(opts: RunOptions, appId: string, dirs: Set<string>, base: Rec
   if (appIdOf(opts.appDir) !== appId) return { validate: compile(base), problems };
   const gen = generateAppSchema(base, opts.appDir);
   for (const n of gen.notes) opts.log(`note: ${n}`);
+  if (opts.schemaOut && opts.schemaMode === 'write') {
+    writeFileSync(opts.schemaOut, gen.text);
+    return { validate: compile(gen.schema), problems };
+  }
   for (const d of dirs) {
     const f = path.join(d, APP_SCHEMA_FILE);
     const current = existsSync(f) ? readFileSync(f, 'utf8') : undefined;
@@ -196,17 +210,24 @@ export async function runTests(opts: RunOptions): Promise<TestResult[]> {
       startupTimeoutS: opts.appStartupTimeoutS, studioctl: opts.studioctl ?? process.env.STUDIOCTL ?? 'studioctl', log: opts.log,
     }, async (appId) => (await fetch(`${opts.origin}/${appId}/api/v1/applicationmetadata`).catch(() => undefined))?.status === 200);
   }
+  // The runner that starts the app serves every fake its tests declare; for an app someone else started (appRunning),
+  // the fakes that caller pointed the app at (fakePorts).
+  const names = launcher ? new Set(runnable.flatMap((t) => Object.keys(t.doc.fakes ?? {}))) : new Set(Object.keys(opts.fakePorts ?? {}));
   let server: FakeServer | undefined;
-  let fakesUrl = '';
-  // With --app-running no test with fakes runs, so there is nothing to serve.
-  if (launcher && runnable.some(declaresFakes)) {
-    server = new FakeServer({ listen: opts.fakesListen ?? (mode === 'container' ? '0.0.0.0:0' : '127.0.0.1:0') });
-    const bound = await server.start();
+  let addresses: Record<string, string> = {};
+  let ports: Record<string, number> = {};
+  if (names.size) {
+    const host = opts.fakesListen ?? (mode === 'container' ? '0.0.0.0' : '127.0.0.1');
+    server = new FakeServer({ host, ports: opts.fakePorts });
+    ports = await server.start(names);
     // The app reaches the platform at the public origin's host, on the host and in a container alike (in a container
-    // that name is mapped to the host gateway), so the fakes are on that host at their own port.
-    fakesUrl = (opts.fakesUrl ?? `http://${new URL(opts.origin).hostname}:${bound.port}`).replace(/\/+$/, '');
-    opts.log(`fakes: listening on ${bound.host}:${bound.port}; the app is given ${fakesUrl}/<fake>/`);
+    // that name is mapped to the host gateway), so each fake is on that host at its own port.
+    const appHost = new URL(opts.origin).hostname;
+    addresses = Object.fromEntries(Object.entries(ports).map(([n, p]) => [n, `http://${appHost}:${p}`]));
+    const listening = Object.entries(ports).map(([n, p]) => `${n} on ${host}:${p}`).join(', ');
+    opts.log(`fakes: ${listening}${launcher ? `; the app is given http://${appHost}:<port>/` : ''}`);
   }
+  const served = new Set(Object.keys(ports));
   const stopAll = async () => {
     await launcher?.stop();
     await server?.stop();
@@ -217,6 +238,14 @@ export async function runTests(opts: RunOptions): Promise<TestResult[]> {
   process.once('SIGINT', onSignal);
   process.once('SIGTERM', onSignal);
 
+  if (opts.controlDir) {
+    try {
+      await handOver(opts.controlDir, ports, opts.log);
+    } catch (e) {
+      await stopAll();
+      throw e;
+    }
+  }
   const browser = await chromium.launch({
     executablePath: opts.browserPath || process.env.CHROME_PATH || undefined,
     headless: !opts.headed,
@@ -224,7 +253,7 @@ export async function runTests(opts: RunOptions): Promise<TestResult[]> {
   try {
     for (const t of runnable) {
       const fakes = new FakeSet(t.doc.fakes, path.dirname(t.file));
-      const pre = await prepareApp(t, opts, launcher, fakes.appEnv(fakesUrl));
+      const pre = await prepareApp(t, opts, launcher, served, () => fakes.appEnv(addresses));
       if (pre) {
         opts.log(`\nTEST ${path.relative(process.cwd(), t.file)}: ${t.doc.name}\n  FAIL ${pre}`);
         results.push({ file: t.file, name: t.doc.name, ok: false, steps: [], error: pre });
@@ -247,17 +276,37 @@ export async function runTests(opts: RunOptions): Promise<TestResult[]> {
   return results;
 }
 
+/** How long a caller that starts the app (controlDir) may take before the runner gives up. */
+const HAND_OVER_TIMEOUT_MS = 15 * 60 * 1000;
+
+/** Tells the caller where the fakes listen, then waits until it says the app runs (controlDir). */
+export async function handOver(dir: string, ports: Record<string, number>, log: (line: string) => void): Promise<void> {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'fakes-listening.json'), `${JSON.stringify(ports)}\n`);
+  log('waiting for the app to start');
+  const started = Date.now();
+  while (!existsSync(path.join(dir, 'app-started'))) {
+    if (Date.now() - started > HAND_OVER_TIMEOUT_MS) throw new Error(`the app was not started within ${HAND_OVER_TIMEOUT_MS / 60000} minutes (no ${path.join(dir, 'app-started')})`);
+    await sleep(200);
+  }
+}
+
 /** Starts (or restarts) the app for a test; returns why the test cannot run, or undefined. */
-async function prepareApp(t: TestFile, opts: RunOptions, launcher: AppLauncher | undefined, env: Record<string, string>): Promise<string | undefined> {
+async function prepareApp(
+  t: TestFile, opts: RunOptions, launcher: AppLauncher | undefined, served: Set<string>, env: () => Record<string, string>,
+): Promise<string | undefined> {
   if (!launcher) {
-    return declaresFakes(t)
-      ? `the test declares fakes (${Object.keys(t.doc.fakes!).join(', ')}), whose addresses the app must be started with; with --app-running the runner does not start the app. Run without --app-running and with --app-dir`
+    const missing = Object.keys(t.doc.fakes ?? {}).filter((n) => !served.has(n));
+    return missing.length
+      ? `the test declares fakes (${missing.join(', ')}) the app was not started with: with --app-running the runner does not ` +
+          `start the app. Run without --app-running and with --app-dir, or start the app with each fake's variable at a port ` +
+          `and pass --fake-port NAME=PORT (studioctl app test does both)`
       : undefined;
   }
   const dirApp = appIdOf(opts.appDir!);
   if (dirApp !== t.doc.app) return `cannot start ${t.doc.app}: --app-dir is ${dirApp}`;
   try {
-    await launcher.ensure(t.doc.app, env);
+    await launcher.ensure(t.doc.app, env());
   } catch (e) {
     return (e as Error).message;
   }

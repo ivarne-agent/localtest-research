@@ -1,40 +1,48 @@
 // The fake server over real HTTP, the pre-run check of a test's fakes, and how the app is started.
 import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { AppLauncher, envKey, runArgs, type LaunchOptions } from '../src/applaunch.ts';
 import { FakeSet } from '../src/fakes.ts';
-import { FakeServer, parseListen } from '../src/fakeserver.ts';
-import { checkFakes } from '../src/runner.ts';
+import { FakeServer, parseFakePorts } from '../src/fakeserver.ts';
+import { checkFakes, handOver } from '../src/runner.ts';
 import { SPEC_DIR } from '../src/schema.ts';
 
 const FIX = path.join(SPEC_DIR, 'fixtures');
 
 describe('fake server', () => {
-  it('answers a declared route, refuses the rest with 501, and records both', async () => {
-    const server = new FakeServer({ listen: '127.0.0.1:0' });
-    const { port } = await server.start();
+  it('serves each fake at a port of its own: a declared route, 501 for the rest, and records both', async () => {
+    const server = new FakeServer({ host: '127.0.0.1' });
+    const ports = await server.start(['skatt', 'other']);
     try {
-      const base = `http://127.0.0.1:${port}`;
-      const between = await fetch(`${base}/skatt/x`);
+      const base = `http://127.0.0.1:${ports.skatt}`;
+      assert.notEqual(ports.skatt, ports.other);
+      const between = await fetch(`${base}/x`);
       assert.equal(between.status, 501);
-      assert.deepEqual(server.stray, ['GET /skatt/x']);
+      assert.deepEqual(server.stray, ['GET skatt/x']);
 
       const set = new FakeSet({ skatt: { env: 'Skatt__BaseUrl', routes: { 'GET /api/v1/person/*': { file: 'fakes/person.json' } } } }, FIX);
       server.current = set;
-      const ok = await fetch(`${base}/skatt/api/v1/person/123`);
+      // A root-relative path: the fake's address has no path of its own.
+      const ok = await fetch(`${base}/api/v1/person/123`);
       assert.equal(ok.status, 200);
       assert.equal(ok.headers.get('content-type'), 'application/json');
       assert.deepEqual(await ok.json(), { name: 'Kari Nordmann', born: '1990-05-17' });
 
-      const posted = await fetch(`${base}/skatt/api/v1/innsending`, { method: 'POST', body: '{"a":1}', headers: { 'content-type': 'application/json' } });
+      const posted = await fetch(`${base}/api/v1/innsending`, { method: 'POST', body: '{"a":1}', headers: { 'content-type': 'application/json' } });
       assert.equal(posted.status, 501);
       const problem = await posted.json() as { detail: string };
       assert.match(problem.detail, /POST \/api\/v1\/innsending/);
 
-      assert.deepEqual(set.requests.map((r) => [r.method, r.path, r.route, r.status]), [
-        ['GET', '/api/v1/person/123', 'GET /api/v1/person/*', 200],
-        ['POST', '/api/v1/innsending', null, 501],
+      // A fake another test declares: undeclared for this one.
+      assert.equal((await fetch(`http://127.0.0.1:${ports.other}/y`)).status, 501);
+
+      assert.deepEqual(set.requests.map((r) => [r.fake, r.method, r.path, r.route, r.status]), [
+        ['skatt', 'GET', '/api/v1/person/123', 'GET /api/v1/person/*', 200],
+        ['skatt', 'POST', '/api/v1/innsending', null, 501],
+        ['other', 'GET', '/y', null, 501],
       ]);
       assert.equal(set.requests[1].body, '{"a":1}');
       assert.equal(set.requests[1].headers['content-type'], 'application/json');
@@ -43,10 +51,24 @@ describe('fake server', () => {
     }
   });
 
-  it('parses host:port', () => {
-    assert.deepEqual(parseListen('0.0.0.0:8080'), { host: '0.0.0.0', port: 8080 });
-    assert.deepEqual(parseListen('[::1]:0'), { host: '::1', port: 0 });
-    assert.throws(() => parseListen('8080'));
+  it('listens on the ports it is given', async () => {
+    const probe = new FakeServer({ host: '127.0.0.1' });
+    const { free } = await probe.start(['free']);
+    await probe.stop();
+    const server = new FakeServer({ host: '127.0.0.1', ports: { reg: free } });
+    try {
+      assert.deepEqual(await server.start(['reg']), { reg: free });
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it('parses --fake-port', () => {
+    assert.deepEqual(parseFakePorts(['reg=8001', 'employer-registry=8002']), { reg: 8001, 'employer-registry': 8002 });
+    assert.deepEqual(parseFakePorts(undefined), {});
+    assert.throws(() => parseFakePorts(['reg:8001']));
+    assert.throws(() => parseFakePorts(['Reg=1']));
+    assert.throws(() => parseFakePorts(['reg=70000']));
   });
 });
 
@@ -88,5 +110,24 @@ describe('starting the app', () => {
   it('refuses an app that runs but was not started by the run', async () => {
     const launcher = new AppLauncher(opts, async () => true);
     await assert.rejects(launcher.ensure('ttd/a', {}), /already running and was not started by this run/);
+  });
+});
+
+describe('hand-over to a caller that starts the app', () => {
+  it('writes where the fakes listen, then waits for app-started', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'control-'));
+    try {
+      let done = false;
+      const waiting = handOver(dir, { reg: 8001 }, () => undefined).then(() => { done = true; });
+      await new Promise((r) => setTimeout(r, 50));
+      assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'fakes-listening.json'), 'utf8')), { reg: 8001 });
+      assert.equal(done, false);
+      writeFileSync(path.join(dir, 'app-started'), '');
+      await waiting;
+      assert.equal(done, true);
+      assert.ok(existsSync(path.join(dir, 'app-started')));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
