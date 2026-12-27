@@ -262,14 +262,14 @@ on the order: the first app keeps it, and the second is refused unless its entry
 ## Errors and tolerances
 
 The owner's decision of 2026-12-27: **"Errors in testData.json should make the app registration fail and the app
-should stop with an obvious error"** (task 77 in [`../../TODO.md`](../../TODO.md)). An **error** is anything the stack
+should stop with an obvious error"** (task 78 in [`../../TODO.md`](../../TODO.md)). An **error** is anything the stack
 would drop, skip or change, or that a service could not import, so that the app's users would not work as the file
 says. A **tolerance** is documented leniency that loses nothing. When in doubt it is an error.
 
 Checked by the Register before it changes anything (`TestDataValidator.cs`, the same rules in minimal mode's front
 door) and by Access Management's refresh for what only it can see:
 
-| Case | Kind | Before task 77 |
+| Case | Kind | Before task 78 |
 | --- | --- | --- |
 | A national identity number or organisation number that fails the mod-11 check | error | the party was skipped with a load warning |
 | A person without `ssn` and without `email` | error | skipped with a load warning |

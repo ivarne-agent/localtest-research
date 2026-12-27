@@ -110,7 +110,7 @@ number (Digdir, 500006), otherwise one whose party id is the organisation number
 organisation number or party id the test data already uses (`TestData/ServiceOwners.cs`). The list is downloaded at
 start without holding it up, retried every minute until it arrives (Digdir alone until then, and offline), and the
 register is rebuilt with it once.
-**Errors refuse the registration** (task 77; the owner, 2026-12-27: "Errors in testData.json should make the app
+**Errors refuse the registration** (task 78; the owner, 2026-12-27: "Errors in testData.json should make the app
 registration fail and the app should stop with an obvious error"). Before anything changes, the posted file is checked
 by `TestData/TestDataValidator.cs` (shared with minimal mode's front door) against itself, the seed, the service
 owners and the other registered apps' files, and by `RegisterStoreProvider` against every identifier this Register has

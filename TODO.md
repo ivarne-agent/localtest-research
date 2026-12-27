@@ -46,7 +46,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 75 | [Test data with invalid check digits](#75-test-data-with-invalid-check-digits) | approved in principle, not started (the owner, 2026-12-26: "Seems like we need 2, but that ends up being a task for later"): the Register replaces an invalid number with the nearest valid one at load instead of skipping the party | medium | yes |
 | 78 | [The app frontend for v9 apps built from source](#78-the-app-frontend-for-v9-apps-built-from-source) | done (2026-12-27, branch `frontend-url`): both runners give a v9 app without the Altinn.App package the manifest's `appFrontend` on app-dist; open for the owner in section 78 | small | yes |
 | 77 | [Fakes of external services in the browser tests](#77-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 77): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
-| 78 | [Errors in testData.json fail the registration](#78-errors-in-testdatajson-fail-the-registration) | in progress (2026-12-27, the owner: "Errors in testData.json should make the app registration fail and the app should stop with an obvious error"; agent `testdata-errors`, branch `testdata-errors`): built, see section 77 | medium | yes |
+| 79 | [Errors in testData.json fail the registration](#79-errors-in-testdatajson-fail-the-registration) | in progress (2026-12-27, the owner: "Errors in testData.json should make the app registration fail and the app should stop with an obvious error"; agent `testdata-errors`, branch `testdata-errors`): built, see section 77 | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -674,7 +674,7 @@ localtest's built-in users and organisations copied from the docs example). The 
 (`components/register/fakes/Altinn.Register.Localtest/Persistence/RegisterStore.cs`, the two `TryParse` sites), so the
 app has no users to sign in as. It blocked 10 of the 35 apps task 72 tried.
 
-**Since task 77 an invalid number is an error that fails the app's registration** (the owner, 2026-12-27: "Just fix the
+**Since task 78 an invalid number is an error that fails the app's registration** (the owner, 2026-12-27: "Just fix the
 testData.json files locally, and leave the real solution for another day"). The substitution below would turn such a
 file into one that loads; it then has to run before `TestDataValidator` (or the validator accepts a number it can
 substitute) and must not give a seed number another party, which the validator refuses.
@@ -762,7 +762,7 @@ role assignments. The previous run's logs are gone. What the probes did show, fo
    Measured under Aspire 17 (2026-12-27): the v8 sample healthy 3.2 s before its provisioning finished; its test user's
    instantiation 401 for 2.4 s more (package README, "Run under Podman").
 
-**Superseded by task 77** (2026-12-27): such test data is now refused at registration (the Register's identity check,
+**Superseded by task 78** (2026-12-27): such test data is now refused at registration (the Register's identity check,
 with the seed's party id and UUID to copy), the app stops with the errors in both runners, and the provisioning warning
 remains only for parties of other data. Options 2 and 3 below are done there (option 2 for a rejection: no retry, the
 real error printed; option 3: the Aspire app ends `FailedToStart`, which `WaitFor` sees).
@@ -775,54 +775,6 @@ PDP's `NotApplicable`; after the app stopped, the seed's refresh `notImported: [
 `localtest/smoke-test.sh` 86 + the known `FRONTEND_DIST` check. `dotnet test` of the front door 279/279; the browser
 tests' `npm test` and typecheck pass. **Not verified:** the Aspire package with these images (it shows the front door's
 answer, which now carries the warning); whether the earlier reruns' 403 had another cause.
-
-## 78. Errors in testData.json fail the registration
-
-The owner's decision (2026-12-27): **"Errors in testData.json should make the app registration fail and the app should
-stop with an obvious error"**. Before it, problems in an app's `testData.json` were load warnings of the Register or
-provisioning warnings (task 76), and the app started and answered 403 with no visible reason; a first try at failing
-the provisioning (a `409` from Access Management's refresh) made studioctl-server re-provision every 3 s and
-`studioctl run` time out naming Storage's metadata.
-
-**Built (branch `testdata-errors`):**
-
-- **The classification** (`localtest/testdata/README.md`, "Errors and tolerances"): an error is anything the stack
-  would drop, skip or change, or a service could not import; a tolerance loses nothing. Errors: invalid mod-11 numbers,
-  a self-identified user without e-mail, ids below 1, duplicates in the file (user id, party id, user name, numbers,
-  UUIDs, system ids), a key (`partyRoles`, `accessPackages`, `parentPartyId`, `preSelectedPartyId`, a system user's
-  `orgNumber`) naming no party of the file or a service owner (a seed party included), an empty role or package, an
-  identifier of the seed under another party UUID (Access Management's entity table has unique indexes on party id, user
-  id, user name, both numbers and e-mail, and it holds the seed's), a service owner's number under another identity than
-  the stack gives it, an identifier the Register served earlier under another party, an identifier another registered
-  app uses differently, and what Access Management's refresh reports for the app's own entries (`notImported`,
-  `unknownRoleCodes`, `unknownPackages`). Tolerances: a missing `unitType`, `null`s, unknown properties, identical
-  duplicates, and a seed party (same identifiers and UUID) with other field values, which the app's entry now replaces
-  in the seed+apps mode (it used to lose to the seed's). The checks do not depend on whether the seed is loaded.
-- **The Register** (`TestDataValidator.cs`, shared byte-identically with minimal mode's front door, and
-  `RegisterStoreProvider`'s memory of the identifiers it served) refuses such a file before anything changes: `422`
-  problem details with `app`, `errors` (one line each: the entry by user id, party id and number, what is wrong, what to
-  do) and `docs`; `400` in the same shape for a body that is not test data. `GET apps` lost `conflicts` and `warnings`.
-  The seed passes the same rules (a test); a seed with errors stops the Register.
-- **The front door**: a provisioning is `rejected` (new state, with `errors`) when the Register refuses the test data,
-  when Access Management cannot apply the app's own entries (the app's test data is then taken out of the Register
-  again), or when a service answers an artefact `400`/`422`; it answers `422` with the errors, and the app's route
-  answers them (`503`, JSON or an HTML page) for an app started by hand. `failed` stays for platform failures (`502`).
-- **studioctl**: `run` watches the front door while studioctl-server waits, so a rejection ends the run within about a
-  second with the errors and the test data file, the app stopped, exit non-zero; a timeout after a `failed`
-  provisioning names that failure instead of Storage's metadata. studioctl-server does not retry a `422` until the app
-  restarts (another process or container), and logs the errors as an error.
-- **Aspire**: a `422` logs every error in the app's console log and the AppHost's, turns the provisioning check
-  unhealthy, puts the errors in `altinn.provisioning`, stops the app with Aspire's stop command and shows it
-  `FailedToStart`.
-- The browser tests' 403 diagnosis prints a rejection's errors; it no longer reads the Register's warnings.
-
-**Decisions for the owner:** (1) a seed party with other field values replaces the seed's entry while the app is
-registered (a tolerance) rather than being refused; (2) the Register's memory of served identifiers refuses a changed
-party id/UUID for a number an earlier app (or the same app's earlier run) had, until the stack is reset; it stands in for
-Access Management's database, and an alternative is the Access Management fake removing a stale party (task 76's option
-1(b)); (3) unknown role codes and packages (Access Management's list) are errors for the app's own entries; (4) a
-platform `400`/`422` for any artefact (metadata, texts, policy) is a rejection too; (5) a transient failure is still
-retried on every discovery pass (about 3 s), without back-off.
 
 ## Open follow-ups of done tasks
 
@@ -1037,3 +989,50 @@ together with the fallback, `ASPNETCORE_ENVIRONMENT=Production` (app-lib ignores
 - Upstream (`localtest/upstreaming/app-lib.md`): honour the setting outside Development (goal 4), and let the test
   apps serve the frontend of their own source, which would remove the fallback.
 
+## 79. Errors in testData.json fail the registration
+
+The owner's decision (2026-12-27): **"Errors in testData.json should make the app registration fail and the app should
+stop with an obvious error"**. Before it, problems in an app's `testData.json` were load warnings of the Register or
+provisioning warnings (task 76), and the app started and answered 403 with no visible reason; a first try at failing
+the provisioning (a `409` from Access Management's refresh) made studioctl-server re-provision every 3 s and
+`studioctl run` time out naming Storage's metadata.
+
+**Built (branch `testdata-errors`):**
+
+- **The classification** (`localtest/testdata/README.md`, "Errors and tolerances"): an error is anything the stack
+  would drop, skip or change, or a service could not import; a tolerance loses nothing. Errors: invalid mod-11 numbers,
+  a self-identified user without e-mail, ids below 1, duplicates in the file (user id, party id, user name, numbers,
+  UUIDs, system ids), a key (`partyRoles`, `accessPackages`, `parentPartyId`, `preSelectedPartyId`, a system user's
+  `orgNumber`) naming no party of the file or a service owner (a seed party included), an empty role or package, an
+  identifier of the seed under another party UUID (Access Management's entity table has unique indexes on party id, user
+  id, user name, both numbers and e-mail, and it holds the seed's), a service owner's number under another identity than
+  the stack gives it, an identifier the Register served earlier under another party, an identifier another registered
+  app uses differently, and what Access Management's refresh reports for the app's own entries (`notImported`,
+  `unknownRoleCodes`, `unknownPackages`). Tolerances: a missing `unitType`, `null`s, unknown properties, identical
+  duplicates, and a seed party (same identifiers and UUID) with other field values, which the app's entry now replaces
+  in the seed+apps mode (it used to lose to the seed's). The checks do not depend on whether the seed is loaded.
+- **The Register** (`TestDataValidator.cs`, shared byte-identically with minimal mode's front door, and
+  `RegisterStoreProvider`'s memory of the identifiers it served) refuses such a file before anything changes: `422`
+  problem details with `app`, `errors` (one line each: the entry by user id, party id and number, what is wrong, what to
+  do) and `docs`; `400` in the same shape for a body that is not test data. `GET apps` lost `conflicts` and `warnings`.
+  The seed passes the same rules (a test); a seed with errors stops the Register.
+- **The front door**: a provisioning is `rejected` (new state, with `errors`) when the Register refuses the test data,
+  when Access Management cannot apply the app's own entries (the app's test data is then taken out of the Register
+  again), or when a service answers an artefact `400`/`422`; it answers `422` with the errors, and the app's route
+  answers them (`503`, JSON or an HTML page) for an app started by hand. `failed` stays for platform failures (`502`).
+- **studioctl**: `run` watches the front door while studioctl-server waits, so a rejection ends the run within about a
+  second with the errors and the test data file, the app stopped, exit non-zero; a timeout after a `failed`
+  provisioning names that failure instead of Storage's metadata. studioctl-server does not retry a `422` until the app
+  restarts (another process or container), and logs the errors as an error.
+- **Aspire**: a `422` logs every error in the app's console log and the AppHost's, turns the provisioning check
+  unhealthy, puts the errors in `altinn.provisioning`, stops the app with Aspire's stop command and shows it
+  `FailedToStart`.
+- The browser tests' 403 diagnosis prints a rejection's errors; it no longer reads the Register's warnings.
+
+**Decisions for the owner:** (1) a seed party with other field values replaces the seed's entry while the app is
+registered (a tolerance) rather than being refused; (2) the Register's memory of served identifiers refuses a changed
+party id/UUID for a number an earlier app (or the same app's earlier run) had, until the stack is reset; it stands in for
+Access Management's database, and an alternative is the Access Management fake removing a stale party (task 76's option
+1(b)); (3) unknown role codes and packages (Access Management's list) are errors for the app's own entries; (4) a
+platform `400`/`422` for any artefact (metadata, texts, policy) is a rejection too; (5) a transient failure is still
+retried on every discovery pass (about 3 s), without back-off.
