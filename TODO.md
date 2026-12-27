@@ -1038,7 +1038,7 @@ started by hand: registered once by discovery, `rejected`, its route answers `50
 (the minimal AppHost with the worktree's front door under a local tag): (a) and (b) log the errors in the app's console
 and the AppHost's, the app ends `FailedToStart` (error style) with the errors in `altinn.provisioning`; (c) `Running`,
 `Healthy`. Suites on that stack: root 29, Register 18 (15 + the three new), authorization 39, front door 86 + the known
-`FRONTEND_DIST` FAIL. Unit tests: front door 295, Aspire 266, studioctl-server 4665 (3 skipped), `CI=true go test ./...`
+`FRONTEND_DIST` FAIL. Unit tests (after rebasing on main): front door 295, Aspire 279, studioctl-server 4665 (3 skipped), `CI=true go test ./...`
 all ok, browser tests 163 (after the rebase). Not verified: Access Management's rejection on the stack (the pinned image
 has no `notImported`; unit-tested), container mode, minimal mode under studioctl, the full Aspire stack.
 
