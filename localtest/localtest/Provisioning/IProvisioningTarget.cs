@@ -13,7 +13,10 @@ namespace Localtest.Provisioning;
 /// </summary>
 public interface IProvisioningTarget
 {
-    /// <summary>Step 1: the app's test users as the app has them (null: the app has none).</summary>
+    /// <summary>
+    /// Step 1: the app's test users as the app has them (null: the app has none). Test data with errors throws
+    /// <see cref="ProvisioningRejectedException"/> with every error, and the Register keeps its previous data.
+    /// </summary>
     Task PutTestData(AppId appId, ReadOnlyMemory<byte>? testData, CancellationToken cancellationToken);
 
     /// <summary>Step 3: the app's policy, placeholders already replaced, with Designer's token.</summary>
@@ -23,10 +26,10 @@ public interface IProvisioningTarget
     Task ReloadResourceSubjects(AppId appId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Step 4: Access Management refreshes its copy of parties, roles and resources. Returns the test users, parties
-    /// and system users the Register serves that its import does not hold (its <c>notImported</c>; empty when none).
+    /// Step 4: Access Management refreshes its copy of parties, roles and resources. Returns what it could not apply
+    /// (its summary's <c>notImported</c>, <c>unknownRoleCodes</c> and <c>unknownPackages</c>; empty when none).
     /// </summary>
-    Task<IReadOnlyList<string>> RefreshAccessManagement(CancellationToken cancellationToken);
+    Task<RefreshProblems> RefreshAccessManagement(CancellationToken cancellationToken);
 
     /// <summary>Deprovisioning: removes the app's test users (none registered is fine).</summary>
     Task RemoveTestData(AppId appId, CancellationToken cancellationToken);
@@ -38,15 +41,37 @@ public interface IProvisioningTarget
 /// <summary>The provisioning steps over HTTP to each service by its name (what <see cref="LocaltestProvisioner"/> did inline before).</summary>
 public sealed class HttpProvisioningTarget(HttpClient client) : IProvisioningTarget
 {
-    public Task PutTestData(AppId appId, ReadOnlyMemory<byte>? testData, CancellationToken cancellationToken)
-        => PlatformHttp.Send(
-            client,
-            HttpMethod.Put,
-            LocaltestProvisioner.Service("register", $"/register/api/localtest/apps/{appId.Org}/{appId.App}"),
-            PlatformHttp.Json(testData),
-            null,
-            cancellationToken
-        );
+    public async Task PutTestData(AppId appId, ReadOnlyMemory<byte>? testData, CancellationToken cancellationToken)
+    {
+        var uri = LocaltestProvisioner.Service("register", $"/register/api/localtest/apps/{appId.Org}/{appId.App}");
+        using var request = new HttpRequestMessage(HttpMethod.Put, uri) { Content = PlatformHttp.Json(testData) };
+        using var response = await PlatformHttp.SendAsync(client, request, cancellationToken);
+        if (response.IsSuccessStatusCode)
+            return;
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        // The Register refuses test data with errors (422; 400 for a body that is not test data) with a problem that lists them.
+        if (response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.UnprocessableEntity)
+            throw ProvisioningRejectedException.TestData(appId.Org, appId.App, ProblemErrors(body) ?? [PlatformHttp.Truncate(body)]);
+        throw new HttpRequestException($"PUT {uri} returned {(int)response.StatusCode}: {PlatformHttp.Truncate(body)}", null, response.StatusCode);
+    }
+
+    /// <summary>The <c>errors</c> of a problem document (strings), or null when it has none.</summary>
+    public static IReadOnlyList<string>? ProblemErrors(string body)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(body);
+            return json.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && json.RootElement.TryGetProperty("errors", out var errors)
+                && errors.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? [.. errors.EnumerateArray().Select(static e => e.ValueKind == System.Text.Json.JsonValueKind.String ? e.GetString()! : e.ToString())]
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
 
     public Task PutPolicy(AppId appId, string policy, string studioToken, CancellationToken cancellationToken)
         => PlatformHttp.Send(
@@ -69,33 +94,15 @@ public sealed class HttpProvisioningTarget(HttpClient client) : IProvisioningTar
             cancellationToken
         );
 
-    public async Task<IReadOnlyList<string>> RefreshAccessManagement(CancellationToken cancellationToken)
+    public async Task<RefreshProblems> RefreshAccessManagement(CancellationToken cancellationToken)
     {
         var uri = LocaltestProvisioner.Service("access-management", "/accessmanagement/api/localtest/refresh");
         using var request = new HttpRequestMessage(HttpMethod.Post, uri);
         using var response = await PlatformHttp.SendAsync(client, request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"POST {uri} returned {(int)response.StatusCode}: {PlatformHttp.Truncate(body)}");
-        return NotImported(body);
-    }
-
-    /// <summary>The refresh summary's <c>notImported</c> (an older Access Management image has none: empty).</summary>
-    public static IReadOnlyList<string> NotImported(string body)
-    {
-        try
-        {
-            using var json = System.Text.Json.JsonDocument.Parse(body);
-            return json.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
-                && json.RootElement.TryGetProperty("notImported", out var list)
-                && list.ValueKind == System.Text.Json.JsonValueKind.Array
-                ? [.. list.EnumerateArray().Select(static e => e.ToString())]
-                : [];
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return [];
-        }
+            throw new HttpRequestException($"POST {uri} returned {(int)response.StatusCode}: {PlatformHttp.Truncate(body)}", null, response.StatusCode);
+        return RefreshProblems.Parse(body);
     }
 
     public Task RemoveTestData(AppId appId, CancellationToken cancellationToken)
@@ -113,4 +120,35 @@ public sealed class HttpProvisioningTarget(HttpClient client) : IProvisioningTar
 
     // The PDP keeps the policy, as it keeps an app Designer no longer deploys.
     public Task RemovePolicy(AppId appId, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>
+/// What Access Management's refresh could not apply, from its summary: <c>notImported</c> (<c>user 1234</c>, <c>party
+/// {uuid} of user 1234</c>, <c>system user {uuid}</c>: the Register serves them, its import does not hold them),
+/// <c>unknownRoleCodes</c> and <c>unknownPackages</c> (codes and package URNs it does not know). An older image without a
+/// list: empty.
+/// </summary>
+public sealed record RefreshProblems(IReadOnlyList<string> NotImported, IReadOnlyList<string> UnknownRoleCodes, IReadOnlyList<string> UnknownPackages)
+{
+    public static RefreshProblems None { get; } = new([], [], []);
+
+    public static RefreshProblems Parse(string body)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(body);
+            if (json.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+                return None;
+            return new(List(json.RootElement, "notImported"), List(json.RootElement, "unknownRoleCodes"), List(json.RootElement, "unknownPackages"));
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return None;
+        }
+
+        static IReadOnlyList<string> List(System.Text.Json.JsonElement root, string name)
+            => root.TryGetProperty(name, out var list) && list.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? [.. list.EnumerateArray().Select(static e => e.ToString()).Distinct(StringComparer.Ordinal)]
+                : [];
+    }
 }

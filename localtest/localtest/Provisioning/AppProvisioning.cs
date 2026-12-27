@@ -89,12 +89,28 @@ public sealed class AppProvisioning : IDisposable
         => !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested);
 }
 
-/// <summary>The outcome of an app's last provisioning: <c>succeeded</c> with what was pushed, or <c>failed</c> with why.</summary>
-public sealed record ProvisioningStatus(string State, DateTimeOffset At, ProvisionResult? Result, string? Error)
+/// <summary>
+/// The outcome of an app's last provisioning: <c>succeeded</c> with what was pushed; <c>rejected</c> when the app's own
+/// artefacts make it impossible (<see cref="ProvisioningRejectedException"/>: its test data has errors, or a service
+/// refused an artefact as invalid), with every error in <see cref="Errors"/>, so registering again changes nothing until
+/// the app is fixed; or <c>failed</c> when the platform failed (a service down or not answering), which a retry may cure.
+/// </summary>
+public sealed record ProvisioningStatus(string State, DateTimeOffset At, ProvisionResult? Result, string? Error, IReadOnlyList<string>? Errors = null)
 {
+    public const string RejectedState = "rejected";
+
+    public bool Rejected => State == RejectedState;
+
     public static ProvisioningStatus Succeeded(ProvisionResult result) => new("succeeded", DateTimeOffset.UtcNow, result, null);
 
-    public static ProvisioningStatus Failed(Exception exception) => new("failed", DateTimeOffset.UtcNow, null, Describe(exception));
+    public static ProvisioningStatus Failed(Exception exception) => exception switch
+    {
+        ProvisioningRejectedException rejected => new(RejectedState, DateTimeOffset.UtcNow, null, rejected.Message, rejected.Errors),
+        // A platform service refused an artefact of the app as invalid: the same artefact is refused again.
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.UnprocessableEntity } refused
+            => new(RejectedState, DateTimeOffset.UtcNow, null, $"a platform service refused an artefact of the app as invalid: {refused.Message}", [refused.Message]),
+        _ => new("failed", DateTimeOffset.UtcNow, null, Describe(exception)),
+    };
 
     /// <summary>The failure in one line: the failing request and its answer, or why it was not sent.</summary>
     public static string Describe(Exception exception) => ServiceCalls.NoAddress(exception)

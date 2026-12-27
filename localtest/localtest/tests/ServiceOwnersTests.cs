@@ -184,7 +184,7 @@ public sealed class ServiceOwnersTests
 
         // Every registered app brings its own test data, so the seed is left out; the service owners stay.
         var store = frontDoor.Services.GetRequiredService<TestDataStore>();
-        var data = store.Register("skd", "app", """{"persons":[{"ssn":"01839012345","userId":1337,"partyId":501337,"lastName":"Salt"}],"orgs":[]}"""u8.ToArray());
+        var data = store.Register("skd", "app", """{"persons":[{"ssn":"01859070058","userId":7001,"partyId":570001,"lastName":"Salt"}],"orgs":[]}"""u8.ToArray());
         Assert.Equal("apps", data.Source);
         Assert.Equal(974761076, data.ByOrgNumber["974761076"].PartyId);
         Assert.Equal(500006, data.ByOrgNumber["991825827"].PartyId);

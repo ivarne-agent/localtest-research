@@ -76,6 +76,12 @@ public sealed partial class Forwarder
                 return;
             }
 
+            if (app.Provisioning is { Rejected: true })
+            {
+                await AppRejected.Write(context, app);
+                return;
+            }
+
             route = new Route($"{app.Org}/{app.App}", app.Url, RouteKind.App);
         }
         else if (PlatformRoutes.IsPrefixWithoutSlash(path))

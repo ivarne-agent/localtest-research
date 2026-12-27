@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using Altinn.Register.Localtest.TestData;
+using Localtest.Provisioning;
 
 namespace Localtest.Emulated;
 
@@ -30,6 +31,11 @@ public sealed class TestDataStore
             ?? throw new InvalidOperationException($"The embedded seed {SeedResource} is missing.");
         using var reader = new StreamReader(stream, Encoding.UTF8);
         _seed = TestDataFile.Parse(reader.ReadToEnd(), "seed");
+        if (TestDataValidator.ValidateSeed(_seed, serviceOwners?.Known ?? []) is { Count: > 0 } errors)
+        {
+            throw new InvalidOperationException($"The embedded seed has {errors.Count} error(s): {string.Join("; ", errors)}");
+        }
+
         _current = Build();
         if (serviceOwners is not null)
         {
@@ -48,14 +54,36 @@ public sealed class TestDataStore
 
     public TestDataSnapshot Current => _current;
 
-    /// <summary>Registers an app with its <c>testData.json</c> (null or empty: none) and rebuilds; replaces an earlier registration.</summary>
-    /// <exception cref="System.Text.Json.JsonException">The file is not valid JSON.</exception>
+    /// <summary>
+    /// Registers an app with its <c>testData.json</c> (null or empty: none) and rebuilds; replaces an earlier registration.
+    /// Test data with errors (<see cref="TestDataValidator"/>, the Register component's rules) is refused and the store
+    /// keeps what it had.
+    /// </summary>
+    /// <exception cref="ProvisioningRejectedException">The file is not test data, or has errors; every error is listed.</exception>
     public TestDataSnapshot Register(string org, string app, ReadOnlyMemory<byte>? json)
     {
         var text = json is { Length: > 0 } body ? Encoding.UTF8.GetString(body.Span).Trim() : string.Empty;
-        var data = text.Length == 0 || text == "null" ? null : TestDataFile.Parse(text, $"app {org}/{app}");
+        TestDataFile? data;
+        try
+        {
+            data = text.Length == 0 || text == "null" ? null : TestDataFile.Parse(text, $"app {org}/{app}");
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException)
+        {
+            throw ProvisioningRejectedException.TestData(org, app, [$"testData.json is not a test data file: {e.Message}"]);
+        }
+
         lock (_lock)
         {
+            if (data is not null)
+            {
+                var others = _apps.Where(a => a.Value is not null && a.Key != Key(org, app)).Select(a => ($"app {a.Key}", a.Value!));
+                if (TestDataValidator.Validate(data, _seed, others, _serviceOwners?.Known ?? []) is { Count: > 0 } errors)
+                {
+                    throw ProvisioningRejectedException.TestData(org, app, errors);
+                }
+            }
+
             _apps = _apps.SetItem(Key(org, app), data);
             return _current = Build();
         }
@@ -92,13 +120,13 @@ public sealed class TestDataStore
         var conflicts = new List<string>();
         var merged = TestDataMerger.Merge(sources, conflicts);
         ServiceOwnerList.AddTo(merged, _seed, _serviceOwners?.Known ?? []);
-        var snapshot = new TestDataSnapshot(merged, conflicts, appsOnly ? "apps" : "seed+apps");
-        foreach (var message in conflicts.Concat(snapshot.Warnings))
+        foreach (var conflict in conflicts)
         {
-            _logger.LogWarning("Test data: {Message}", message);
+            // The files were validated against each other and the seed; a conflict here is a bug in the validation.
+            _logger.LogError("Test data conflict after validation: {Conflict}", conflict);
         }
 
-        return snapshot;
+        return new TestDataSnapshot(merged, appsOnly ? "apps" : "seed+apps");
     }
 }
 
@@ -144,29 +172,21 @@ public sealed record TestDataUser(TestPerson Person, TestParty Party, IReadOnlyL
 
 /// <summary>
 /// One immutable view of the merged test data, indexed the ways the emulated services look things up. Persons and
-/// organisations whose identifiers fail the mod-11 checks are skipped with a warning, as the Register component does.
+/// The data was checked by <see cref="TestDataValidator"/> before it was merged, as the Register component checks it.
 /// </summary>
 public sealed class TestDataSnapshot
 {
     private const int SystemUserPartyIdBase = 900_000_000;
 
-    public TestDataSnapshot(TestDataFile data, IReadOnlyList<string> conflicts, string source)
+    public TestDataSnapshot(TestDataFile data, string source)
     {
         Data = data;
-        Conflicts = conflicts;
         Source = source;
-        var warnings = new List<string>();
         var parties = new List<TestParty>();
 
         foreach (var org in data.Orgs.OrderBy(o => o.PartyId))
         {
-            if (!IsOrganisationNumber(org.OrgNumber))
-            {
-                warnings.Add($"Skipping organisation with partyId {org.PartyId}: '{org.OrgNumber}' is not a valid organisation number (mod-11 check)");
-                continue;
-            }
-
-            var unitType = string.IsNullOrWhiteSpace(org.UnitType) ? (org.ParentPartyId is null ? "AS" : "BEDR") : org.UnitType;
+            var unitType = string.IsNullOrWhiteSpace(org.UnitType) ? TestDataValidator.DefaultUnitType(org) : org.UnitType;
             parties.Add(new TestParty(org.PartyId, org.PartyUuid ?? UuidFromPartyId(org.PartyId), PartyKind.Organisation, org.Name ?? org.OrgNumber, null, org.OrgNumber, unitType, org.ParentPartyId, null, org));
         }
 
@@ -177,18 +197,7 @@ public sealed class TestDataSnapshot
             TestParty party;
             if (string.IsNullOrEmpty(person.Ssn))
             {
-                if (string.IsNullOrWhiteSpace(person.Email))
-                {
-                    warnings.Add($"Skipping self-identified person with partyId {person.PartyId}: no 'email' (self-identified users are e-mail registrations)");
-                    continue;
-                }
-
-                party = new TestParty(person.PartyId, uuid, PartyKind.SelfIdentified, person.Email.Trim().ToLowerInvariant(), null, null, null, null, person, null);
-            }
-            else if (!IsPersonIdentifier(person.Ssn))
-            {
-                warnings.Add($"Skipping person with partyId {person.PartyId}: '{person.Ssn}' is not a valid national identity number (mod-11 check)");
-                continue;
+                party = new TestParty(person.PartyId, uuid, PartyKind.SelfIdentified, person.Email!.Trim().ToLowerInvariant(), null, null, null, null, person, null);
             }
             else
             {
@@ -205,12 +214,6 @@ public sealed class TestDataSnapshot
         {
             foreach (var systemUser in system.SystemUsers)
             {
-                if (!parties.Any(p => p.OrgNumber == systemUser.OrgNumber))
-                {
-                    warnings.Add($"System user {systemUser.Id} belongs to unknown organisation '{systemUser.OrgNumber}'");
-                    continue;
-                }
-
                 parties.Add(new TestParty(systemUserPartyId++, systemUser.Id, PartyKind.SystemUser, system.Name, null, null, null, null, null, null));
             }
         }
@@ -219,11 +222,6 @@ public sealed class TestDataSnapshot
         ByUuid = parties.GroupBy(p => p.PartyUuid).ToDictionary(g => g.Key, g => g.First());
         BySsn = parties.Where(p => p.Ssn is not null).ToDictionary(p => p.Ssn!, StringComparer.Ordinal);
         ByOrgNumber = parties.Where(p => p.OrgNumber is not null).ToDictionary(p => p.OrgNumber!, StringComparer.Ordinal);
-        foreach (var org in parties.Where(p => p.ParentPartyId is { } parent && !ByPartyId.ContainsKey(parent)))
-        {
-            warnings.Add($"Organisation {org.PartyId} has unknown parentPartyId {org.ParentPartyId}");
-        }
-
         var users = new List<TestDataUser>();
         foreach (var (person, party) in persons)
         {
@@ -261,8 +259,7 @@ public sealed class TestDataSnapshot
             {
                 if (!int.TryParse(forPartyId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || !ByPartyId.ContainsKey(id))
                 {
-                    warnings.Add($"Person {person.PartyId} has {what} for unknown party '{forPartyId}'");
-                    return null;
+                    throw new InvalidOperationException($"Test data that TestDataValidator should have refused: person {person.PartyId} has {what} for unknown party '{forPartyId}'");
                 }
 
                 if (!grants.TryGetValue(id, out var grant))
@@ -277,17 +274,12 @@ public sealed class TestDataSnapshot
         Users = users;
         UsersByUserId = users.ToDictionary(u => u.UserId);
         UsersByPartyId = users.ToDictionary(u => u.Party.PartyId);
-        Warnings = warnings;
     }
 
     public TestDataFile Data { get; }
 
     /// <summary><c>apps</c> (every registered app has test data) or <c>seed+apps</c>.</summary>
     public string Source { get; }
-
-    public IReadOnlyList<string> Conflicts { get; }
-
-    public IReadOnlyList<string> Warnings { get; }
 
     public IReadOnlyDictionary<int, TestParty> ByPartyId { get; }
 
@@ -334,35 +326,4 @@ public sealed class TestDataSnapshot
 
     /// <summary>The party UUID used when the test data has none: the party id, zero-padded into a GUID (as the Register).</summary>
     public static Guid UuidFromPartyId(int partyId) => Guid.ParseExact(partyId.ToString("D32", CultureInfo.InvariantCulture), "N");
-
-    /// <summary>The national identity number's two mod-11 control digits, as the Register's <c>PersonIdentifier</c> checks them.</summary>
-    public static bool IsPersonIdentifier(string value)
-    {
-        if (value.Length != 11 || !value.All(char.IsAsciiDigit))
-        {
-            return false;
-        }
-
-        int[] k1Weights = [3, 7, 6, 1, 8, 9, 4, 5, 2];
-        int[] k2Weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
-        var digits = value.Select(c => c - '0').ToArray();
-        var k1Base = k1Weights.Select((w, i) => w * digits[i]).Sum() % 11;
-        // The 2032 rule: the first control digit may be one of four values.
-        var k1Valid = Enumerable.Range(11, 4).Any(n => (n - k1Base) % 11 == digits[9]);
-        var k2 = (11 - (k2Weights.Select((w, i) => w * digits[i]).Sum() % 11)) % 11;
-        return k1Valid && k2 == digits[10];
-    }
-
-    /// <summary>The organisation number's mod-11 control digit, as the Register's <c>OrganizationIdentifier</c> checks it.</summary>
-    public static bool IsOrganisationNumber(string value)
-    {
-        if (value.Length != 9 || !value.All(char.IsAsciiDigit))
-        {
-            return false;
-        }
-
-        int[] weights = [3, 2, 7, 6, 5, 4, 3, 2];
-        var sum = weights.Select((w, i) => w * (value[i] - '0')).Sum();
-        return (11 - (sum % 11)) % 11 == value[8] - '0';
-    }
 }

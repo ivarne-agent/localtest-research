@@ -13,6 +13,7 @@ namespace Localtest;
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true)]
 [JsonSerializable(typeof(AppRoute[]))]
 [JsonSerializable(typeof(AppRoute))]
+[JsonSerializable(typeof(ProvisioningProblem))]
 [JsonSerializable(typeof(PlatformProxyProblem))]
 [JsonSerializable(typeof(RouteRequest))]
 [JsonSerializable(typeof(DevServer))]

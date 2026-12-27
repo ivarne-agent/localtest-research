@@ -16,7 +16,9 @@ internal static class PlatformHttp
             return null;
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException(
-                $"GET {uri} returned {(int)response.StatusCode}: {Truncate(await response.Content.ReadAsStringAsync(cancellationToken))}"
+                $"GET {uri} returned {(int)response.StatusCode}: {Truncate(await response.Content.ReadAsStringAsync(cancellationToken))}",
+                null,
+                response.StatusCode
             );
         return await response.Content.ReadAsByteArrayAsync(cancellationToken);
     }
@@ -47,7 +49,7 @@ internal static class PlatformHttp
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new HttpRequestException($"{method} {uri} returned {(int)response.StatusCode}: {Truncate(body)}");
+            throw new HttpRequestException($"{method} {uri} returned {(int)response.StatusCode}: {Truncate(body)}", null, response.StatusCode);
         }
     }
 

@@ -39,8 +39,25 @@ public static class RoutesApi
             var status = await provisioning.Provision(org, app, url, cancellationToken);
             var route = new AppRoute(org, app, url, registered, status);
             routes.Set(route);
-            return status.Result is not null
-                ? Results.Json(route, LocaltestJsonContext.Default.AppRoute)
+            if (status.Result is not null)
+            {
+                return Results.Json(route, LocaltestJsonContext.Default.AppRoute);
+            }
+
+            // Rejected: the app's own artefacts (its test data) make it impossible; registering again changes nothing until
+            // they are fixed, so the runners stop the app and do not retry. The route answers the errors meanwhile.
+            return status.Rejected
+                ? Results.Json(
+                    new ProvisioningProblem(
+                        "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.21",
+                        "Provisioning rejected",
+                        StatusCodes.Status422UnprocessableEntity,
+                        $"{org}/{app} cannot be provisioned: {status.Error} (fix the app and start it again; until then its route answers these errors)",
+                        $"{org}/{app}",
+                        status.Errors ?? []),
+                    LocaltestJsonContext.Default.ProvisioningProblem,
+                    "application/problem+json",
+                    StatusCodes.Status422UnprocessableEntity)
                 : Results.Problem(
                     title: "Provisioning failed",
                     detail: $"{org}/{app} is routed to {url}, but provisioning it failed: {status.Error}. Register it again to retry.",
@@ -103,6 +120,12 @@ public static class RoutesApi
                 ? url.GetLeftPart(UriPartial.Authority)
                 : null;
 }
+
+/// <summary>
+/// The answer to a registration whose provisioning was rejected (RFC 9457 with <c>app</c> and <c>errors</c>, one line per
+/// error: the entry, what is wrong, what to do).
+/// </summary>
+public sealed record ProvisioningProblem(string Type, string Title, int Status, string Detail, string App, IReadOnlyList<string> Errors);
 
 /// <summary><c>GET localtest/api/routes</c>.</summary>
 /// <param name="ServiceOwner">The service owner the stack serves: the platform proxy's route serves only its apps.</param>

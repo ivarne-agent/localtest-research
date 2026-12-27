@@ -3,7 +3,8 @@ namespace Altinn.Register.Localtest.TestData;
 /// <summary>
 /// Merges test data sets the way the old localtest did (<c>TestDataMerger</c>): entries are added when their
 /// identifiers are new, identical duplicates are accepted, and an entry that reuses an identifier with a different
-/// definition is a conflict. Conflicting entries are skipped (the first definition wins) and reported.
+/// definition is a conflict. Conflicting entries are skipped (the first definition wins) and reported. Files are
+/// checked by <see cref="TestDataValidator"/> before they are merged, so a conflict here is a bug in the validation.
 /// </summary>
 public static class TestDataMerger
 {
@@ -22,7 +23,7 @@ public static class TestDataMerger
                 string[] keys = [$"userId {person.UserId}", $"partyId {person.PartyId}", .. string.IsNullOrEmpty(person.Ssn) ? Array.Empty<string>() : [$"ssn {person.Ssn}"]];
                 if (Existing(persons, keys) is { } existing)
                 {
-                    if (TestDataFile.Canonical(existing.Item1) != TestDataFile.Canonical(person))
+                    if (!TestDataValidator.Equivalent(existing.Item1, person))
                     {
                         conflicts.Add($"{source}: person {Describe(person)} conflicts with the definition from {existing.Source}");
                     }
@@ -50,7 +51,7 @@ public static class TestDataMerger
                 string[] keys = [$"partyId {org.PartyId}", $"orgNumber {org.OrgNumber}"];
                 if (Existing(orgs, keys) is { } existing)
                 {
-                    if (TestDataFile.Canonical(existing.Item1) != TestDataFile.Canonical(org))
+                    if (!TestDataValidator.Equivalent(existing.Item1, org))
                     {
                         conflicts.Add($"{source}: organisation {org.Name} ({org.OrgNumber}, partyId {org.PartyId}) conflicts with the definition from {existing.Source}");
                     }

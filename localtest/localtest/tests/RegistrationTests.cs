@@ -15,7 +15,7 @@ public sealed class RegistrationTests : IAsyncLifetime
     private const string Org = "ttd";
     private const string App = "fake-app";
     private const string Metadata = """{"id":"ttd/fake-app","org":"ttd"}""";
-    private const string TestData = """{"persons":[]}""";
+    private const string TestData = """{"persons":[],"orgs":[]}""";
     private const string Texts = """{"language":"nb","resources":[]}""";
 
     private static readonly string[] ProvisionCalls =
@@ -36,6 +36,15 @@ public sealed class RegistrationTests : IAsyncLifetime
     // What the fake Access Management answers to the refresh (its summary); empty body by default.
     private string _refreshAnswer = string.Empty;
 
+    // The app's testData.json.
+    private string _testData = TestData;
+
+    // What the fake Register answers to the test data, when set: its status and body.
+    private (int Status, string Body)? _registerAnswer;
+
+    // What the fake Storage answers to the metadata, when set (POST and PUT alike).
+    private int? _storageStatus;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -50,7 +59,7 @@ public sealed class RegistrationTests : IAsyncLifetime
                 "/ttd/fake-app/api/v1/meta/authorizationpolicy" => context.Response.WriteAsync("<Policy RuleId=\"[ORG]:[app]\"/>"),
                 "/ttd/fake-app/api/v1/applicationlanguages" => Json(context, """[{"language":"nb"}]"""),
                 "/ttd/fake-app/api/v1/texts/nb" => Json(context, Texts),
-                "/ttd/fake-app/testData.json" => Json(context, TestData),
+                "/ttd/fake-app/testData.json" => Json(context, _testData),
                 _ => NotFound(context),
             };
         });
@@ -66,7 +75,20 @@ public sealed class RegistrationTests : IAsyncLifetime
 
             if (context.Request.Method == "PUT" && path.StartsWith("/register/", StringComparison.Ordinal))
             {
+                if (_registerAnswer is { } refused)
+                {
+                    context.Response.StatusCode = refused.Status;
+                    context.Response.ContentType = "application/problem+json";
+                    return context.Response.WriteAsync(refused.Body);
+                }
+
                 _registered[path] = true;
+            }
+
+            if (_storageStatus is { } storageStatus && path.StartsWith("/storage/api/v1/applications", StringComparison.Ordinal) && !path.Contains("/texts", StringComparison.Ordinal))
+            {
+                context.Response.StatusCode = storageStatus;
+                return context.Response.WriteAsync("""{"title":"invalid metadata"}""");
             }
 
             if (path.StartsWith("/authentication/api/v1/exchange/altinnstudio", StringComparison.Ordinal))
@@ -202,10 +224,9 @@ public sealed class RegistrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TestUsersAccessManagementDidNotImportAreAProvisioningWarning()
+    public async Task TestUsersOfOtherDataAccessManagementDidNotImportAreAProvisioningWarning()
     {
-        // Task 76: the import failed a batch (an organisation number it held under another party UUID), so these users
-        // have no roles; the provisioning still succeeds, since the app runs, and says so.
+        // Task 76: the import failed a batch; users that are not this app's are a warning on its provisioning.
         _refreshAnswer = """{"users":2,"roleAssignments":0,"notImported":["user 1234","user 1235"]}""";
         await using var frontDoor = new FrontDoor(Platform());
         using var client = frontDoor.Client();
@@ -216,17 +237,95 @@ public sealed class RegistrationTests : IAsyncLifetime
         var provisioning = (await Body(response)).GetProperty("provisioning");
         Assert.Equal("succeeded", provisioning.GetProperty("state").GetString());
         var warning = Assert.Single(provisioning.GetProperty("result").GetProperty("warnings").EnumerateArray()).GetString();
-        Assert.StartsWith("Access Management did not import user 1234, user 1235 from the Register", warning, StringComparison.Ordinal);
+        Assert.StartsWith("Access Management did not import user 1234, user 1235 from the Register (not this app's test data)", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheAppsOwnUsersAccessManagementCouldNotApplyRejectTheProvisioningAndTakeItsTestDataOut()
+    {
+        _testData = """{"persons":[{"ssn":"01899699552","userId":1234,"partyId":51234,"firstName":"Ola","partyRoles":{"51234":[{"type":"altinn","value":"PRIVX"}]},"accessPackages":{"51234":["no-such-package"]}}],"orgs":[]}""";
+        _refreshAnswer = """{"notImported":["user 1234","user 99"],"unknownRoleCodes":["PRIVX"],"unknownPackages":["urn:altinn:accesspackage:no-such-package"]}""";
+        await using var frontDoor = new FrontDoor(Platform());
+        using var client = frontDoor.Client();
+
+        using var response = await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = await Body(response);
+        Assert.Equal("Provisioning rejected", problem.GetProperty("title").GetString());
+        var errors = problem.GetProperty("errors").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        Assert.Equal(3, errors.Length);
+        Assert.StartsWith("person userId 1234 (partyId 51234, ssn 01899699552) Ola: Access Management did not import this user", errors[0], StringComparison.Ordinal);
+        Assert.Contains("'PRIVX' is not a role code", errors[1], StringComparison.Ordinal);
+        Assert.Contains("'urn:altinn:accesspackage:no-such-package' is not an access package", errors[2], StringComparison.Ordinal);
+        // Rolled back: the test data out of the Register and Access Management refreshed without it.
+        Assert.Equal(["DELETE /register/api/localtest/apps/ttd/fake-app", "POST /accessmanagement/api/localtest/refresh"], _platform.Calls.TakeLast(2));
+        var listed = (await Body(await client.GetAsync("/localtest/api/apps", Ct)))[0].GetProperty("provisioning");
+        Assert.Equal("rejected", listed.GetProperty("state").GetString());
+        Assert.Equal(3, listed.GetProperty("errors").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task TestDataTheRegisterRefusesRejectsTheProvisioningAndTheRouteAnswersTheErrors()
+    {
+        _registerAnswer = (422, """{"title":"testData.json has errors","status":422,"errors":["person userId 1 (partyId 2, ssn 01039012345): ssn '01039012345' is not a valid national identity number"]}""");
+        await using var frontDoor = new FrontDoor(Platform());
+        using var client = frontDoor.Client();
+
+        using var response = await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = await Body(response);
+        Assert.Equal("ttd/fake-app", problem.GetProperty("app").GetString());
+        Assert.Contains("the Register refused it", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("person userId 1 (partyId 2, ssn 01039012345)", Assert.Single(problem.GetProperty("errors").EnumerateArray()).GetString(), StringComparison.Ordinal);
+        // Nothing after step 1.
+        Assert.Equal(ProvisionCalls.Take(2), _platform.Calls);
+
+        using var page = await client.GetAsync("/ttd/fake-app/", Ct);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, page.StatusCode);
+        var body = await Body(page);
+        Assert.Equal("App not provisioned", body.GetProperty("title").GetString());
+        Assert.Single(body.GetProperty("errors").EnumerateArray());
+
+        using var html = new HttpRequestMessage(HttpMethod.Get, "/ttd/fake-app/");
+        html.Headers.Accept.ParseAdd("text/html");
+        using var htmlPage = await client.SendAsync(html, Ct);
+        Assert.Contains("<li>person userId 1 (partyId 2, ssn 01039012345)", await htmlPage.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnArtefactAServiceRefusesAsInvalidRejectsTheProvisioningAndAServerErrorFailsIt()
+    {
+        _storageStatus = 400;
+        await using var frontDoor = new FrontDoor(Platform());
+        using var client = frontDoor.Client();
+
+        using var rejected = await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+        Assert.Contains("returned 400", Assert.Single((await Body(rejected)).GetProperty("errors").EnumerateArray()).GetString(), StringComparison.Ordinal);
+
+        _storageStatus = 500;
+        using var failed = await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin);
+        Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
+        var listed = (await Body(await client.GetAsync("/localtest/api/apps", Ct)))[0].GetProperty("provisioning");
+        Assert.Equal("failed", listed.GetProperty("state").GetString());
+        // A failed provisioning keeps the route: the app answers through the front door.
+        using var routed = await client.GetAsync("/ttd/fake-app/api/v1/applicationmetadata", Ct);
+        Assert.Equal(Metadata, await routed.Content.ReadAsStringAsync(Ct));
     }
 
     [Theory]
-    [InlineData("", 0)]
-    [InlineData("""{"users":8}""", 0)]
-    [InlineData("""{"notImported":[]}""", 0)]
-    [InlineData("""{"notImported":["user 1","party x of user 1"]}""", 2)]
-    [InlineData("not json", 0)]
-    public void TheRefreshSummarysNotImportedIsRead(string body, int count)
-        => Assert.Equal(count, Localtest.Provisioning.HttpProvisioningTarget.NotImported(body).Count);
+    [InlineData("", 0, 0, 0)]
+    [InlineData("""{"users":8}""", 0, 0, 0)]
+    [InlineData("""{"notImported":[]}""", 0, 0, 0)]
+    [InlineData("""{"notImported":["user 1","party x of user 1"],"unknownRoleCodes":["x","x"],"unknownPackages":["urn:a"]}""", 2, 1, 1)]
+    [InlineData("not json", 0, 0, 0)]
+    public void TheRefreshSummaryIsRead(string body, int notImported, int codes, int packages)
+    {
+        var problems = Localtest.Provisioning.RefreshProblems.Parse(body);
+        Assert.Equal((notImported, codes, packages), (problems.NotImported.Count, problems.UnknownRoleCodes.Count, problems.UnknownPackages.Count));
+    }
 
     [Fact]
     public async Task DialogportenIsSyncedWhenTheAdapterHasAnAddress()
