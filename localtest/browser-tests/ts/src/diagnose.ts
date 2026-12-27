@@ -1,19 +1,22 @@
 // Why the stack refused an instantiation: what the stack itself says about the app and the user, read from the
 // localtest endpoints (all anonymous), so a 403 names its cause instead of leaving the tester to guess.
 // Found 2026-12-26 (TODO.md task 76): a 403 on the first instantiation was taken for a race with the app's
-// provisioning; it was an app whose test data Access Management could not import, so the user had no roles.
+// provisioning; it was an app whose test data Access Management could not import, so the user had no roles. Since
+// task 77 such test data is refused at registration (the provisioning state `rejected`, with every error) and the
+// runners stop the app, so a test meets it only for an app started by hand; the PDP's decision still explains the rest.
 
 export type FetchLike = (url: string) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
 interface FrontDoorApp {
   org: string;
   app: string;
-  provisioning?: { state?: string; at?: string; error?: string | null; result?: { warnings?: string[] } | null } | null;
-}
-
-interface RegisterState {
-  conflicts?: string[];
-  warnings?: string[];
+  provisioning?: {
+    state?: string;
+    at?: string;
+    error?: string | null;
+    errors?: string[] | null;
+    result?: { warnings?: string[] } | null;
+  } | null;
 }
 
 async function json<T>(fetchFn: FetchLike, url: string): Promise<T | string> {
@@ -29,7 +32,7 @@ async function json<T>(fetchFn: FetchLike, url: string): Promise<T | string> {
 
 /**
  * Lines that explain a refused instantiation of `appId` (`org/app`) for the user acting for the party: the front door's
- * provisioning of the app, the Register's warnings and conflicts for the app's test data, and the PDP's decision for
+ * provisioning of the app (a rejection with every error in the app's test data, warnings), and the PDP's decision for
  * `instantiate` as the localtest decision helper builds the app's request. Never throws.
  */
 export async function explainForbidden(
@@ -53,16 +56,8 @@ export async function explainForbidden(
     else if (!p) lines.push('front door: the app is registered and still being provisioned');
     else if (p.state !== 'succeeded') lines.push(`front door: provisioning ${p.state}: ${p.error ?? ''}`.trim());
     else lines.push(`front door: provisioned at ${p.at}`);
+    for (const e of p?.errors ?? []) lines.push(`provisioning error: ${e}`);
     for (const w of p?.result?.warnings ?? []) lines.push(`provisioning warning: ${w}`);
-  }
-
-  const register = await json<RegisterState>(fetchFn, `${origin}/register/api/localtest/apps`);
-  if (typeof register === 'string') {
-    lines.push(`register: GET register/api/localtest/apps ${register}`);
-  } else {
-    const mine = (m: string) => m.startsWith(`app ${appId}:`);
-    for (const w of (register.warnings ?? []).filter(mine)) lines.push(`register warning: ${w}`);
-    for (const c of (register.conflicts ?? []).filter(mine)) lines.push(`register conflict: ${c}`);
   }
 
   const q = new URLSearchParams({ userId: String(userId), partyId, org, app, action: 'instantiate' });

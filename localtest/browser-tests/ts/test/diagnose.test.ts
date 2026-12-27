@@ -15,7 +15,7 @@ function fakeStack(answers: Record<string, unknown>, seen: string[] = []): Fetch
 const O = 'http://local.altinn.cloud:8000';
 
 describe('explainForbidden', () => {
-  it('names the provisioning, the register warning for the app and the PDP decision', async () => {
+  it('names the provisioning, its warnings and the PDP decision', async () => {
     const seen: string[] = [];
     const lines = await explainForbidden(
       O,
@@ -32,10 +32,6 @@ describe('explainForbidden', () => {
               provisioning: { state: 'succeeded', at: '2026-12-26T22:09:54Z', result: { warnings: ['Access Management did not import user 1234'] } },
             },
           ],
-          '/register/api/localtest/apps': {
-            warnings: ['app ttd/some-app: organisation 991825827 is party 7100 here and party 500006 in the seed', 'app ttd/other: x'],
-            conflicts: [],
-          },
           '/authorization/api/localtest/decision': { response: [{ decision: 'NotApplicable' }] },
         },
         seen,
@@ -43,10 +39,9 @@ describe('explainForbidden', () => {
     );
     assert.equal(lines[0], 'front door: provisioned at 2026-12-26T22:09:54Z');
     assert.equal(lines[1], 'provisioning warning: Access Management did not import user 1234');
-    assert.match(lines[2], /^register warning: app ttd\/some-app: organisation 991825827/);
-    assert.equal(lines.length, 4, 'the other app\'s warning is left out');
-    assert.match(lines[3], /^PDP: NotApplicable for user 1234 on party 1234 \(no rule/);
-    const decision = new URL(seen[2]);
+    assert.equal(lines.length, 3);
+    assert.match(lines[2], /^PDP: NotApplicable for user 1234 on party 1234 \(no rule/);
+    const decision = new URL(seen[1]);
     assert.equal(decision.searchParams.get('action'), 'instantiate');
     assert.equal(decision.searchParams.get('org'), 'ttd');
     assert.equal(decision.searchParams.get('authenticationLevel'), '3');
@@ -64,13 +59,27 @@ describe('explainForbidden', () => {
       fakeStack({ '/localtest/api/apps': [{ org: 'ttd', app: 'a', provisioning: { state: 'failed', error: 'POST x returned 409: y' } }] }),
     );
     assert.equal(failed[0], 'front door: provisioning failed: POST x returned 409: y');
+    const rejected = await explainForbidden(
+      O,
+      'ttd/a',
+      1337,
+      '501337',
+      undefined,
+      fakeStack({
+        '/localtest/api/apps': [
+          { org: 'ttd', app: 'a', provisioning: { state: 'rejected', error: 'the test data of ttd/a has 1 error(s)', errors: ['person userId 1337: bad ssn'] } },
+        ],
+      }),
+    );
+    assert.equal(rejected[0], 'front door: provisioning rejected: the test data of ttd/a has 1 error(s)');
+    assert.equal(rejected[1], 'provisioning error: person userId 1337: bad ssn');
   });
 
   it('never throws when the endpoints do not answer', async () => {
     const lines = await explainForbidden(O, 'ttd/a', 1, '1', 2, async () => {
       throw new Error('connection refused');
     });
-    assert.equal(lines.length, 3);
+    assert.equal(lines.length, 2);
     assert.match(lines[0], /failed: connection refused/);
   });
 });
