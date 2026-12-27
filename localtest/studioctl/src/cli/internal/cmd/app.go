@@ -137,6 +137,7 @@ func (c *AppCommand) Usage() string {
 		"  ps        List running apps",
 		"  run       Run app locally",
 		"  stop      Stop running apps",
+		"  test      Run the app's browser tests against localtest-v2",
 		"  update    Update Altinn.App NuGet packages and frontend",
 		"  upgrade   Upgrade app structure",
 		"",
@@ -171,6 +172,8 @@ func (c *AppCommand) Run(ctx context.Context, args []string) error {
 		return c.run.RunWithCommandPath(ctx, subArgs, "app run")
 	case "stop":
 		return c.stop.RunWithCommandPath(ctx, subArgs, "app stop")
+	case appTestSubcommand:
+		return c.runTest(ctx, subArgs)
 	case "update":
 		return c.runUpdate(ctx, subArgs)
 	case "upgrade":
