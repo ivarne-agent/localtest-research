@@ -128,21 +128,21 @@ func (c *RunCommand) UsageFor(commandPath string) string {
 }
 
 type runFlags struct {
-	appPath        string
-	mode           string
-	imageTag       string
+	appPath  string
+	mode     string
+	imageTag string
+	// env is the --env KEY=VALUE entries, in the order given: the app's own settings the caller decides, such as
+	// studioctl app test pointing an external service's base URL at the browser-test runner's fake.
+	env            appEnvFlag
 	startupTimeout time.Duration
+	// runtimeVersion is the runtime version of the app's libraries that the developer names, or zero.
+	runtimeVersion runtimeVersionFlag
 	detach         bool
 	pullImage      bool
 	randomHostPort bool
 	devFrontend    bool
 	skipBuild      bool
 	jsonOutput     bool
-	// runtimeVersion is the runtime version of the app's libraries that the developer names, or zero.
-	runtimeVersion runtimeVersionFlag
-	// env is the --env KEY=VALUE entries, in the order given: the app's own settings the caller decides, such as a
-	// browser test runner pointing an external service's base URL at its fake.
-	env appEnvFlag
 }
 
 type runDetachedOutput struct {
@@ -310,8 +310,8 @@ func (f *appEnvFlag) Set(value string) error {
 func withAppEnv(flagEnv appEnvFlag, base []string) []string {
 	env := make([]string, 0, len(flagEnv)+len(base))
 	// The last --env of a key wins, as on a command line.
-	for i := len(flagEnv) - 1; i >= 0; i-- {
-		env = append(env, flagEnv[i])
+	for _, entry := range slices.Backward(flagEnv) {
+		env = append(env, entry)
 	}
 	return append(env, base...)
 }
@@ -1523,23 +1523,8 @@ func (c *RunCommand) runDocker(
 	topology envtopology.Local,
 	flags runFlags,
 ) error {
-	run, setupErr := c.localRun(ctx, target.Detection.AppRoot, flags)
-	if setupErr != nil {
-		return setupErr
-	}
-	spec, specErr := c.service.BuildDockerRunSpec(ctx, target.Detection, args, topology, appsvc.DockerRunOptions{
-		OTLPEndpoint:            c.collectorEndpoint(ctx, topology),
-		ImageTag:                flags.imageTag,
-		RandomHostPort:          flags.randomHostPort,
-		AppFrontendAssetBaseUrl: runAppFrontendAssetBaseUrl(topology, flags),
-		Setup:                   run.Setup,
-		Env:                     withAppEnv(flags.env, nil),
-	})
-	if specErr != nil {
-		return fmt.Errorf("build docker run spec: %w", specErr)
-	}
-
-	if err := validateDockerRunImageFlags(flags); err != nil {
+	run, spec, err := c.dockerRunSpec(ctx, target, args, topology, flags)
+	if err != nil {
 		return err
 	}
 	client, err := c.containerClient(ctx)
@@ -1598,6 +1583,35 @@ func (c *RunCommand) runDocker(
 	}
 
 	return c.runStartedContainerApp(ctx, client, target, containerID, info, baseURL, displayURL, topology, flags)
+}
+
+// dockerRunSpec is the setup and the container of a container-mode run, before the runtime is known.
+func (c *RunCommand) dockerRunSpec(
+	ctx context.Context,
+	target appsvc.RunTarget,
+	args []string,
+	topology envtopology.Local,
+	flags runFlags,
+) (appsvc.LocalRun, appsvc.DockerRunSpec, error) {
+	run, err := c.localRun(ctx, target.Detection.AppRoot, flags)
+	if err != nil {
+		return appsvc.LocalRun{}, appsvc.DockerRunSpec{}, err
+	}
+	spec, err := c.service.BuildDockerRunSpec(ctx, target.Detection, args, topology, appsvc.DockerRunOptions{
+		OTLPEndpoint:            c.collectorEndpoint(ctx, topology),
+		ImageTag:                flags.imageTag,
+		RandomHostPort:          flags.randomHostPort,
+		AppFrontendAssetBaseUrl: runAppFrontendAssetBaseUrl(topology, flags),
+		Setup:                   run.Setup,
+		Env:                     withAppEnv(flags.env, nil),
+	})
+	if err != nil {
+		return appsvc.LocalRun{}, appsvc.DockerRunSpec{}, fmt.Errorf("build docker run spec: %w", err)
+	}
+	if err := validateDockerRunImageFlags(flags); err != nil {
+		return appsvc.LocalRun{}, appsvc.DockerRunSpec{}, err
+	}
+	return run, spec, nil
 }
 
 func (c *RunCommand) runStartedContainerApp(

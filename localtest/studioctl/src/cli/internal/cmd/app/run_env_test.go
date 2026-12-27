@@ -37,14 +37,14 @@ func TestRunEnvironment(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name      string
-		port      string
-		otlp      string
-		frontend  string
-		current   []string
-		container bool
+		name     string
+		port     string
+		otlp     string
+		frontend string
+		current  []string
 		// containerEnv is the caller's explicit environment for a container run (studioctl run --env).
 		containerEnv []string
+		container    bool
 	}{
 		{name: "native"},
 		{name: "native_on_port_80", port: "80"},

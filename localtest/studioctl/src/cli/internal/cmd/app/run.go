@@ -86,12 +86,12 @@ type DockerRunOptions struct {
 	OTLPEndpoint            string
 	ImageTag                string
 	AppFrontendAssetBaseUrl string
-	// Setup is the setup the app gets.
-	Setup          LocalSetup
-	RandomHostPort bool
 	// Env is the caller's explicit environment for the container (studioctl run --env), which wins over every
 	// default; a container gets nothing else from the shell.
 	Env []string
+	// Setup is the setup the app gets.
+	Setup          LocalSetup
+	RandomHostPort bool
 }
 
 // RunTarget describes the app resolved for the app run command.
@@ -501,10 +501,19 @@ func (s *Service) BuildDockerRunSpec(
 		}
 		kestrelURL = "http://" + allInterfacesHost + ":" + appcontainers.DefaultContainerPort
 	}
-	runEnv, envErr := s.runEnv(appPath, opts.Env, kestrelURL, topology, opts.AppFrontendAssetBaseUrl, opts.Setup, runPaths{
-		runtimeDir: runtimeDir, appRuntimeDir: ContainerRuntimeDir, appSecretsDir: appsecrets.ContainerDir,
-		v8KeysDir: keysDirEnv, keysDir: keysDirEnv, otlpEndpoint: opts.OTLPEndpoint, containerKeysDir: true,
-	}, onStack)
+	runEnv, envErr := s.runEnv(
+		appPath,
+		opts.Env,
+		kestrelURL,
+		topology,
+		opts.AppFrontendAssetBaseUrl,
+		opts.Setup,
+		runPaths{
+			runtimeDir: runtimeDir, appRuntimeDir: ContainerRuntimeDir, appSecretsDir: appsecrets.ContainerDir,
+			v8KeysDir: keysDirEnv, keysDir: keysDirEnv, otlpEndpoint: opts.OTLPEndpoint, containerKeysDir: true,
+		},
+		onStack,
+	)
 	if envErr != nil {
 		return DockerRunSpec{}, envErr
 	}
