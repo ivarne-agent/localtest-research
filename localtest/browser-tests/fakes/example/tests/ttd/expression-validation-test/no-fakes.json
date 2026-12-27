@@ -1,0 +1,28 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "No fakes: the app runs without the fakes' variables, and a form without employers calls nothing",
+  "app": "ttd/expression-validation-test",
+  "steps": [
+    {
+      "type": "signIn",
+      "userId": 1337
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "skjema": {
+          "root": {
+            "fornavn": "Kari",
+            "etternavn": "Nordmann",
+            "alder": 42,
+            "kjonn": "2",
+            "epost": "kari@altinn.no",
+            "telefonnummer": 91234567,
+            "bosted": "0301"
+          }
+        }
+      }
+    }
+  ]
+}

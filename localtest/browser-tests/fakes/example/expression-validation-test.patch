@@ -174,7 +174,7 @@ index 0000000000..e676b249f9
 +    public async Task<HttpResponseMessage> Send(object submission, CancellationToken cancellationToken)
 +    {
 +        client.BaseAddress ??= new Uri(configuration["Receiver:BaseUrl"]!);
-+        return await client.PostAsJsonAsync("submissions", submission, cancellationToken);
++        return await client.PostAsJsonAsync("/submissions", submission, cancellationToken);
 +    }
 +}
 +

@@ -364,6 +364,10 @@ func (c *AppCommand) runTestGroup(ctx context.Context, run *appTestRun, g apptes
 	published, err := c.waitForFakes(ctx, run.client, id, apptest.ControlDir(run.resultsDir, index))
 	if err != nil {
 		<-logsDone
+		// A runner that refused every test (invalid files) ends before the hand-over, with its report.
+		if results, reportErr := apptest.ReadReport(apptest.ReportFile(run.resultsDir, index)); reportErr == nil {
+			return groupOutcome{err: nil, results: results}
+		}
 		return groupOutcome{err: err, results: nil}
 	}
 	appEnv, err := g.AppEnv(spec.InNetwork, apptest.Alias(spec.AppID), published)

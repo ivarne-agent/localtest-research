@@ -48,6 +48,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 78 | [The app frontend for v9 apps built from source](#78-the-app-frontend-for-v9-apps-built-from-source) | done (2026-12-27, branch `frontend-url`): both runners give a v9 app without the Altinn.App package the manifest's `appFrontend` on app-dist; open for the owner in section 78 | small | yes |
 | 77 | [Fakes of external services in the browser tests](#77-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 77): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
 | 79 | [Errors in testData.json fail the registration](#79-errors-in-testdatajson-fail-the-registration) | built and verified on the stack (2026-12-27, the owner: "Errors in testData.json should make the app registration fail and the app should stop with an obvious error"; branch `testdata-errors`); needs the next images build and a pin (Register, front door); the owner's decisions in section 79 | medium | yes |
+| 80 | [`studioctl app test`: the browser tests in the runner's container](#80-studioctl-app-test-the-browser-tests-in-the-runners-container) | in progress (2026-12-27, branch `app-test`; the owner: "I think I would favor a solution where the test runner hosts the fake apis on the container network", "Not requireing node for apps would be nice"): built and verified on the stack, process and container apps; no published runner image yet; Aspire documented, not built | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -573,8 +574,8 @@ process ends and the PDF holds the name and the employer.
   timeout before pressing the receipt's next button.
 - **Stubbed, never run:** the v8 driver (`ts/src/drivers/v8.ts`, marked `v8 compatibility`, never run against an app-lib
   8 app), the `action` step (`sign`, `confirm`, `reject`, server actions), the `fill` and `click` escape hatches.
-- **Not wired into the runners (goal 2):** a `studioctl app test` and an Aspire resource running the same image; what
-  each would take is in the README's "Not wired into the runners yet".
+- **Wired into studioctl (task 80):** `studioctl app test` runs the image with the app started by studioctl. Aspire's
+  equivalent is described in the README's "Aspire"; not built.
 - The limits of the data-driven fill (the README's list: attachment tags, several component types, group rows, uploads
   in group rows) are design limits to revisit with the owner, not bugs.
 
@@ -965,11 +966,9 @@ the refusal of an app the run did not start. Record: the example's README, "Veri
 
 **Open.**
 
-- The runner in its image cannot start the app (studioctl, the build tools and the container socket are on the
-  host), so the image has no fakes yet. The way: `studioctl app test`, which runs the image on `localtest-v2_network`
-  with an alias and starts the app with the fakes' variables (browser-tests README, "Not wired into the runners yet").
-  The runner's `--fakes-listen`/`--fakes-url` already take that address; not run.
-- Aspire: the AppHost would start the fakes and give the app the variables (same section); not built.
+- ~~The runner in its image cannot start the app, so the image has no fakes~~: `studioctl app test` (task 80) starts
+  the app and runs the image on `localtest-v2_network`, serving the fakes there; a fake now has a port of its own.
+- Aspire: the AppHost would start the fakes and give the app the variables (browser tests README, "Aspire"); not built.
 - `expect.requests` on the recorded requests; hard-coded hosts and root-relative clients (out of scope, the owner).
 
 ## 78. The app frontend for v9 apps built from source
@@ -1086,3 +1085,47 @@ Access Management's database, and an alternative is the Access Management fake r
 1(b)); (3) unknown role codes and packages (Access Management's list) are errors for the app's own entries; (4) a
 platform `400`/`422` for any artefact (metadata, texts, policy) is a rejection too; (5) a transient failure is still
 retried on every discovery pass (about 3 s), without back-off.
+
+## 80. `studioctl app test`: the browser tests in the runner's container
+
+**The owner** (2026-12-26/27): "I think I would favor a solution where the test runner hosts the fake apis on the
+container network"; "Not requireing node for apps would be nice"; "Make running the tests update the custom schema for
+this app". Follows tasks 72 (the runner) and 77 (fakes).
+
+**Built (branch `app-test`).**
+
+- **`studioctl app test [options] [TEST|FOLDER]...`** in an app's folder (default tests `browser-tests/`), against a
+  running localtest-v2 stack (refused otherwise, and for an app that runs already or tests of another app). It groups
+  the tests by their set of fakes (name and `env`); per group it starts the runner's image as a container on
+  `localtest-v2_network` (alias `browser-tests-<org>-<app>`, the public host and its subdomains at the host gateway as
+  for pdf3, the app read-only at `/work`, the results writable at `/results`, run as the developer), starts the app the
+  way `run -d` does with each fake's variable (an app container: `http://<alias>:<port>/`, nothing on the host; a process
+  app: `http://127.0.0.1:<free port>/` the runner container publishes on loopback only), hands over, streams the
+  runner's output, stops both, copies the per-app schema beside the tests, prints a summary and exits 1 on a failure.
+  The app is built once. The runner never starts the app and has no .NET, studioctl or container socket.
+- **One port per fake** in both placements (the runner on the host too): a fake's address is `http://<host>:<port>/`,
+  so a root-relative request works; the name as the first path segment is gone. The runner's new options:
+  `--fake-port NAME=PORT`, `--fakes-listen <host>`, `--control-dir` (hand-over), `--schema-out`; `--fakes-url` is gone.
+  Spec (`spec/semantics.md`: "The app", "Fakes", "Where the fakes are served", "The per-app schema"), schema
+  descriptions and fixture `fakes.json` follow.
+- The lint findings in `run --env` (main's six) fixed.
+- Docs: browser tests README ("Without Node: `studioctl app test`", "Aspire"), the example's README, `CONVENTIONS.md`
+  (host ports), studioctl's README and changelog.
+
+**Open.**
+
+- **No published runner image.** `--dev-runner <localtest/browser-tests>` builds `localtest-v2-dev-browser-tests`, or
+  `--runner-image` names one. To publish: a matrix entry in `.github/workflows/images.yml`
+  (`{ name: browser-tests, context: localtest/browser-tests, file: localtest/browser-tests/Dockerfile }`, multi-arch
+  like the rest; the Playwright base is multi-arch), then a pin that `env up` never pulls: a manifest key of its own
+  (say `tools.browserTests: { registry, tag }`) beside `appFrontend`, read by studioctl's and the Aspire package's
+  loaders (both refuse unknown keys today, so both loaders, their tests and the parity golden change together), with
+  `bump-tag.sh` moving it with the other pins; `app test` then pulls it on first use, as `run --pull` does.
+- **The image is 2.67 GB** (Playwright's image with three browsers). A base with Chromium alone (`node:22-slim` plus
+  `playwright install --with-deps chromium`) would be roughly a third; not tried.
+- **The proxy's CA in the runner's Chromium**: behind a TLS-intercepting proxy `--ignore-https-errors` is needed for
+  app-dist's frontend; the stack's way (`STUDIO_CA_BUNDLE` imported into Chromium's NSS store, as pdf3 does) needs
+  `certutil` in the image.
+- **Aspire**: the equivalent resource is described in the browser tests README ("Aspire"); not built.
+- Two concurrent `app test` runs of one app share the container name and alias (the second replaces the first's
+  runner); different apps do not clash.

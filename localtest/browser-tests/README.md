@@ -9,7 +9,7 @@ in the task's layouts and fills them, page by page, so a test survives layout ch
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`spec/`](spec)                            | Language-neutral: the JSON Schema of a test file, [`semantics.md`](spec/semantics.md) (what every step does, merge, resolution, comparison, validation), and the fixtures every implementation must pass |
 | [`ts/`](ts)                                | The runner in TypeScript with Playwright, and its unit tests (they run `spec/fixtures`)                                                                  |
-| [`Dockerfile`](Dockerfile)                 | The runner as an image, for app developers without Node                                                                                                  |
+| [`Dockerfile`](Dockerfile)                 | The runner as an image, which `studioctl app test` runs, for app developers without Node                                                                 |
 | [`tests/<org>/<app>/`](tests)              | Tests per app: `*.json`, with `files/` (uploads), `expected/` (expected documents) and the generated `app-tests.schema.json` beside them                    |
 
 ## A test
@@ -98,9 +98,15 @@ Points worth knowing:
 
 ## Run it
 
-Start the stack (`studioctl env up -r localtest-v2`, or an Aspire AppHost for `--app-running` below). **The runner
-starts the app** with studioctl and stops it at the end, so it can give the app the environment a test's
-[fakes](#fakes-of-external-services) need; leave the app stopped. From `ts/`:
+Start the stack (`studioctl env up -r localtest-v2`). Two ways run the same tests with the same rules:
+
+- **`studioctl app test`** in the app's folder, the way for an app developer: no Node on the machine. studioctl starts
+  the app and runs the runner's image in a container on the stack's network ([Without Node: `studioctl app
+  test`](#without-node-studioctl-app-test)).
+- **The runner with Node on the host**, below, the way to debug a test (`--headed` shows the browser) and to develop
+  the runner. It starts the app with studioctl itself; an Aspire AppHost uses `--app-running`.
+
+From `ts/`, the runner on the host:
 
 ```sh
 npm ci
@@ -116,9 +122,11 @@ node src/cli.ts run ../tests/ttd/expression-validation-test \
 | `--runtime-version <N>`    | Passed to `studioctl run`, for an app whose files don't show its library version (the in-repo test apps: `9`).                                                                                 |
 | `--app-env KEY=VALUE`      | An extra variable for the app on every start (`studioctl run --env`), such as the frontend base URL above; a fake's variable wins over it.                                                     |
 | `--app-startup-timeout <s>`| `studioctl run --startup-timeout`.                                                                                                                                                            |
-| `--app-running`            | Test the app that runs already, as before the runner started apps: the runner neither starts nor stops it, `--app-dir` is optional (without it the layouts come from the running app's API), and a test that declares fakes fails. |
-| `--fakes-listen host:port` | Where the fakes listen (default `127.0.0.1:0`, or `0.0.0.0:0` with `--app-mode container`; port 0 is a free port).                                                                           |
-| `--fakes-url <url>`        | The address the app is given for the fakes (default `http://<the origin's host>:<the fakes' port>`). See [where the fakes are served](spec/semantics.md#where-the-fakes-are-served).          |
+| `--app-running`            | Test the app that runs already: the runner neither starts nor stops it, `--app-dir` is optional (without it the layouts come from the running app's API), and a test that declares a fake the app was not started with (`--fake-port`) fails. |
+| `--fakes-listen <host>`    | The interface the fakes listen on (default `127.0.0.1`, or `0.0.0.0` with `--app-mode container`). See [where the fakes are served](spec/semantics.md#where-the-fakes-are-served). |
+| `--fake-port NAME=PORT`    | The port of fake `NAME` (default a free port per fake). With `--app-running`: the caller started the app with that fake's variable at this port, and only the fakes named so are served (`studioctl app test` passes them). |
+| `--control-dir <dir>`      | For a caller that starts the app (`studioctl app test`): the runner writes `fakes-listening.json` there once the fakes listen, and waits for a file `app-started` before the first test. |
+| `--schema-out <file>`      | Write the per-app schema to this file instead of beside the tests (a read-only tests mount; the caller copies it).                                                                         |
 | `--base-url <origin>`      | The stack's public origin. Without it: `LOCALTEST_ORIGIN`, else `studioctl env status -json` (the studioctl in `STUDIOCTL`, else on `PATH`, with its `STUDIOCTL_HOME`). Under Aspire pass it. |
 | `--frontend-version <v>`   | Load the published app frontend `<v>` from app-dist (`?frontendVersion=`), for apps that do not bundle it: the in-repo test apps built from source serve none.                                  |
 | `--driver v9\|v8`          | Override the driver chosen from the app's `altinnNugetVersion`.                                                                                                                              |
@@ -178,70 +186,113 @@ declares, at the top of the file (the owner's requirements of 2026-12-26 are quo
 }
 ```
 
-- **The runner serves the fakes** from its own process on a free port, and starts the app with each fake's `env`
-  set to `<fakes address>/<name>/`: here `EmployerRegistry__BaseUrl=http://local.altinn.cloud:<port>/employer-registry/`.
-- **Routes**: `METHOD /path` below the fake's base, with `*` (within a segment) and `**` (across); an exact path wins,
+- **The runner serves each fake at an address of its own**, a port per fake, and the app is started with each fake's
+  `env` set to it: here `EmployerRegistry__BaseUrl=http://local.altinn.cloud:<port>/` from the runner on the host, or
+  `http://browser-tests-ttd-expression-validation-test:8001/` from `studioctl app test` with the app in a container.
+  The address has no path, so a client that requests root-relative paths (`/api/…`) works as well as one that joins
+  relative ones.
+- **Routes**: `METHOD /path`, the request's path, with `*` (within a segment) and `**` (across); an exact path wins,
   then the more literal pattern, then the route set last. **Responses**: a static file (relative to the test file,
   content type from the extension) or inline `json`, with optional `status`, `headers` and `contentType`.
 - **A `fake` step** adds or replaces routes from that point on; `null` removes one.
 - **Always on: a request no route answers fails the test.** The fake answers it `501` with a problem naming the method
   and path, the steps go on, and the test fails at the end with the list:
   `FAIL fakes  the app made 4 request(s) the test's fakes do not declare: GET employer-registry/employers/Ukjent%20AS -> 501 (4 times)`
+  (the fake's name, then the path).
   (the path as the app sent it; the app's validator called on every save).
 - Every request is recorded (method, path, headers, body, route, status) for a later `expect.requests`; there is no
   such assertion yet.
 - Not covered: hard-coded hosts in the app's code (no redirect), stateful protocols (eFormidling, Fiks), https to the
-  fake, and an app that joins root-relative paths onto its base (`/api/…` drops the fake's name: such a request is
-  undeclared). Nets Easy has the front door's own fake, which every app gets.
+  fake. Nets Easy has the front door's own fake, which every app gets.
 
 A worked example with a patched public test app: [`fakes/example/`](fakes/example/README.md). The survey of what real
 apps call, and the earlier prototype this replaced: [`fakes/README.md`](fakes/README.md).
 
 **Where the fakes are reachable from** depends on where the runner and the app run; the table is in
-[`spec/semantics.md`](spec/semantics.md#where-the-fakes-are-served). Built and run: the runner on the host (Node) with
-the app as a process and as a container (2026-12-27, the example below: in both modes the passing test and the mid-test
-`fake` step pass, and the undeclared request fails its test; the record is in [`fakes/example/`](fakes/example/README.md#verified-2026-12-27)).
-The runner in its image cannot start the app (studioctl, the app's build tools
-and the container socket are on the host), so in the image only `--app-running` works today, and with it no fakes; see
-[Not wired into the runners yet](#not-wired-into-the-runners-yet) for the way to give the image fakes.
+[`spec/semantics.md`](spec/semantics.md#where-the-fakes-are-served). All four rows were run (2026-12-27, the example
+below): the runner on the host with the app as a process and as a container, and `studioctl app test` with the app as
+a process and as a container; the record is in [`fakes/example/`](fakes/example/README.md#verified-2026-12-27).
 
-## Without Node: the container
+## Without Node: `studioctl app test`
 
-```sh
-podman build -t localtest-browser-tests localtest/browser-tests     # or docker build
-```
-
-The image is Playwright's official image (Node and Chromium, multi-arch) with the runner; mount the tests and the app.
-It has no studioctl, so it cannot start the app: start the app on the host (`studioctl run -d`) and pass
-`--app-running`; tests that declare fakes then fail ([Fakes](#fakes-of-external-services)). The stack's host names resolve to 127.0.0.1 on the host, which inside a container is the container itself, so either
-share the host's network:
+In the app's folder, with the stack up and the app stopped:
 
 ```sh
-podman run --rm --network host \
-  -v "$PWD/localtest/browser-tests/tests:/work/tests" \
-  -v "$HOME/code/altinn-studio/src/test/apps/expression-validation-test:/work/app:ro" \
-  -v "$PWD/test-results:/results" \
-  localtest-browser-tests run tests/ttd/expression-validation-test --app-running --app-dir app \
-  --base-url http://local.altinn.cloud:8000 --frontend-version 9.0.0-preview.20 --artifacts /results
+studioctl app test                       # the tests in ./browser-tests/
+studioctl app test --mode container browser-tests/registry.json other-tests/
 ```
 
-or join the stack's network and map the host names to the host, as the stack's own containers do:
+studioctl reads the tests' `fakes`, **groups the tests by the set of fakes they declare** (each fake's name and
+`env`), and per group, in the order of each group's first file:
+
+1. starts the runner's container on the stack's network (`localtest-v2_network`) with the alias
+   `browser-tests-<org>-<app>`, which serves the group's fakes, each on a port of its own (8001, 8002, … in name
+   order, inside the container);
+2. starts the app as `studioctl run -d` does, with `--env` for each fake's variable: `http://browser-tests-<org>-<app>:<port>/`
+   for an app in a container on the stack's network (nothing is published on the host), or, for an app as a process on
+   the host (the default), `http://127.0.0.1:<port>/` at a free loopback port the runner's container publishes for
+   that fake (goal 5); it waits for the front door's provisioning as `run` does, and builds the app only for the first
+   group;
+3. hands the app over (the runner waits for a file in its control folder), streams the runner's output, and stops
+   the app and the runner when the group's tests are done.
+
+Tests without fakes are one group of their own. Then it prints a summary, `Browser tests: N passed, M failed (G
+group(s))`, with each failed test, and exits 1 when a test failed or a group could not run. An app that runs already is
+refused (its environment cannot be set), as are test files of another app.
+
+| Option | Meaning |
+| --- | --- |
+| `[TEST.json\|FOLDER]...` | The tests, after the options (default `browser-tests/` in the app) |
+| `-p`, `-m`/`--mode`, `--image-tag`, `--skip-build`, `--env KEY=VALUE`, `--runtime-version`, `--startup-timeout` | As for `studioctl run`; a fake's variable wins over `--env` |
+| `--results DIR` | Reports (`report-<group>.json`), and each failed test's `failure.png` and `trace.zip` (default `test-results/` in the app). Emptied first, but only when an earlier run made it |
+| `--dev-runner PATH` | Build the runner image from `PATH` (this folder) as `localtest-v2-dev-browser-tests`, the way `env up --dev-<container>` builds a container |
+| `--runner-image IMAGE` | Use this runner image (pulled when missing) |
+| `--timeout SECONDS` | The runner's wait per step (default 30) |
+| `--ignore-https-errors` | The runner's `--ignore-https-errors`, behind a TLS-intercepting proxy whose CA the image's Chromium lacks |
+
+**There is no published runner image yet**, so one of `--dev-runner` and `--runner-image` is required. What the images
+workflow and the manifest need for that is in `TODO.md` (task 80).
+
+How the container is set up:
+
+- **The browser** reaches the app, the front door and sign-in exactly as a developer's browser does, at the stack's
+  public origin (`http://local.altinn.cloud:8000`): the public host and its subdomains are mapped to the host gateway
+  in the container (`--add-host <name>:host-gateway`), as studioctl does for every container of the stack, pdf3
+  included, whose Chromium opens the app's page the same way. So the cookies and redirects are the ones a developer
+  gets; sign-in, instantiation, submit and the PDF ran in it (the example's record).
+- **Mounts**: the app's folder read-only at `/work` (the runner's working directory, so it prints a test's path as it
+  is in the app); test folders outside the app read-only below `/tests`; the results folder writable at `/results`,
+  the one place the runner writes. It runs as the developer's user (with `keep-id` under Podman), so the results are
+  theirs.
+- **The per-app schema** is still regenerated on every run: the runner writes it to the results folder
+  (`--schema-out`) and studioctl copies it as `app-tests.schema.json` beside each folder of the app's tests, when it
+  changed.
+- **The runner never starts the app**: the image has no studioctl, no .NET and no container socket. The runner gets
+  `--app-running` with each fake's `--fake-port` and a `--control-dir`, so a fake's undeclared requests, the `fake` step
+  and the recorded requests are the same code as on the host.
+- **Teardown**: the container carries the stack's app-container label, so `env down` removes one a killed run left.
+
+The image is Playwright's official image (Node and the browsers, multi-arch) with the runner: 2.67 GB on arm64, of
+which 2.58 GB is the base (Chromium, Firefox and WebKit). A cold build with the base pulled took 80 s here; a warm
+`--dev-runner` build (cache hit) about a second, and the runner container starts and serves its fakes within about a
+second.
+
+The image can also be run by hand, with `--app-running` against an app you started (then without fakes, unless you
+start the app with each fake's variable and pass `--fake-port`):
 
 ```sh
 podman run --rm --network localtest-v2_network \
   --add-host local.altinn.cloud:host-gateway --add-host app-frontend.local.altinn.cloud:host-gateway \
-  -v … (as above) localtest-browser-tests run … --app-running --base-url http://local.altinn.cloud:8000
+  -v "$PWD:/work:ro" -v "$PWD/test-results:/results" \
+  localtest-v2-dev-browser-tests run browser-tests --app-running --app-dir /work \
+  --base-url http://local.altinn.cloud:8000 --artifacts /results --schema-out /results/app-tests.schema.json
 ```
 
-Both were run on Podman 5.7 (rootful, arm64) against a studioctl stack on 2026-12-26 with the same results as Node
-(before `--app-running` existed, when the runner never started the app).
 Behind a TLS-intercepting proxy (this sandbox) the image's Chromium does not trust the proxy's CA, so the frontend
-from altinn.studio does not load; `--ignore-https-errors` lets it (a local test tool; leave it off elsewhere). On
-Docker Desktop (macOS, Windows) `--network host` is not expected to reach the host's loopback; the second form with
-`host-gateway` should (not tried). `--base-url` is needed in the container (studioctl is not in it); `studioctl env status` prints the origin. The
-artifacts mount must be writable by the image's user (`pwuser`). A read-only
-tests mount works: the runner then warns that it could not write `app-tests.schema.json` and validates against the
-generated schema in memory; put `--artifacts` on a writable mount.
+from altinn.studio does not load; `--ignore-https-errors` lets it (a local test tool; leave it off elsewhere). The
+stack's way for pdf3, the host's `STUDIO_CA_BUNDLE` imported into Chromium's NSS store, would need `certutil` in the
+image (not built). On Docker Desktop (macOS, Windows) `host-gateway` should reach the host's published port as it does
+for the stack's own containers (not tried).
 
 ## Editor support: `$schema`
 
@@ -304,25 +355,15 @@ Found on the proving app and by resolving every binding of 59 v9 apps' layouts; 
   return data, and are tested from the neutral fixtures: `npm test` in `ts/`. `npm run typecheck` runs `tsc`.
 - Node runs the TypeScript directly (type stripping, Node 22.18 or later); there is no build step.
 
-## Not wired into the runners yet
+## Aspire
 
-Goal 2 asks for both runners to offer the same thing. Neither does yet; what it would take:
-
-- **studioctl**: a `studioctl app test [paths]` that knows the origin and the app directory already (it ran the app),
-  and runs the image (`podman run --network host … --base-url <origin> --app-dir /work/app`) or a local Node, with the
-  image pinned in the manifest's tooling section rather than the stack's `containers`. With fakes it is also what lets
-  the image serve them, since the image cannot start the app: studioctl starts the runner container on the stack's
-  network (`localtest-v2_network`, the network studioctl's `localtestv2.Network` names) with an alias such as
-  `browser-tests` and `--fakes-listen 0.0.0.0:8080 --fakes-url http://browser-tests:8080`, and starts the app itself
-  with the fakes' variables per set of tests that need the same variables (`run --mode container`; for a process app,
-  `-p 127.0.0.1::8080` on the runner container and the published port in the variables), running the runner with
-  `--app-running` once per set. That is the runner's start-and-restart logic moved into Go, and the `fakes` read from
-  the test files there; not built.
-- **Aspire**: a resource in the AppHost (`builder.AddAltinnBrowserTests(app, "tests/")`) that runs the same image as a
-  container after the app is healthy, with the origin from the front door's endpoint and the app's project folder
-  mounted, and its exit code and log in the dashboard. With fakes: the AppHost starts the app, so the package would
-  read the tests' `fakes`, run the runner container on Aspire's network with an endpoint for the fakes, and give the
-  app each variable from that endpoint (`WithEnvironment(env, ReferenceExpression)`; a process app gets the
-  endpoint's localhost address, as for the front door), with `--app-running`; tests whose variables differ need
-  separate app resources or an app restart between them. Nothing here makes that harder: the variables are plain
-  environment, the fakes' address is an option, and the fake's behaviour is in the spec.
+Goal 2 asks for both runners to offer the same. The Aspire package has no equivalent yet (not built). It would be a
+resource in the AppHost, `builder.AddAltinnBrowserTests(app, "browser-tests/")`, doing what `studioctl app test` does:
+read the tests' `fakes` and group them; per group, run the runner image as a container resource on the AppHost's
+network with an endpoint per fake, give the app resource each fake's variable from that endpoint
+(`WithEnvironment(env, ReferenceExpression)`; a process app gets the endpoint's localhost address, as it does for the
+front door), wait for the app's `altinn.provisioning` property (healthy comes first), and run the runner with
+`--app-running`, its `--fake-port`s and `--base-url` the front door's endpoint, the app's project folder mounted, its
+exit code and log in the dashboard. Tests whose fakes differ need an app resource per group, or an AppHost that
+restarts the app between groups. Nothing in the runner makes that harder: the fakes' ports, the hand-over and the
+schema output are options, and the behaviour is in the spec.

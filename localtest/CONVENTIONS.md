@@ -401,6 +401,7 @@ in both runners. A new host port:
 | Aspire dashboard (UI, OTLP gRPC/HTTP, resource service) | none | the Aspire CLI's defaults for a single-file AppHost under `dotnet run apphost.cs` (Aspire 17: UI 17193 and 15069, OTLP/gRPC 21293, resource service 22086, on loopback), changeable in `aspire.config.json`'s profile; allocated when nothing sets them; with the container tunnel off (Podman) the OTLP endpoints listen on every interface | the browser (the AppHost prints the link), the containers and apps (Aspire tells them) | Aspire's own error |
 | The app (`studioctl run` native, `AddAltinnApp`) | free by default (`--random-host-port`, Kestrel port 0); 127.0.0.1, every interface while localtest-v2 runs (the front door reaches it through the host gateway); `--random-host-port=false` fixes 5005 | free (an unproxied endpoint Aspire allocates), every interface | the front door: studioctl-server and the package register it | free: cannot clash; fixed 5005: the app exits and the run says only that it exited before it was reachable |
 | The app, container mode (`--mode container`) | free on 127.0.0.1 by default, 5005 with `--random-host-port=false` | none | studioctl-server reads it back; the front door uses the alias on the network | the container runtime's error |
+| The browser-test runner's fakes (`studioctl app test`, task 80) | for an app as a process: each fake's container port on a **free** loopback port, published by the runtime and read back; for an app in a container: none (the app reaches the runner's alias on the network) | none (not built) | the app, told by studioctl (`--env`) | free: cannot clash |
 | Postgres | none | only with `PostgresHostPort`, a fixed loopback port | the developer's `psql` | not checked (DCP's error) |
 | Frontend dev server (`--dev-frontend`, `WithFrontendDevServer`) | 8080, fixed in code, bound by the developer's own dev server | 8080, a parameter | the front door's route; the developer starts the server on it | nothing checks it: the route points at whatever answers |
 | studioctl-server | a unix socket, no port | none | the CLI | |
@@ -532,8 +533,9 @@ The platform values both setups get:
   `altinncdn.no` and gets nothing;
 - the caller's own variables last: `studioctl run --env KEY=VALUE` (repeatable, process and container mode; a container
   gets nothing else from the shell) wins over the shell and over every value above, as Aspire's `WithEnvironment` on
-  the app resource does. The browser-test runner starts the app with it to point an external service's base URL at the
-  test's fake ([`browser-tests/README.md`](browser-tests/README.md#fakes-of-external-services), task 77);
+  the app resource does. The browser-test runner on the host and `studioctl app test` start the app with it to point an
+  external service's base URL at the test's fake ([`browser-tests/README.md`](browser-tests/README.md#fakes-of-external-services),
+  tasks 77 and 80);
 - against localtest-v2 only, **the stack's fakes of third-party services** (task 74): `NetsPaymentSettings__BaseUrl`
   on the front door's Nets Easy fake (`http://local.altinn.cloud:8000/localtest/api/nets/`) and
   `NetsPaymentSettings__SecretApiKey`, a placeholder the fake accepts (`localtest-nets-fake-key`), to every app, v8

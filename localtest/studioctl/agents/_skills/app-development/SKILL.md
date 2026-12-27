@@ -212,6 +212,12 @@ To see the app's traces, metrics and logs, start the environment with `studioctl
 `studioctl run` and `studioctl app env` send the app's telemetry there, and Grafana at
 `http://local.altinn.cloud:8000/grafana/` shows it.
 
+Browser tests: against `env up -r localtest-v2`, `studioctl app test` (the app stopped) runs the app's JSON browser
+tests from `browser-tests/` (or the files and folders named after the options): it starts the app for them with the fake
+services they declare, runs them in a container, prints a summary and exits 1 when one fails. Reports, `failure.png`
+and `trace.zip` are in `test-results/`; it also rewrites `app-tests.schema.json` beside the tests. Until a runner image
+is published it needs `--dev-runner <localtest/browser-tests>` or `--runner-image <image>`.
+
 Open the `url` from the `run` result; `logPath` identifies its log file. `app ps` reports status in `running` and
 `apps[]`, but does not return the app URL. Localtest's root page, the `url` in `studioctl env status --json`
 (`http://local.altinn.cloud:8000` unless `env up --port` chose another), contains the login form, not the app.
