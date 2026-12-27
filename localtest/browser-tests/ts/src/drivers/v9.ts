@@ -394,8 +394,10 @@ export class V9Driver implements Driver {
   private async lookup(t: string, id: string, root: Locator, value: Json, hints?: FillHints): Promise<void> {
     const key = t === 'personlookup' ? 'ssn' : 'orgnr';
     if (hints?.bindingKey !== key) return;
+    // The component's own buttons: not its help text's (a popover button, the first in the component when it has one).
+    const buttons = root.locator('button:not([popovertarget]):not([aria-expanded])');
     if (value === null || value === '') {
-      const clear = root.locator('button').nth(1);
+      const clear = buttons.last();
       if (await clear.isVisible().catch(() => false)) await clear.click();
       return;
     }
@@ -406,7 +408,7 @@ export class V9Driver implements Driver {
       if (!surname) throw new Error(`${id}: a person lookup needs the surname: supply lastName or fullName beside ssn`);
       await this.page.locator(`#${css(id)}_name`).fill(String(surname));
     }
-    await root.locator('button').first().click();
+    await buttons.first().click();
     this.lastActivity = Date.now();
     // Found: the key input turns read-only or is replaced by the result; not found: an error is shown and the stored
     // check reports the binding. Either way, wait for the answer.
