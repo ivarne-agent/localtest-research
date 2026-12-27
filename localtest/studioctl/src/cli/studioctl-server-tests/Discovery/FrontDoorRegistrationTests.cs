@@ -74,6 +74,43 @@ public sealed class FrontDoorRegistrationTests
     }
 
     [Fact]
+    public async Task DoesNotRetryARejectedRegistrationUntilTheAppRestarts()
+    {
+        // 422: the app's own artefacts (test data with errors) make the provisioning impossible; studioctl run stops the
+        // app, and registering it again every refresh would only repeat the provisioning.
+        var frontDoor = new FakeFrontDoor { PutStatus = HttpStatusCode.UnprocessableEntity };
+        var registration = Registration(frontDoor, enabled: true);
+
+        await Reconcile(registration, [App("ttd/frontend-test", 5005, processId: 1)]);
+        await Reconcile(registration, [App("ttd/frontend-test", 5005, processId: 1)]);
+        await Reconcile(registration, [App("ttd/frontend-test", 5005, processId: 1)]);
+        Assert.Single(frontDoor.Calls, call => call.StartsWith("PUT ", StringComparison.Ordinal));
+        Assert.True(registration.Settled(App("ttd/frontend-test", 5005, processId: 1)));
+
+        await Reconcile(registration, [App("ttd/frontend-test", 5005, processId: 2)]);
+        Assert.Equal(2, frontDoor.Calls.Count(call => call.StartsWith("PUT ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ARejectionsErrorsAreLoggedOnePerLine()
+    {
+        var logged = FrontDoorRegistration.RejectedErrors(
+            """{"title":"Provisioning rejected","detail":"ttd/app cannot be provisioned","errors":["person userId 1: bad ssn","organisation partyId 2: bad number"]}"""
+        );
+
+        Assert.Equal(
+            string.Join(
+                Environment.NewLine,
+                "ttd/app cannot be provisioned",
+                "- person userId 1: bad ssn",
+                "- organisation partyId 2: bad number"
+            ),
+            logged
+        );
+        Assert.Null(FrontDoorRegistration.RejectedErrors("not json"));
+    }
+
+    [Fact]
     public async Task RegistersAnAppAgainWhenTheFrontDoorNoLongerListsIt()
     {
         var frontDoor = new FakeFrontDoor();
@@ -386,7 +423,11 @@ public sealed class FrontDoorRegistrationTests
                         .ToArray();
                     return new HttpResponseMessage(GetStatus) { Content = JsonContent.Create(listed) };
                 }
-                if (request.Method == HttpMethod.Put && PutStatus == HttpStatusCode.OK)
+                // The front door keeps the route of a rejected provisioning (422), as of a successful one.
+                if (
+                    request.Method == HttpMethod.Put
+                    && PutStatus is HttpStatusCode.OK or HttpStatusCode.UnprocessableEntity
+                )
                 {
                     var url = JsonElement.Parse(body).GetProperty("url").GetString();
                     Apps.RemoveAll(entry => entry.StartsWith(appId + " ", StringComparison.Ordinal));

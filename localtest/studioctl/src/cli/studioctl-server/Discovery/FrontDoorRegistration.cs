@@ -76,7 +76,8 @@ internal sealed class FrontDoorRegistration
     /// Starts bringing the front door in line with the discovered apps, without waiting for it. An app is registered
     /// when it is new, came back on another port or as another process or container (it may have changed, and the
     /// registration provisions it from its API again), or when the front door no longer lists it, as after the
-    /// localtest container lost its data. A failed registration is retried on the next refresh. An app that is gone is
+    /// localtest container lost its data. A failed registration is retried on the next refresh; a rejected one (the app's
+    /// own artefacts make the provisioning impossible, such as test data with errors) is not, until the app restarts. An app that is gone is
     /// deregistered. Only apps this server registered are deregistered, so a registration left from an earlier session
     /// is not deprovisioned. An app with a call in flight is left to it and looked at again on a later refresh.
     /// </summary>
@@ -195,7 +196,7 @@ internal sealed class FrontDoorRegistration
                 state.Attempted = wanted;
                 if (outcome is not Outcome.Failed)
                     state.Registered = wanted;
-                state.Retry = outcome is not Outcome.Registered;
+                state.Retry = outcome is Outcome.Failed or Outcome.Partial;
                 state.Work = null;
             }
         }
@@ -345,6 +346,20 @@ internal sealed class FrontDoorRegistration
                     );
                 return Outcome.Registered;
             }
+            if (response.StatusCode == System.Net.HttpStatusCode.UnprocessableEntity)
+            {
+                // The app's own artefacts make the provisioning impossible: registering again changes nothing until the
+                // app is fixed and restarted. studioctl run prints the errors and stops the app; the front door's app
+                // route answers them for an app started by hand.
+                if (_logger.IsEnabled(LogLevel.Error))
+                    _logger.LogError(
+                        "The localtest-v2 front door rejected {AppId} at {Url}: {Errors}; not registering it again until the app restarts",
+                        appId,
+                        url,
+                        RejectedErrors(raw) ?? body
+                    );
+                return Outcome.Rejected;
+            }
             if (_logger.IsEnabled(LogLevel.Warning))
                 _logger.LogWarning(
                     "Registering {AppId} with the localtest-v2 front door at {Url} answered {StatusCode}: {Result}; retrying on the next refresh",
@@ -394,6 +409,31 @@ internal sealed class FrontDoorRegistration
         }
     }
 
+    /// <summary>The rejection's <c>detail</c> and <c>errors</c> on separate lines, or null when the body has neither.</summary>
+    internal static string? RejectedErrors(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
+            var detail =
+                root.TryGetProperty("detail", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+            var errors =
+                root.TryGetProperty("errors", out var e) && e.ValueKind == JsonValueKind.Array
+                    ? e.EnumerateArray().Select(static error => "- " + error.ToString()).ToArray()
+                    : [];
+            return detail is null && errors.Length == 0
+                ? null
+                : string.Join(Environment.NewLine, new[] { detail ?? "" }.Concat(errors));
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private async Task Deregister(HttpClient client, Uri platform, string appId, CancellationToken cancellationToken)
     {
         var endpoint = new Uri(platform, AppPathPrefix + appId);
@@ -439,6 +479,9 @@ internal sealed class FrontDoorRegistration
 
         /// <summary>Registered, but a step to repeat failed (Dialogporten's sync).</summary>
         Partial,
+
+        /// <summary>Routed, but the provisioning was rejected (422): not retried until the app restarts.</summary>
+        Rejected,
     }
 
     private sealed record Registered(Uri Url, string Instance);
@@ -451,7 +494,7 @@ internal sealed class FrontDoorRegistration
         /// <summary>What the last registration asked for, whatever its outcome.</summary>
         public Registered? Attempted { get; set; }
 
-        /// <summary>Whether to register the app again on the next refresh: the last registration failed or was partial.</summary>
+        /// <summary>Whether to register the app again on the next refresh: the last registration failed or was partial (not rejected).</summary>
         public bool Retry { get; set; }
 
         /// <summary>The registration or removal in flight, if any.</summary>

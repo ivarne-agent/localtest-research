@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -23,6 +25,7 @@ import (
 	"altinn.studio/studioctl/internal/config"
 	"altinn.studio/studioctl/internal/envtopology"
 	"altinn.studio/studioctl/internal/localtestv2"
+	"altinn.studio/studioctl/internal/localtestv2/frontdoor"
 	"altinn.studio/studioctl/internal/ui"
 )
 
@@ -236,5 +239,132 @@ func TestStoppingTheLastAppRemovesTheFrontendDevServerRoute(t *testing.T) {
 		if got := deletes.Load(); got != want {
 			t.Errorf("running %v: %d route deletions, want %d", running, got, want)
 		}
+	}
+}
+
+// frontDoorAnswering serves GET localtest/api/apps with ttd/test-app's provisioning in the given state at since+1s.
+func frontDoorAnswering(t *testing.T, since time.Time, state string) envtopology.Local {
+	t.Helper()
+	frontDoor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if _, err := fmt.Fprintf(w,
+			`[{"org":"ttd","app":"test-app","url":"http://host.docker.internal:5005",`+
+				`"provisioning":{"state":%q,"at":%q,"error":"the test data of ttd/test-app has 1 error(s)",`+
+				`"errors":["person userId 7001 (partyId 570001, ssn 01039012345): ssn is not valid"]}}]`,
+			state, since.Add(time.Second).UTC().Format(time.RFC3339Nano),
+		); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(frontDoor.Close)
+	host, port, err := net.SplitHostPort(frontDoor.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return envtopology.NewLocalAt(host, port)
+}
+
+func localtestV2Config(t *testing.T) *config.Config {
+	t.Helper()
+	cfg := &config.Config{Home: t.TempDir(), DataDir: t.TempDir(), Version: config.NewVersion("test-version")}
+	if err := localtestv2.WriteState(cfg, localtestv2.State{CertificateDir: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+// A rejected provisioning (test data with errors) ends the wait at once with the errors, not at the timeout.
+func TestARejectedProvisioningEndsTheWaitAtOnceWithItsErrors(t *testing.T) {
+	t.Parallel()
+	cfg := localtestV2Config(t)
+	since := time.Now()
+	topology := frontDoorAnswering(t, since, "rejected")
+
+	start := time.Now()
+	err := waitForFrontDoorRegistration(
+		t.Context(), cfg, localtestV2Containers(true), topology, "ttd/test-app", "http://host.docker.internal:5005",
+		since, time.Minute,
+	)
+	if _, ok := errors.AsType[*frontdoor.RejectedError](err); !ok {
+		t.Fatalf("err = %v, want a *frontdoor.RejectedError", err)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatalf("the wait took %s", time.Since(start))
+	}
+	want := "the localtest-v2 front door rejected ttd/test-app: the test data of ttd/test-app has 1 error(s)\n" +
+		"  - person userId 7001 (partyId 570001, ssn 01039012345): ssn is not valid"
+	if err.Error() != want {
+		t.Fatalf("err =\n%s\nwant\n%s", err, want)
+	}
+}
+
+// While studioctl-server waits, the run's monitor reads the front door: a rejection stops the wait, a failure is what
+// a timeout reports instead of the Storage probe.
+func TestTheRunsMonitorReportsTheFrontDoorsRejectionAndExplainsATimeoutByItsFailure(t *testing.T) {
+	t.Parallel()
+	cfg := localtestV2Config(t)
+	since := time.Now()
+	ok := func(context.Context) error { return nil }
+
+	watch := watchFrontDoor(
+		t.Context(),
+		cfg,
+		localtestV2Containers(true),
+		frontDoorAnswering(t, since, "rejected"),
+		"ttd/test-app",
+		since,
+	)
+	var rejected *frontdoor.RejectedError
+	if err := watch.monitor(ok)(t.Context()); !errors.As(err, &rejected) || len(rejected.Errors) != 1 {
+		t.Fatalf("monitor = %v, want the rejection", err)
+	}
+
+	watch = watchFrontDoor(
+		t.Context(),
+		cfg,
+		localtestV2Containers(true),
+		frontDoorAnswering(t, since, "failed"),
+		"ttd/test-app",
+		since,
+	)
+	if err := watch.monitor(ok)(t.Context()); err != nil {
+		t.Fatalf("monitor on a failure = %v, want nil (a retry may cure it)", err)
+	}
+	timeout := fmt.Errorf(
+		"%w: endpoint was discovered, but Localtest Storage did not return metadata",
+		errAppStartupTimedOut,
+	)
+	got := watch.explain(timeout)
+	if !errors.Is(got, errAppStartupTimedOut) || strings.Contains(got.Error(), "Storage") ||
+		!strings.Contains(
+			got.Error(),
+			"could not provision ttd/test-app: the test data of ttd/test-app has 1 error(s)",
+		) {
+		t.Fatalf("explain = %v", got)
+	}
+
+	if watchFrontDoor(t.Context(), cfg, localtestV2Containers(false), topologyUnused(), "ttd/test-app", since) != nil {
+		t.Fatal("a watch without localtest-v2")
+	}
+}
+
+func topologyUnused() envtopology.Local { return envtopology.NewLocalAt("127.0.0.1", "1") }
+
+func TestARejectionNamesTheTestDataFile(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "App", "wwwroot", "testData.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := withTestDataFile(
+		fmt.Errorf("register: %w", &frontdoor.RejectedError{AppID: "ttd/a", Summary: "s", Errors: []string{"e"}}),
+		root,
+	)
+	if !strings.Contains(err.Error(), "\n  file: "+path+"\n  - e") {
+		t.Fatalf("err = %q", err)
 	}
 }

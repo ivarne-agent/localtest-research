@@ -29,6 +29,8 @@ const (
 	clockSlack = time.Second
 
 	provisioningSucceeded = "succeeded"
+	provisioningRejected  = "rejected"
+	provisioningFailed    = "failed"
 )
 
 var (
@@ -51,11 +53,54 @@ type App struct {
 	URL          string        `json:"url"`
 }
 
-// Provisioning is the result of the front door's last provisioning of an app.
+// Provisioning is the result of the front door's last provisioning of an app: state "succeeded", "failed" (the platform
+// failed; registering again may cure it) or "rejected" (the app's own artefacts, such as test data with errors, make it
+// impossible; Errors lists every error).
 type Provisioning struct {
-	At    time.Time `json:"at"`
-	State string    `json:"state"`
-	Error string    `json:"error"`
+	At     time.Time `json:"at"`
+	State  string    `json:"state"`
+	Error  string    `json:"error"`
+	Errors []string  `json:"errors"`
+}
+
+// RejectedError is a provisioning the front door rejected: the app cannot run against the stack until it is fixed (the
+// owner's decision of 2026-12-27: "Errors in testData.json should make the app registration fail and the app should
+// stop with an obvious error"). Its text is the summary, the test data file when TestDataFile is set, and every error.
+type RejectedError struct {
+	AppID        string
+	Summary      string
+	TestDataFile string
+	Errors       []string
+}
+
+func (e *RejectedError) Error() string {
+	var b strings.Builder
+	b.WriteString("the localtest-v2 front door rejected " + e.AppID + ": " + e.Summary)
+	if e.TestDataFile != "" {
+		b.WriteString("\n  file: " + e.TestDataFile)
+	}
+	for _, err := range e.Errors {
+		b.WriteString("\n  - " + err)
+	}
+	return b.String()
+}
+
+// Rejected returns the rejection of org/app's provisioning at or after since, if the front door lists one, and the last
+// failure's error text at or after since ("" without one): what an app run reports instead of waiting for a timeout.
+func Rejected(apps []App, org, app string, since time.Time) (*RejectedError, string) {
+	for _, entry := range apps {
+		p := entry.Provisioning
+		if entry.Org != org || entry.App != app || p == nil || p.At.Before(since.Add(-clockSlack)) {
+			continue
+		}
+		switch p.State {
+		case provisioningRejected:
+			return &RejectedError{AppID: org + "/" + app, Summary: p.Error, TestDataFile: "", Errors: p.Errors}, ""
+		case provisioningFailed:
+			return nil, p.Error
+		}
+	}
+	return nil, ""
 }
 
 // Client calls the front door on the public origin.
@@ -84,13 +129,17 @@ func (c *Client) Apps(ctx context.Context) ([]App, error) {
 }
 
 // WaitForApp polls the registrations until the front door lists org/app at url with a provisioning that succeeded at
-// or after since. It returns when ctx ends with ctx's error joined with what the front door last had, as the error's
-// text: "not registered", "registered at <url>", "provisioning failed: <error>", or why the front door did not answer.
+// or after since. A provisioning rejected at or after since returns its *RejectedError at once. Otherwise it returns
+// when ctx ends with ctx's error joined with what the front door last had, as the error's text: "not registered",
+// "registered at <url>", "provisioning failed: <error>", or why the front door did not answer.
 func (c *Client) WaitForApp(ctx context.Context, org, app, url string, since time.Time) error {
 	var last error
 	for {
 		apps, err := c.Apps(ctx)
 		if err == nil {
+			if rejected, _ := Rejected(apps, org, app, since); rejected != nil {
+				return rejected
+			}
 			var done bool
 			done, err = registered(apps, org, app, url, since.Add(-clockSlack))
 			if done {

@@ -443,9 +443,9 @@ func (c *RunCommand) runTarget(
 	}
 	switch flags.mode {
 	case runModeProcess:
-		return c.runDotnet(ctx, target, dotnetArgs, topology, flags)
+		return withTestDataFile(c.runDotnet(ctx, target, dotnetArgs, topology, flags), target.Detection.AppRoot)
 	case runModeContainer:
-		return c.runDocker(ctx, target, dotnetArgs, topology, flags)
+		return withTestDataFile(c.runDocker(ctx, target, dotnetArgs, topology, flags), target.Detection.AppRoot)
 	default:
 		return fmt.Errorf("%w: %s", ErrUnsupportedRuntime, flags.mode)
 	}
@@ -950,9 +950,18 @@ func (c *RunCommand) registerPortAndWaitForApp(
 
 	since := time.Now()
 	client := studioctlserver.NewClient(c.cfg)
-	baseURL, err := registerPortAppWithStartupMonitor(ctx, client, appID, port, runInfo, monitor, startupTimeout)
+	watch := watchFrontDoor(ctx, c.cfg, c.containerClient, topology, appID, since)
+	baseURL, err := registerPortAppWithStartupMonitor(
+		ctx,
+		client,
+		appID,
+		port,
+		runInfo,
+		watch.monitor(monitor),
+		startupTimeout,
+	)
 	if err != nil {
-		return "", err
+		return "", watch.explain(err)
 	}
 
 	want, err := hostAppURL(baseURL)
@@ -1036,9 +1045,12 @@ func (c *RunCommand) registerContainerAndWaitForApp(
 
 	since := time.Now()
 	client := studioctlserver.NewClient(c.cfg)
-	baseURL, err := registerPortAppWithStartupMonitor(ctx, client, appID, hostPort, runInfo, monitor, startupTimeout)
+	watch := watchFrontDoor(ctx, c.cfg, c.containerClient, topology, appID, since)
+	baseURL, err := registerPortAppWithStartupMonitor(
+		ctx, client, appID, hostPort, runInfo, watch.monitor(monitor), startupTimeout,
+	)
 	if err != nil {
-		return "", err
+		return "", watch.explain(err)
 	}
 
 	if err := waitForFrontDoorRegistration(
@@ -1072,17 +1084,18 @@ func (c *RunCommand) registerProcessAndWaitForApp(
 
 	since := time.Now()
 	client := studioctlserver.NewClient(c.cfg)
+	watch := watchFrontDoor(ctx, c.cfg, c.containerClient, topology, appID, since)
 	baseURL, err := registerProcessAppWithStartupMonitor(
 		ctx,
 		client,
 		appID,
 		processID,
 		runInfo,
-		monitor,
+		watch.monitor(monitor),
 		startupTimeout,
 	)
 	if err != nil {
-		return "", err
+		return "", watch.explain(err)
 	}
 
 	want, err := hostAppURL(baseURL)

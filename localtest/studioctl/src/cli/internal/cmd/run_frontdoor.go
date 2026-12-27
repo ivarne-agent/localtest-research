@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -131,9 +133,12 @@ func waitForFrontDoorRegistration(
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	err := frontdoor.NewClient(topology.LocaltestURL()).WaitForApp(waitCtx, org, app, want, since)
+	var rejected *frontdoor.RejectedError
 	switch {
 	case err == nil:
 		return nil
+	case errors.As(err, &rejected):
+		return rejected
 	case ctx.Err() != nil:
 		return fmt.Errorf("wait for the front door: %w", ctx.Err())
 	case errors.Is(err, frontdoor.ErrUnreachable):
@@ -198,4 +203,102 @@ func removeFrontendDevServerRouteBestEffort(
 	if err := frontdoor.NewClient(v2.Topology().LocaltestURL()).DeleteFrontendDevServer(cleanupCtx); err != nil {
 		out.Verbosef("failed to remove the frontend dev server route: %v", err)
 	}
+}
+
+// frontDoorPollInterval is how often an app run asks the front door about the app's provisioning while it waits.
+const frontDoorPollInterval = time.Second
+
+// frontDoorWatch follows the front door's provisioning of an app while a run waits for it to start, against a running
+// localtest-v2 only: a rejected provisioning (test data with errors) ends the wait at once with the errors, and a failed
+// one is what a timeout reports, instead of the Storage probe that studioctl-server waits for.
+type frontDoorWatch struct {
+	lastPoll   time.Time
+	since      time.Time
+	client     *frontdoor.Client
+	org        string
+	app        string
+	lastFailed string
+}
+
+// watchFrontDoor returns the watch for appID's provisioning since since, or nil when localtest-v2 does not run.
+func watchFrontDoor(
+	ctx context.Context,
+	cfg *config.Config,
+	containers localtestv2.ContainerClientFunc,
+	topology envtopology.Local,
+	appID string,
+	since time.Time,
+) *frontDoorWatch {
+	if cfg == nil {
+		return nil
+	}
+	if v2, err := findLocaltestV2(ctx, cfg, containers); err != nil || !v2.Running {
+		return nil
+	}
+	org, app, _ := strings.Cut(appID, "/")
+	return &frontDoorWatch{
+		client:     frontdoor.NewClient(topology.LocaltestURL()),
+		org:        org,
+		app:        app,
+		since:      since,
+		lastPoll:   time.Time{},
+		lastFailed: "",
+	}
+}
+
+// monitor wraps the app's readiness monitor: the app's own state first, then the front door, at most once a
+// frontDoorPollInterval. A front door that does not answer is left to the wait's own messages.
+func (w *frontDoorWatch) monitor(inner readinessMonitor) readinessMonitor {
+	if w == nil {
+		return inner
+	}
+	return func(ctx context.Context) error {
+		if err := inner(ctx); err != nil {
+			return err
+		}
+		if time.Since(w.lastPoll) < frontDoorPollInterval {
+			return nil
+		}
+		w.lastPoll = time.Now()
+		apps, err := w.client.Apps(ctx)
+		if err != nil {
+			return nil //nolint:nilerr // The front door's silence is the wait's to report.
+		}
+		rejected, failed := frontdoor.Rejected(apps, w.org, w.app, w.since)
+		if rejected != nil {
+			return rejected //nolint:wrapcheck // The rejection says everything; the run prints it as it is.
+		}
+		if failed != "" {
+			w.lastFailed = failed
+		}
+		return nil
+	}
+}
+
+// explain replaces a startup timeout's message with the front door's last failed provisioning of the app, when it had
+// one: that is why the app did not become ready, not the Storage metadata studioctl-server waited for.
+func (w *frontDoorWatch) explain(err error) error {
+	if w == nil || err == nil || w.lastFailed == "" || !errors.Is(err, errAppStartupTimedOut) {
+		return err
+	}
+	return fmt.Errorf(
+		"%w: the localtest-v2 front door could not provision %s/%s: %s",
+		errAppStartupTimedOut, w.org, w.app, w.lastFailed,
+	)
+}
+
+// withTestDataFile returns a rejection on its own (it says everything), naming the app's test data file when the app
+// has one; any other error as it is.
+func withTestDataFile(err error, appRoot string) error {
+	var rejected *frontdoor.RejectedError
+	if !errors.As(err, &rejected) {
+		return err
+	}
+	if rejected.TestDataFile == "" {
+		path := filepath.Join(appRoot, "App", "wwwroot", "testData.json")
+		if _, statErr := os.Stat(path); statErr == nil {
+			rejected.TestDataFile = path
+		}
+	}
+	return rejected
 }
