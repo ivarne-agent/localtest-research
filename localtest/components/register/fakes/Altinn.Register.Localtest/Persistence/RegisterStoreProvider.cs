@@ -29,8 +29,9 @@ public sealed class RegisterStoreProvider
     private readonly SemaphoreSlim _lock = new(1, 1);
 
     /// <summary>
-    /// Every person and organisation number this Register has served since it started, with the party it was then:
-    /// Access Management keeps the parties it imported and refuses a number under another party (task 76).
+    /// Every identifier (<see cref="TestDataValidator.Identifiers(TestPerson)"/>) this Register has served since it
+    /// started, with the party it was then: Access Management keeps the parties it imported and refuses an identifier
+    /// under another party (task 76).
     /// </summary>
     private readonly Dictionary<string, ServedParty> _served = new(StringComparer.Ordinal);
 
@@ -155,38 +156,26 @@ public sealed class RegisterStoreProvider
     }
 
     /// <summary>
-    /// A number of the file this Register served under another party since it started, from an app (the seed and the
+    /// An identifier of the file this Register served under another party since it started, from an app (the seed and the
     /// service owners are <see cref="TestDataValidator"/>'s): Access Management imported that party and keeps it, and
-    /// its import refuses the number under another party, taking the app's users with it.
+    /// its import refuses the identifier under another party, taking the app's users with it.
     /// </summary>
     private IEnumerable<string> ServedElsewhere(TestDataFile data, string source)
     {
-        foreach (var person in data.Persons.Where(p => !string.IsNullOrEmpty(p.Ssn)))
+        var entries = data.Persons.Select(p => (Entry: TestDataValidator.Describe(p), Uuid: TestDataValidator.Uuid(p.PartyUuid, p.PartyId), Keys: TestDataValidator.Identifiers(p)))
+            .Concat(data.Orgs.Select(o => (Entry: TestDataValidator.Describe(o), Uuid: TestDataValidator.Uuid(o.PartyUuid, o.PartyId), Keys: TestDataValidator.Identifiers(o))));
+        foreach (var (entry, uuid, keys) in entries)
         {
-            if (Clash($"ssn {person.Ssn}", person.PartyId, person.PartyUuid) is { } served)
+            foreach (var key in keys)
             {
-                yield return Message(TestDataValidator.Describe(person), served);
+                if (_served.TryGetValue(key, out var served) && served.Source is not SeedSource and not ServiceOwnerSource && served.Uuid != uuid)
+                {
+                    yield return $"{entry}: this register served {key} as party {served.PartyId} (partyUuid {served.Uuid}) for {(served.Source == source ? "this app's earlier registration" : served.Source)}, "
+                        + "and Access Management keeps the party it imported then and refuses the identifier under another party, so the app's users would get no roles. "
+                        + $"Give the entry partyId {served.PartyId} and partyUuid {served.Uuid} again, or reset the stack (studioctl env reset -r localtest-v2, or the Aspire dashboard's reset command) to start afresh";
+                }
             }
         }
-
-        foreach (var org in data.Orgs)
-        {
-            if (Clash($"orgNumber {org.OrgNumber}", org.PartyId, org.PartyUuid) is { } served)
-            {
-                yield return Message(TestDataValidator.Describe(org), served);
-            }
-        }
-
-        ServedParty? Clash(string key, int partyId, Guid? partyUuid)
-            => _served.TryGetValue(key, out var served) && served.Source is not SeedSource and not ServiceOwnerSource
-                && served.Uuid != TestDataValidator.Uuid(partyUuid, partyId)
-                    ? served
-                    : null;
-
-        string Message(string entry, ServedParty served)
-            => $"{entry}: this register served the number as party {served.PartyId} (partyUuid {served.Uuid}) for {(served.Source == source ? "this app's earlier registration" : served.Source)}, "
-                + "and Access Management keeps the party it imported then and refuses the number under another party, so the app's users would get no roles. "
-                + $"Give the entry partyId {served.PartyId} and partyUuid {served.Uuid} again, or reset the stack (studioctl env reset -r localtest-v2, or the Aspire dashboard's reset command) to start afresh";
     }
 
     private TestDataFile LoadSeed()
@@ -227,12 +216,13 @@ public sealed class RegisterStoreProvider
         var sources = withData.Select(a => (Source(a.Org, a.App), a.Data!)).ToList();
         if (!appsOnly)
         {
-            sources.Insert(0, (SeedSource, _seed));
+            // The seed last: an app's entry for a seed party (same identifiers and UUID, validated) replaces the seed's.
+            sources.Add((SeedSource, _seed));
         }
 
         var conflicts = new List<string>();
         var merged = TestDataMerger.Merge(sources, conflicts);
-        foreach (var conflict in conflicts)
+        foreach (var conflict in conflicts.Where(c => !c.StartsWith(SeedSource + ":", StringComparison.Ordinal)))
         {
             // The files were validated against each other and the seed; a conflict here is a bug in the validation.
             _logger.LogError("Test data conflict after validation: {Conflict}", conflict);
@@ -254,17 +244,23 @@ public sealed class RegisterStoreProvider
         return store;
     }
 
-    /// <summary>Records the numbers of <paramref name="data"/> not recorded yet, with their party and where they came from.</summary>
+    /// <summary>Records the identifiers of <paramref name="data"/> not recorded yet, with their party and where they came from.</summary>
     private void Serve(TestDataFile data, string source)
     {
-        foreach (var person in data.Persons.Where(p => !string.IsNullOrEmpty(p.Ssn)))
+        foreach (var person in data.Persons)
         {
-            _served.TryAdd($"ssn {person.Ssn}", new ServedParty(person.PartyId, TestDataValidator.Uuid(person.PartyUuid, person.PartyId), source));
+            foreach (var key in TestDataValidator.Identifiers(person))
+            {
+                _served.TryAdd(key, new ServedParty(person.PartyId, TestDataValidator.Uuid(person.PartyUuid, person.PartyId), source));
+            }
         }
 
         foreach (var org in data.Orgs)
         {
-            _served.TryAdd($"orgNumber {org.OrgNumber}", new ServedParty(org.PartyId, TestDataValidator.Uuid(org.PartyUuid, org.PartyId), source));
+            foreach (var key in TestDataValidator.Identifiers(org))
+            {
+                _served.TryAdd(key, new ServedParty(org.PartyId, TestDataValidator.Uuid(org.PartyUuid, org.PartyId), source));
+            }
         }
     }
 

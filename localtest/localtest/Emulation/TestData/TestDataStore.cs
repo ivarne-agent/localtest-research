@@ -10,7 +10,7 @@ namespace Localtest.Emulated;
 /// The minimal mode's test data: the seed (<c>testData.json</c>, a copy of the Register component's, embedded) plus
 /// every registered app's <c>testData.json</c>, merged with the rules of <c>localtest/testdata/README.md</c> by
 /// <see cref="TestDataMerger"/> (a copy of the Register fake's): when every registered app has test data only the apps'
-/// data is loaded, otherwise the apps' data is added to the seed. Either way every service owner the front door knows
+/// data is loaded, otherwise the apps' data is added to the seed (an app's entry for a seed party replaces the seed's). Either way every service owner the front door knows
 /// (<see cref="ServiceOwnerList"/>, the CDN's organisation list) is an organisation too, as in the Register fake. Readers
 /// take <see cref="Current"/> once per request; a registration, or the service owners' arrival, swaps the whole snapshot.
 /// </summary>
@@ -114,13 +114,14 @@ public sealed class TestDataStore
         IEnumerable<(string Source, TestDataFile Data)> sources = withData.Select(a => ($"app {a.Key}", a.Value!));
         if (!appsOnly)
         {
-            sources = sources.Prepend(("seed", _seed));
+            // The seed last: an app's entry for a seed party (same identifiers and UUID, validated) replaces the seed's.
+            sources = sources.Append(("seed", _seed));
         }
 
         var conflicts = new List<string>();
         var merged = TestDataMerger.Merge(sources, conflicts);
         ServiceOwnerList.AddTo(merged, _seed, _serviceOwners?.Known ?? []);
-        foreach (var conflict in conflicts)
+        foreach (var conflict in conflicts.Where(c => !c.StartsWith("seed:", StringComparison.Ordinal)))
         {
             // The files were validated against each other and the seed; a conflict here is a bug in the validation.
             _logger.LogError("Test data conflict after validation: {Conflict}", conflict);

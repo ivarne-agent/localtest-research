@@ -9,12 +9,14 @@ namespace Altinn.Register.Localtest.TestData;
 /// anything that would make the stack drop, skip or change an entry, or that a service could not import, so that the
 /// app's users would not work as the file says; each message names the entry (user id, party id, number), what is
 /// wrong and what to do. Documented leniency that loses nothing is not an error: a missing <c>unitType</c> (defaulted),
-/// <c>null</c> for an optional field or list, unknown properties, an identical duplicate entry.
+/// <c>null</c> for an optional field or list, unknown properties, an identical duplicate entry, a seed party (same
+/// identifiers and UUID) with other field values, which the app's entry then replaces.
 /// </summary>
 /// <remarks>
-/// The rules do not depend on which other apps are registered, with or without test data: an entry that shares an
-/// identifier with the seed must be the seed's entry, a key must name a party of the same file or a service owner, and
-/// a service owner's organisation keeps the identity the stack gives it. Only an identifier another registered app
+/// The rules do not depend on which other apps are registered, with or without test data: an identifier of the seed keeps
+/// the seed's party (Access Management keeps unique party ids, user ids, user names and numbers per party UUID, and holds
+/// the seed's), a key must name a party of the same file or a service owner, and a service owner's organisation keeps
+/// the identity the stack gives it. Only an identifier another registered app
 /// already uses depends on the order of registration (the first app wins; the second is refused).
 /// Byte-identical copy in the localtest app (<c>localtest/localtest/Emulation/TestData/</c>, its minimal mode), like
 /// <c>TestDataFile.cs</c>; a test there fails when the copies differ.
@@ -64,6 +66,7 @@ public static class TestDataValidator
         var userIds = new Dictionary<int, string>();
         var ssns = new Dictionary<string, string>(StringComparer.Ordinal);
         var emails = new Dictionary<string, string>(StringComparer.Ordinal);
+        var userNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var orgNumbers = new Dictionary<string, string>(StringComparer.Ordinal);
         var uuids = new Dictionary<Guid, string>();
 
@@ -108,6 +111,11 @@ public static class TestDataValidator
             else if (person.PartyId >= 1)
             {
                 Unique(uuids, Uuid(person.PartyUuid, person.PartyId), "partyUuid", entry);
+            }
+
+            if (!string.IsNullOrWhiteSpace(person.UserName))
+            {
+                Unique(userNames, person.UserName.Trim().ToLowerInvariant(), "userName", entry);
             }
 
             if (string.IsNullOrEmpty(person.Ssn))
@@ -277,11 +285,10 @@ public static class TestDataValidator
             return errors;
         }
 
-        // The seed: an entry with a seed identifier is the seed's entry. Services keep the seed's parties (Access Management
-        // imports them at start and refuses the same number under another party), and the seed is loaded beside apps
-        // without test data, where a differing entry would lose to it.
-        CompareWith(errors, persons, orgs, seed, $"the seed's", "The seed is loaded beside apps without test data and the stack's services keep its parties (Access Management imports them at start), "
-            + $"so an entry with a seed identifier must be the seed's entry: copy it from {SeedPath}, or give this entry identifiers the seed does not use");
+        // The seed: Access Management imported its parties at start and keeps them, so an identifier of the seed keeps the
+        // seed's party. The app's entry may differ in other fields; it is then served in place of the seed's.
+        CompareIdentities(errors, persons, orgs, seed, "Access Management imported the seed's parties at start and keeps them; it refuses an identifier of one under another party, "
+            + $"and the app's users would get no roles. Give the entry the seed's partyId and partyUuid (copy it from {SeedPath}), or identifiers the seed does not use");
 
         // The service owners the stack adds as organisations, with the identity it gives them.
         var seedNumbers = seed.Orgs.Select(o => o.OrgNumber).ToHashSet(StringComparer.Ordinal);
@@ -367,6 +374,96 @@ public static class TestDataValidator
 
     public static string Describe(TestOrg org)
         => $"organisation partyId {org.PartyId} (orgNumber {org.OrgNumber}){(string.IsNullOrWhiteSpace(org.Name) ? "" : " " + org.Name)}";
+
+    /// <summary>
+    /// The identifiers Access Management keeps unique across its parties (its entity table's unique indexes: party id,
+    /// user id, user name, organisation number, national identity number, e-mail of a self-identified user), as
+    /// <c>key value</c> strings. An identifier it holds under one party UUID cannot come back under another: its Register
+    /// import refuses the whole batch (task 76).
+    /// </summary>
+    public static IEnumerable<string> Identifiers(TestPerson person)
+    {
+        yield return $"partyId {person.PartyId}";
+        yield return $"userId {person.UserId}";
+        if (!string.IsNullOrWhiteSpace(person.UserName))
+        {
+            yield return $"userName {person.UserName.Trim().ToLowerInvariant()}";
+        }
+
+        if (!string.IsNullOrEmpty(person.Ssn))
+        {
+            yield return $"ssn {person.Ssn}";
+        }
+        else if (!string.IsNullOrWhiteSpace(person.Email))
+        {
+            yield return $"e-mail {person.Email.Trim().ToLowerInvariant()}";
+        }
+    }
+
+    /// <inheritdoc cref="Identifiers(TestPerson)"/>
+    public static IEnumerable<string> Identifiers(TestOrg org)
+    {
+        yield return $"partyId {org.PartyId}";
+        yield return $"orgNumber {org.OrgNumber}";
+    }
+
+    /// <summary>
+    /// Against the seed: every identifier the entry shares with a seed entry keeps the seed's party (its UUID), and a
+    /// seed party's UUID keeps its party id. Other fields may differ: the app's entry is then the one the stack serves
+    /// while the app is registered, in place of the seed's.
+    /// </summary>
+    private static void CompareIdentities(List<string> errors, IReadOnlyList<TestPerson> persons, IReadOnlyList<TestOrg> orgs, TestDataFile seed, string advice)
+    {
+        var known = new Dictionary<string, (Guid Uuid, int PartyId, string Entry)>(StringComparer.Ordinal);
+        var knownUuids = new Dictionary<Guid, (int PartyId, bool Person, string Entry)>();
+        foreach (var person in seed.Persons)
+        {
+            var uuid = Uuid(person.PartyUuid, person.PartyId);
+            foreach (var key in Identifiers(person))
+            {
+                known.TryAdd(key, (uuid, person.PartyId, Describe(person)));
+            }
+
+            knownUuids.TryAdd(uuid, (person.PartyId, true, Describe(person)));
+        }
+
+        foreach (var org in seed.Orgs)
+        {
+            var uuid = Uuid(org.PartyUuid, org.PartyId);
+            foreach (var key in Identifiers(org))
+            {
+                known.TryAdd(key, (uuid, org.PartyId, Describe(org)));
+            }
+
+            knownUuids.TryAdd(uuid, (org.PartyId, false, Describe(org)));
+        }
+
+        void Check(string entry, Guid uuid, int partyId, bool isPerson, IEnumerable<string> keys)
+        {
+            var clashes = keys.Where(key => known.TryGetValue(key, out var k) && k.Uuid != uuid).GroupBy(key => known[key].Entry).ToList();
+            foreach (var clash in clashes)
+            {
+                var k = known[clash.First()];
+                errors.Add($"{entry}: {string.Join(" and ", clash)} {(clash.Count() == 1 ? "is" : "are")} the seed's {k.Entry}, which is party {k.PartyId} with partyUuid {k.Uuid}; "
+                    + $"here it is party {partyId} with partyUuid {uuid}. {advice}");
+            }
+
+            if (knownUuids.TryGetValue(uuid, out var same) && (same.PartyId != partyId || same.Person != isPerson) && clashes.Count == 0)
+            {
+                errors.Add($"{entry}: partyUuid {uuid} is the seed's {same.Entry}. {advice}");
+            }
+        }
+
+        foreach (var person in persons)
+        {
+            Check(Describe(person), Uuid(person.PartyUuid, person.PartyId), person.PartyId, true, Identifiers(person));
+        }
+
+        foreach (var org in orgs)
+        {
+            Check(Describe(org), Uuid(org.PartyUuid, org.PartyId), org.PartyId, false, Identifiers(org));
+        }
+    }
 
     private static void CompareWith(List<string> errors, IReadOnlyList<TestPerson> persons, IReadOnlyList<TestOrg> orgs, TestDataFile other, string owner, string advice)
     {

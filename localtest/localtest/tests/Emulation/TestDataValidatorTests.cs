@@ -64,23 +64,35 @@ public sealed class TestDataValidatorTests
         var errors = Validate("""{"persons":[],"orgs":[{"partyId":4100,"partyUuid":"5c0656db-c6a5-4b3e-b49e-dba7f423b144","orgNumber":"991825827","name":"Digitaliseringsdirektoratet","unitType":"STAT"}]}""");
 
         var error = Assert.Single(errors);
-        Assert.StartsWith("organisation partyId 4100 (orgNumber 991825827) Digitaliseringsdirektoratet: shares orgNumber with the seed's organisation partyId 500006", error, StringComparison.Ordinal);
-        Assert.Contains("partyUuid 00000000-0000-0000-0000-000000500006", error, StringComparison.Ordinal);
-        Assert.Contains("partyId (4100 here, 500006 there)", error, StringComparison.Ordinal);
-        Assert.Contains("copy it from localtest/components/register/testdata/testData.json", error, StringComparison.Ordinal);
+        Assert.Equal(
+            "organisation partyId 4100 (orgNumber 991825827) Digitaliseringsdirektoratet: orgNumber 991825827 is the seed's organisation partyId 500006 (orgNumber 991825827) Digitaliseringsdirektoratet, "
+                + "which is party 500006 with partyUuid 00000000-0000-0000-0000-000000500006; here it is party 4100 with partyUuid 5c0656db-c6a5-4b3e-b49e-dba7f423b144. "
+                + "Access Management imported the seed's parties at start and keeps them; it refuses an identifier of one under another party, and the app's users would get no roles. "
+                + "Give the entry the seed's partyId and partyUuid (copy it from localtest/components/register/testdata/testData.json), or identifiers the seed does not use",
+            error);
     }
 
     [Fact]
-    public void ASeedEntryCopiedWithoutItsUuidPassesAndOneThatDiffersNamesTheFields()
+    public void ASeedIdentifierForAnotherPersonIsAnError()
     {
-        var digdir = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(TestDataTests.LocaltestFolder(), "components/register/testdata/testData.json")))!["orgs"]!
-            .AsArray().Single(o => (string?)o!["orgNumber"] == "991825827")!.AsObject();
-        digdir.Remove("partyUuid");
-        Assert.Empty(Validate($$"""{"persons":[],"orgs":[{{digdir.ToJsonString()}}]}"""));
+        // The old localtest's user ids: userId 1337 is the seed's Sophie Salt (party 501337).
+        var error = Assert.Single(Validate("""{"persons":[{"ssn":"01859070058","userId":1337,"partyId":570001,"firstName":"Ola","partyRoles":{}}],"orgs":[]}"""));
+        Assert.StartsWith("person userId 1337 (partyId 570001, ssn 01859070058) Ola: userId 1337 is the seed's person userId 1337 (partyId 501337", error, StringComparison.Ordinal);
+    }
 
-        digdir["name"] = "Digdir";
-        var error = Assert.Single(Validate($$"""{"persons":[],"orgs":[{{digdir.ToJsonString()}}]}"""));
-        Assert.Contains("differs in name (\"Digdir\" here, \"Digitaliseringsdirektoratet\" there)", error, StringComparison.Ordinal);
+    [Fact]
+    public void ASeedPartyWithOtherFieldsPassesAndReplacesTheSeedsEntry()
+    {
+        // Same identifiers and UUID (here derived), another name: the app's entry is served in place of the seed's.
+        const string App = """{"persons":[],"orgs":[{"partyId":500006,"orgNumber":"991825827","name":"Digdir","unitType":"STAT"}]}""";
+        Assert.Empty(Validate(App));
+
+        var store = new TestDataStore(NullLogger<TestDataStore>.Instance);
+        store.Register("ttd", "renames", Encoding.UTF8.GetBytes(App));
+        var mixed = store.Register("ttd", "without-data", null);
+        Assert.Equal("seed+apps", mixed.Source);
+        Assert.Equal("Digdir", mixed.ByOrgNumber["991825827"].Name);
+        Assert.Equal(8, mixed.Users.Count);
     }
 
     [Fact]
