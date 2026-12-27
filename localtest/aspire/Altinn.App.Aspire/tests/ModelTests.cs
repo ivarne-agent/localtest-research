@@ -1,4 +1,5 @@
 using Altinn.App.Aspire.Manifest;
+using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 
 namespace Altinn.App.Aspire.Tests;
@@ -150,6 +151,36 @@ public sealed class ModelTests
         Assert.Equal(("http", 8000, 8080), (endpoint.Name, endpoint.Port, endpoint.TargetPort));
         Assert.False(endpoint.IsProxied);
         Assert.Equal("0.0.0.0", endpoint.TargetHost);
+    }
+
+    [Fact]
+    public async Task TheFrontDoorLinksThePublicOriginAndKeepsItsEndpointAddressesInTheDetails()
+    {
+        var container = (IResourceWithEndpoints)_model.Container("localtest");
+        var endpoint = container.Annotations.OfType<EndpointAnnotation>().Single();
+        var urls = new List<ResourceUrlAnnotation>
+        {
+            new() { Url = "http://localhost:8000", Endpoint = new EndpointReference(container, endpoint) },
+            new() { Url = "http://my-machine:8000", Endpoint = new EndpointReference(container, endpoint) },
+        };
+        var context = new ResourceUrlsCallbackContext(
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            container,
+            urls,
+            CancellationToken.None
+        );
+
+        foreach (var callback in container.Annotations.OfType<ResourceUrlsCallbackAnnotation>())
+        {
+            await callback.Callback(context);
+        }
+
+        Assert.All(urls.Take(2), url => Assert.Equal(UrlDisplayLocation.DetailsOnly, url.DisplayLocation));
+        var link = Assert.Single(urls.Skip(2));
+        Assert.Equal(
+            ("http://local.altinn.cloud:8000/", LocaltestStack.FrontDoorUrlText, UrlDisplayLocation.SummaryAndDetails),
+            (link.Url, link.DisplayText, link.DisplayLocation)
+        );
     }
 
     [Fact]

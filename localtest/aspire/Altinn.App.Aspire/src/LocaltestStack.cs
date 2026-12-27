@@ -376,6 +376,23 @@ internal sealed class LocaltestStack
         return container;
     }
 
+    /// <summary>The display text of the front door's link on the public origin.</summary>
+    internal const string FrontDoorUrlText = "Front door";
+
+    /// <summary>
+    /// The front door's links in the dashboard: the public origin, which a browser needs (the front door routes by host
+    /// name, and sign-in sets its cookies there), and the endpoint's own addresses (<c>localhost</c>, the machine's
+    /// name) in the details only. Runs once the endpoints are allocated, so an allocated public port is known.
+    /// </summary>
+    internal void FrontDoorUrls(ResourceUrlsCallbackContext context)
+    {
+        foreach (var url in context.Urls.Where(u => u.Endpoint?.EndpointName == HttpEndpoint))
+        {
+            url.DisplayLocation = UrlDisplayLocation.DetailsOnly;
+        }
+        context.Urls.Add(new ResourceUrlAnnotation { Url = PlatformUri.ToString(), DisplayText = FrontDoorUrlText });
+    }
+
     private void AddEndpointsAndHealth(IResourceBuilder<ContainerResource> container, ContainerSpec spec)
     {
         if (spec.Published)
@@ -387,7 +404,8 @@ internal sealed class LocaltestStack
             container
                 .WithHttpEndpoint(port: Origin.Port, targetPort: spec.Port, name: HttpEndpoint, isProxied: false)
                 .WithEndpoint(HttpEndpoint, endpoint => endpoint.TargetHost = "0.0.0.0")
-                .WithHttpHealthCheck(spec.Health.Path, endpointName: HttpEndpoint);
+                .WithHttpHealthCheck(spec.Health.Path, endpointName: HttpEndpoint)
+                .WithUrls(FrontDoorUrls);
             return;
         }
         if (spec.Name == InNetworkHealthCheck.ProbeContainer && _postgresHostPort is { } postgresPort)
