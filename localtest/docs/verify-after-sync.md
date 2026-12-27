@@ -480,10 +480,32 @@ they are reused, in Production as in Development; the minimal AppHost's apps 21 
 Aspire 13.6 (from TODO records, not re-run): the default stack plus `dialogporten`, 18 containers, platform healthy 22 s after `dotnet run` (4 s when the
 containers are reused, 32 s on empty volumes), the app provisioned 11 to 40 s after start, about 1.9 GB for the
 containers; the minimal AppHost's four containers healthy in 8 s. Run the smoke suites against it as the
-[README](../README.md#tests) says ("Against an Aspire-hosted stack": deprovision the app and refresh the PDP first):
-root 26, authentication 34, dialogporten 60, authorization 31, `localtest/smoke-test.sh` 80 of 81 (task 27b). Stop with
-SIGINT to the process group; the persistent containers stay, so remove them and the `altinn-localtest-*` volumes with
-the dashboard's `reset` command (7.2). Details: the package README's "Run under Podman" and "Minimal mode".
+[README](../README.md#tests) says ("Against an Aspire-hosted stack": deprovision the app and refresh the PDP first),
+with the same commands as 4.2 and 4.3. To compare with studioctl's default stack, run an AppHost with
+`AddAltinnLocaltest()` and no app (the sample adds `dialogporten` and two apps).
+
+**Expected** (Aspire 17.0.2, 2026-12-27, the pin `sha-b5652ec`, default stack, Production): the same counts and checks as
+studioctl's (4.2, 4.3): root 29 (1 skip), `localtest/smoke-test.sh` 86 and the known `FRONTEND_DIST` FAIL (6.1),
+authentication 43, authorization 39, Register 15, events 37, `components/platform-proxy/smoke-test.sh` 22,
+`smoke/nets.sh` 22. The OTLP span checks skip, as without the `monitoring` group under studioctl: the package ignores
+the group, and the spans are in the dashboard. Apps under Aspire (4.4's flows): the v8 sample with PDF creation on to a
+one-page PDF; a v9 app of the monorepo with `RuntimeVersion = 9` and
+`.WithEnvironment("AppSettings__AppFrontendAssetBaseUrl", …)` through the browser tests (4 of 4, PDF included);
+`payment-test` (v9, processor id "Nets Easy", its own `NetsPaymentSettings:TermsUrl`) paid by API to the end event.
+`ServiceOwner = "digdir"`: the proxy's suite 22 with `iss` `digdir`, a `digdir` app to a PDF, a `ttd` app refused when
+the AppHost starts. The sample in Production and in Development: the same stack but for per-run values, the
+per-environment OTLP key and Aspire's Development OTLP settings; root 29 in each. Details and timings: the package
+README's "Run under Podman". Earlier, on Aspire 13.6 with the sample (task 27b): root 26, authentication 34,
+dialogporten 60, authorization 31, `localtest/smoke-test.sh` 80 of 81.
+
+An app resource turns healthy before the front door has provisioned it (3.2 s for the v8 sample, task 76): wait for
+the app's `altinn.provisioning` property or `GET localtest/api/apps` before a test that instantiates.
+
+Stop with SIGINT to the process group, which the AppHost honours only if it was not started as a shell's background
+job (such a job ignores SIGINT; reset the handler or use SIGTERM, package README). The persistent containers stay, so
+remove them and the `altinn-localtest-*` volumes with the dashboard's `reset` command (7.2), then
+`podman network rm aspire-persistent-network-<hash>-apphost`. Details: the package README's "Run under Podman" and
+"Minimal mode".
 
 ## 5. Images
 

@@ -677,7 +677,52 @@ the telemetry of [What the dashboard shows](#telemetry-in-the-dashboard). After 
 and both apps were gone within 6 to 19 s; the persistent containers stayed. `aspire resource altinn-localtest reset`
 (the `reset` command through the CLI) removed the 19 containers and the four `altinn-localtest-*` volumes. Left behind
 and removed by hand: the network `aspire-persistent-network-<hash>-apphost` and Redis's anonymous volume (one per
-created Redis container). The smoke suites were not run on 17.
+created Redis container).
+
+**Verified on Aspire 17.0.2** (2026-12-27, the pin `sha-b5652ec`, Podman 5.7, arm64; evidence in
+`.handover/verify-aspire17/`, outside the repository):
+
+- **The smoke suites**, against an AppHost with `AddAltinnLocaltest()` alone (the default stack, 14 containers, all healthy
+  within 35 s of `dotnet run` on new volumes) in Production, no app registered: root 29 (1 skip), `localtest/smoke-test.sh`
+  86 and the known `FRONTEND_DIST` FAIL, authentication 43 (2 skips), authorization 39, Register 15, events 37, the
+  platform proxy's 22, `smoke/nets.sh` 22. The same counts as studioctl's pinned check, and the same checks line by
+  line, skips included: each suite's OTLP span check skips because it reads the `monitoring` group's stores, which the
+  package does not run ([The ignored `monitoring` group](#the-ignored-monitoring-group); the dashboard has the spans),
+  and authentication's dialog list because `dialogporten` is off, as under studioctl. No check needed anything
+  studioctl-only; the platform proxy's suite starts its capture container beside the package's proxy and finds it.
+- **Apps to a PDF and a payment**: the v8 sample with PDF creation on (`ttd/testapp`) instantiated, `process/next`
+  200 in 1.0 s, a one-page PDF; a v9 app of the monorepo (`expression-validation-test`, `RuntimeVersion = 9`, with
+  `.WithEnvironment("AppSettings__AppFrontendAssetBaseUrl", …/app-dist/9.0.0-preview.20)`) passed the browser tests' four
+  tests, the PDF included; the monorepo's `payment-test` (v9, its processor id set to "Nets Easy") paid by API: the
+  `pay` action's redirect to the front door's fake (3 750,00 NOK, two lines), the page's pay `302` back to the app,
+  the app's `GET payment` `Paid`, `confirm` to the end event with the PDF service task's PDF and the payment receipt.
+  The injected `NetsPaymentSettings__BaseUrl` won over the app's own production URL. The app needs its own
+  `NetsPaymentSettings:TermsUrl`: without one app-lib sends an empty `termsUrl` and the fake answers 400, as Nets does.
+- **Another service owner**: `ServiceOwner = "digdir"` recreated only the front door and the platform proxy
+  (`PLATFORM_PROXY_SERVICEOWNER=digdir`, `GET localtest/api/routes` `serviceOwner: digdir`); the proxy's suite 22 (the
+  minted token's `iss` `digdir`, an app event accepted by Events, the `ttd` app's route a 403 naming both orgs); a
+  `digdir/testapp` copy of the sample provisioned, instantiated and made its PDF. A `ttd` app in the same AppHost
+  fails `AddAltinnApp` before anything starts, with studioctl's message in the package's words (naming
+  `AddAltinnLocaltest(configure: o => o.ServiceOwner = "ttd")`). As `studioctl env up
+  --service-owner digdir` did (task 71). The proxy's 403 names studioctl's `--service-owner ttd` under either runner.
+- **The dashboard in Chromium**: all resources, the app's `altinn.provisioning` property (the front door's answer),
+  `deprovision` (its confirmation, the route gone: 404) and `provision` (200 again) from the app's menu, `reset` from
+  `altinn-localtest`'s menu (its confirmation; the 14 containers and the four volumes gone in 9 s), the app's
+  front-door link (to sign-in). The front door container's link is the public origin (it was `http://localhost:8000`).
+- **Production and Development** (the sample, both apps, 19 containers): the same containers, images, mounts and
+  environment and the same app environment, but for the values of each run (ports, instance ids, DCP's temporary
+  folders), the OTLP API key (one per environment, so the first run in the other environment recreates the
+  containers) and Aspire's own Development OTLP settings (1 s batch delays, `always_on`, exemplars, unredacted URL
+  queries); both apps provisioned and the root suite 29 in each.
+- **An app is healthy before it is provisioned** (task 76): the provisioning runs on the app's ready event, so for the
+  `PUT`'s length the app resource is `Healthy` and not yet routed or provisioned. Measured: the v8 sample healthy and
+  registered at 01:13:54.8, provisioned at 01:13:58.0 (3.2 s, visible as the front door's `PUT` span in the
+  dashboard); its test user's instantiation answered 401 until 2.4 s after that; a seed user's answered 403 while the
+  v9 app's policy was not yet pushed. `WaitFor(app)` alone does not cover the window.
+- **Stopping**: the AppHost ignores SIGINT when it was started as a shell's background job (the job ignores SIGINT,
+  and the process keeps that); start it with the default handler (for example through `python3 -c 'import os, signal,
+  sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(...)'` under `setsid`) or send SIGTERM. Then the
+  AppHost exits in 2 s and DCP and the dashboard within about 40 s.
 
 ## Aspire 17
 
@@ -734,7 +779,8 @@ try to invent new fixed ports when we don't need to".
 allocated by Aspire (an unproxied endpoint without a port), and the public port too with `PublicPort = 0`;
 `[ResourceName]` on the names; `WaitFor`, `WithHttpHealthCheck`, `WithOtlpExporter`, `WithParentRelationship`;
 commands with `WithCommand` (lower-case names, a confirmation where they delete something); the direct URL
-`DetailsOnly` beside the front-door link; the dashboard's ports left to the Aspire CLI; single-file AppHosts named
+`DetailsOnly` beside the front-door link, for the apps and (since 2026-12-27, `WithUrls`) the front door container, whose
+link is the public origin; the dashboard's ports left to the Aspire CLI; single-file AppHosts named
 `apphost.cs` on `Microsoft.NET.Sdk` with `Aspire.Hosting.AppHost`, each in its own folder with the `aspire.config.json`
 the CLI writes.
 
@@ -750,7 +796,6 @@ stack run; recommendations for the owner):
 | The database passwords in the package's own file (`secrets/postgres-passwords.json`) | `ParameterResource` (`AddParameter(…, secret: true)`, a generated default in `~/.aspire/secrets/<apphost id>/<environment>.json`) | keep: Aspire's secrets are per AppHost and per environment, the volumes are not; one file serves both modes, every AppHost and every environment, as studioctl's does |
 | `ContainerRuntime.Cli`: `ASPIRE_CONTAINER_RUNTIME`, otherwise `docker` | Aspire 17 detects the runtime when the setting is unset (`IContainerRuntimeResolver`, public) | resolve it as Aspire does, so that the health probes, `PortGuard` and `reset` use the same CLI as DCP on a machine with Podman and no `docker` command. It changes behaviour at run time, so it needs a run |
 | Health check names `<app>_provisioning`, `<container>_in_network_check` | `<name>_check` | cosmetic (the dashboard shows the names); rename with the API changes, if at all |
-| The front door container's endpoint link is `http://localhost:<port>`, and the host-based routes need the public host | `WithUrlForEndpoint` sets the link a browser uses | link the endpoint to `PlatformUri` (`WithUrlForEndpoint("http", …)`); dashboard only, check it in the next run |
 | `PlatformUri` throws until the port is allocated (`PublicPort = 0`) | deferred values: `EndpointReference`, `ReferenceExpression`, 17's `PrimaryBrowserOrigin` | a public `ReferenceExpression` beside it for AppHost code; the package uses one internally already |
 
 **Host ports** (goal 5, the owner: no new fixed ports when they are not needed). The package fixes none it does not
@@ -776,6 +821,6 @@ own proxy; the findings that still apply:
 - `WithFrontendDevServer` against a running Vite server. (The `provision` and `deprovision` commands were run from the
   dashboard in task 30, on the second app; see [Several apps](#several-apps).)
 - An SELinux host (bind mounts without relabelling), rootless Podman, Docker.
-- On Aspire 17: the smoke suites, the dashboard's commands from the page (`reset` ran through the CLI), Node's trust of
-  the https OTLP endpoint (Arbeidsflate), a machine with the Aspire CLI installed instead of fetched through `dnx`, and
-  the container tunnel on Docker.
+- On Aspire 17: Node's trust of the https OTLP endpoint (Arbeidsflate), a machine with the Aspire CLI installed instead
+  of fetched through `dnx`, the container tunnel on Docker, and the smoke suites against minimal mode and the optional
+  groups (only the default stack's suites ran on 17, 2026-12-27).

@@ -752,6 +752,8 @@ role assignments. The previous run's logs are gone. What the probes did show, fo
    The retry could back off, and the run could print the last `provisioning.error` (and the `warnings` this task adds);
    the Aspire package logs the answer already.
 3. Aspire: a health check or a `WaitForProvisioned` that a test resource can wait for (goal 2: studioctl's `run` waits).
+   Measured under Aspire 17 (2026-12-27): the v8 sample healthy 3.2 s before its provisioning finished; its test user's
+   instantiation 401 for 2.4 s more (package README, "Run under Podman").
 
 **Verified 2026-12-26** on the studioctl stack with `--dev-access-management --dev-register --dev-localtest` and the
 affected app started with `studioctl run`: provisioning `succeeded` with the warning naming the two users, the
@@ -786,7 +788,10 @@ answer, which now carries the warning); whether the earlier reruns' 403 had anot
   19 containers and an AppHost with `PublicPort = 0` kept its port; the dashboard variables of Linux are not needed
   (the CLI serves it on https with a certificate it trusts); the container tunnel still fails to build on Podman, so
   `ASPIRE_ENABLE_CONTAINER_TUNNEL=false` and `DashboardTelemetry.HostWideOtlp` stay; an instance (201) and its trace of
-  161 spans in eight resources in the dashboard; `dotnet test` 255. Left: the smoke suites against the 17 stack; `/otlp`
+  161 spans in eight resources in the dashboard; `dotnet test` 255. **Verified 2026-12-27** (branch `verify-aspire17`, pin `sha-b5652ec`): the default stack's suites
+  under Aspire equal studioctl's pinned check line by line, the v8 sample and a v9 app to a PDF, a Nets payment by API,
+  `ServiceOwner = "digdir"`, the dashboard's commands and links in Chromium (the front door's link now the public
+  origin), the sample in Production and Development (package README, "Run under Podman"). Left: `/otlp`
   under Aspire is still an image change (the API key header); a C# AppHost now needs the Aspire CLI (installed, or
   fetched through `dnx`), and its dashboard ports are the CLI's fixed defaults (17193, 21293, 22086), changeable in
   `aspire.config.json` (decided 2026-12-26: the samples keep the CLI's defaults, entry above). Details: the package README,
