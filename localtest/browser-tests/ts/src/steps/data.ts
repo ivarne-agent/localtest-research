@@ -7,7 +7,7 @@ import { bindingTargets, findAttachmentComponent, findSubmitButtons, indexedId, 
 import { planFill, type FillOp } from '../plan.ts';
 import { registerStep, type Step } from '../registry.ts';
 import {
-  checkStored, checkTexts, checkValidation, fail, gotoShownPage, loadDocument, openRows, storedExpectations, openTask, processState, refreshInstance, waitForProcess,
+  checkStored, checkTexts, checkValidation, fail, gotoShownPage, loadDocument, openRows, storedExpectations, openTask, processState, refreshInstance, waitForProcess, visibleSoon,
 } from './common.ts';
 
 interface DataStep extends Step {
@@ -40,15 +40,6 @@ interface FileItem {
 
 function isFileList(v: Json): v is (string | { file: string; tag?: string })[] {
   return Array.isArray(v) && v.every((x) => typeof x === 'string' || (isObject(x) && typeof x.file === 'string'));
-}
-
-async function visibleSoon(ctx: RunContext, id: string, ms = 3000): Promise<boolean> {
-  const deadline = Date.now() + ms;
-  do {
-    if (await ctx.driver.isVisible(id)) return true;
-    await ctx.page.waitForTimeout(200);
-  } while (Date.now() < deadline);
-  return false;
 }
 
 function markUnfilled(ctx: RunContext, dt: string, p: string, why: string): void {

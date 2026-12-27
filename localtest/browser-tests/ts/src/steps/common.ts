@@ -178,12 +178,23 @@ export async function checkTexts(ctx: RunContext, texts: string[] | undefined, s
  * Open the rows of the repeating groups around a candidate (row indices outermost first); false when a group is not
  * visible. Rows that do not exist yet are added (the row after the last), as for filling.
  */
+/** Whether the component is visible, or turns visible within `ms` (shown by an expression over a value just entered). */
+export async function visibleSoon(ctx: RunContext, id: string, ms = 3000): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  do {
+    if (await ctx.driver.isVisible(id)) return true;
+    await ctx.page.waitForTimeout(200);
+  } while (Date.now() < deadline);
+  return false;
+}
+
 export async function openRows(ctx: RunContext, c: Candidate, rows: number[]): Promise<boolean> {
   for (let k = 0; k < c.groups.length; k++) {
     const outer = rows.slice(0, k);
     const child = k === c.groups.length - 1 ? c.componentId : c.groups[k + 1].groupId;
     const childIndexed = indexedId(child, rows.slice(0, k + 1));
-    if (!(await ctx.driver.isVisible(indexedId(c.groups[k].groupId, outer)))) return false;
+    // A group shown by an expression over a value just entered (a checkbox above it) appears after re-evaluation.
+    if (!(await visibleSoon(ctx, indexedId(c.groups[k].groupId, outer)))) return false;
     await ctx.driver.ensureRow(c.groups[k].groupId, outer, rows[k], childIndexed);
   }
   return true;
