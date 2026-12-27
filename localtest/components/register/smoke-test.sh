@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Smoke test for the localtest register: seeded users (with the schema v3 reserved flag and organisations' notification
 # addresses), the system users with their access packages, party list with sub-units, the KRR stand-in and app registration with posted test data (the register
-# fetches nothing). Start the register, then run
+# fetches nothing), and the refusal of test data with errors (the owner's decision of 2026-12-27, task 77). Start the
+# register, then run
 #   ./smoke-test.sh [REGISTER_URL]   (default http://127.0.0.1:5020, a register run as a plain process; against the
 #                                     stack pass http://local.altinn.cloud:8000)
 # Profile is its own component since task 14 (../profile/smoke-test.sh has the Profile checks that used to be here).
@@ -57,7 +58,8 @@ if [[ "$MINIMAL" == 1 ]]; then
     skip_minimal "$name" "no KRR stand-in: Correspondence and Profile's KRR sync, which read it, do not run"
   done
   for name in "register app with posted test data (apps only)" "the app's user is listed" "app without test data brings back the seed" \
-    "refresh" "broken testData.json is a 400" "unregister restores the seed"; do
+    "refresh" "broken testData.json is a 400 that says so" "test data with errors is a 422 with every error, and the register keeps its data" \
+    "a number served under another party is refused" "unregister restores the seed"; do
     skip_minimal "$name" "registration provisions the emulated Register in process, not over register/api/localtest/apps"
   done
   exit $fail
@@ -74,9 +76,22 @@ put "$REGISTER/register/api/localtest/apps/ttd/smoke-app" -d "$APP_DATA" | check
 curl -sS "$REGISTER/register/api/localtest/test-users" | check "the app's user is listed" '[u["displayName"] for u in d] == ["Stub Appbruker"]'
 put "$REGISTER/register/api/localtest/apps/ttd/smoke-nodata" | check "app without test data brings back the seed" \
   'd["source"] == "seed+apps" and d["users"] == 9 and {a["status"] for a in d["apps"]} == {"TestData", "NoTestData"}'
-post "$REGISTER/register/api/localtest/apps/refresh" | check "refresh" 'd["users"] == 9 and not d["conflicts"]'
-code=$(curl -sS -o /dev/null -w '%{http_code}' -H Content-Type:application/json -X PUT "$REGISTER/register/api/localtest/apps/ttd/smoke-app" -d '{"persons": [')
-echo "$code" | check "broken testData.json is a 400" 'd == 400'
+post "$REGISTER/register/api/localtest/apps/refresh" | check "refresh" 'd["users"] == 9'
+refused() { # path, body: the status and the problem as one JSON object
+  local out
+  out=$(curl -sS -w '\n%{http_code}' -H Content-Type:application/json -X PUT "$REGISTER/register/api/localtest/apps/$1" -d "$2")
+  python3 -I -c 'import json,sys; b,c=sys.argv[1].rsplit("\n",1); d=json.loads(b); d["code"]=int(c); print(json.dumps(d))' "$out"
+}
+refused ttd/smoke-app '{"persons": [' | check "broken testData.json is a 400 that says so" \
+  'd["code"] == 400 and d["errors"][0].startswith("testData.json is not a test data file")'
+BAD_DATA='{ "persons": [ { "userId": 3002, "partyId": 513002, "ssn": "01039012345", "firstName": "Feil", "partyRoles": {} } ],
+            "orgs": [ { "partyId": 4100, "orgNumber": "991825827", "name": "Digitaliseringsdirektoratet", "unitType": "STAT" } ] }'
+refused ttd/smoke-bad "$BAD_DATA" | check "test data with errors is a 422 with every error, and the register keeps its data" \
+  'd["code"] == 422 and d["app"] == "ttd/smoke-bad" and len(d["errors"]) == 2 and "mod-11" in d["errors"][0] and "partyId 500006" in d["errors"][1]'
+curl -sS "$REGISTER/register/api/localtest/apps" | check "test data with errors is a 422 with every error, and the register keeps its data" \
+  'sorted(a["app"] for a in d["apps"]) == ["smoke-app", "smoke-nodata"] and d["users"] == 9'
+refused ttd/smoke-app "${APP_DATA//513001/513009}" | check "a number served under another party is refused" \
+  'd["code"] == 422 and "this app'"'"'s earlier registration" in d["errors"][0]'
 curl -sS -X DELETE "$REGISTER/register/api/localtest/apps/ttd/smoke-nodata" >/dev/null
 curl -sS -X DELETE "$REGISTER/register/api/localtest/apps/ttd/smoke-app" | check "unregister restores the seed" 'd["apps"] == [] and d["users"] == 8'
 

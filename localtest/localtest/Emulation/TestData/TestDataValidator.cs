@@ -418,17 +418,40 @@ public static class TestDataValidator
     private static string Shared(params (string Name, bool Shared)[] keys)
         => string.Join(" and ", keys.Where(k => k.Shared).Select(k => k.Name));
 
-    /// <summary>The top-level fields whose values differ, after <see cref="Normalized{T}"/>.</summary>
+    /// <summary>
+    /// The top-level fields whose values differ, after <see cref="Normalized{T}"/>: the identifiers first, then at most
+    /// three others and how many more.
+    /// </summary>
     private static string Differences<T>(T a, T b)
     {
+        string[] identifiers = ["userId", "partyId", "partyUuid", "ssn", "orgNumber", "email"];
         var left = Normalized(a);
         var right = Normalized(b);
-        var names = left.Select(p => p.Key).Union(right.Select(p => p.Key)).Where(name => !JsonNode.DeepEquals(left[name], right[name])).ToList();
-        return names.Count == 0 ? "nothing visible" : string.Join(", ", names.Select(name => $"{name} ({Show(left[name])} here, {Show(right[name])} there)"));
+        var names = left.Select(p => p.Key).Union(right.Select(p => p.Key)).Where(name => !JsonNode.DeepEquals(left[name], right[name]))
+            .OrderBy(name => Array.IndexOf(identifiers, name) is var i and >= 0 ? i : identifiers.Length).ToList();
+        if (names.Count == 0)
+        {
+            return "nothing visible";
+        }
+
+        var shown = names.Where(identifiers.Contains).Concat(names.Where(n => !identifiers.Contains(n)).Take(3)).ToList();
+        var listed = string.Join(", ", shown.Select(name => $"{name} ({Show(left[name])} here, {Show(right[name])} there)"));
+        return names.Count > shown.Count ? $"{listed} and {names.Count - shown.Count} more field(s)" : listed;
 
         static string Show(JsonNode? value)
         {
-            var text = value?.ToJsonString() ?? "none";
+            if (value is null)
+            {
+                return "none";
+            }
+
+            using var buffer = new MemoryStream();
+            using (var writer = new System.Text.Json.Utf8JsonWriter(buffer, new System.Text.Json.JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+            {
+                value.WriteTo(writer);
+            }
+
+            var text = System.Text.Encoding.UTF8.GetString(buffer.ToArray());
             return text.Length <= 60 ? text : text[..57] + "...";
         }
     }
