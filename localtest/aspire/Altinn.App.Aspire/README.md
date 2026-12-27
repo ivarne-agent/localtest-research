@@ -531,8 +531,8 @@ unreachable front door turns the app's `app_provisioning` check **degraded** (th
 running) and the property `altinn.provisioning` holds the last outcome. A **rejection** (`422`: the app's own artefacts,
 such as test data with errors, make the provisioning impossible; task 78, the owner's decision of 2026-12-27: "Errors in
 testData.json should make the app registration fail and the app should stop with an obvious error") is logged as an
-error with every error on its own line, in the app's console log and on the AppHost's console; the check turns
-**unhealthy**, `altinn.provisioning` holds the errors, and the package stops the app with Aspire's own stop command and
+error with every error on its own line, in the app's console log and on the AppHost's console; `altinn.provisioning`
+holds the errors (the provisioning check turns unhealthy too, which a stopped resource no longer shows), and the package stops the app with Aspire's own stop command and
 then shows it as `FailedToStart` (the error style), so a resource that `WaitFor`s the app fails too, as it would for an
 app that failed to start. Fix the file and start the app again from the dashboard. Nothing is deregistered when the app stops: the
 front door keeps the route, and the next start registers it again. The front door strips `Secure` from an app's

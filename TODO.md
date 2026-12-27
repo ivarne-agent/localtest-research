@@ -1029,6 +1029,25 @@ the provisioning (a `409` from Access Management's refresh) made studioctl-serve
   `FailedToStart`.
 - The browser tests' 403 diagnosis prints a rejection's errors; it no longer reads the Register's warnings.
 
+**Verified 2026-12-27** with the worktree's Register and front door (`--dev-register --dev-localtest`, the rest the pin
+`sha-b5652ec`) and the Aspire sample app copied as fixtures with hand-written test data: (a) an invalid national
+identity number and (b) Digdir (991825827) under party 4100 with its own UUID: `studioctl run` exits 1 after 5 s and
+3 s (build included) with the error, the file and the docs link, the app stopped, one registration in
+studioctl-server's log and no retry; (c) the sample's own data: provisioned, `Permit` for its user. The same app (a)
+started by hand: registered once by discovery, `rejected`, its route answers `503` with the error. Under Aspire 17.0.2
+(the minimal AppHost with the worktree's front door under a local tag): (a) and (b) log the errors in the app's console
+and the AppHost's, the app ends `FailedToStart` (error style) with the errors in `altinn.provisioning`; (c) `Running`,
+`Healthy`. Suites on that stack: root 29, Register 18 (15 + the three new), authorization 39, front door 86 + the known
+`FRONTEND_DIST` FAIL. Unit tests: front door 295, Aspire 266, studioctl-server 4665 (3 skipped), `CI=true go test ./...`
+all ok, browser tests 163 (after the rebase). Not verified: Access Management's rejection on the stack (the pinned image
+has no `notImported`; unit-tested), container mode, minimal mode under studioctl, the full Aspire stack.
+
+Of the 47 downloaded apps' `testData.json` files (numbers only, `/home/agent/code/.handover/testdata-errors/`), 38
+would fail registration as committed and 17 as edited locally on 2026-12-27; the remaining causes in the edited copies:
+a seed party id, user id or user name for another party (10, the old localtest's users 1337 and 12345 and seed parties
+500000 and 500700 with another UUID or person), a reference to a seed party the file does not contain (4), a service
+owner's organisation under its own party id (3), a user name on two persons (2), party id `-1` (2).
+
 **Decisions for the owner:** (1) a seed party with other field values replaces the seed's entry while the app is
 registered (a tolerance) rather than being refused; (2) the Register's memory of served identifiers refuses a changed
 party id/UUID for a number an earlier app (or the same app's earlier run) had, until the stack is reset; it stands in for

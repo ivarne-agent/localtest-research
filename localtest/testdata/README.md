@@ -300,9 +300,9 @@ exits non-zero after stopping the app, and the Aspire package logs them in the a
 shown as failed to start. An example (`studioctl run`):
 
 ```text
-Error: the localtest-v2 front door rejected ttd/some-app: the test data of ttd/some-app (App/wwwroot/testData.json) has 1 error(s), so the Register refused it and kept its previous data. The format and the rules: https://github.com/ivarne-agent/localtest-research/blob/main/localtest/testdata/README.md
-  file: /home/dev/some-app/App/wwwroot/testData.json
-  - person userId 7001 (partyId 570001, ssn 01039012345) Ola: ssn '01039012345' is not a valid national identity number (11 digits whose two mod-11 control digits match; the platform's services refuse any other). Use a valid synthetic number: one from Tenor, or a seed person's (components/register/testdata/README.md, "Identifier mapping")
+the localtest-v2 front door rejected ttd/testapp: the test data of ttd/testapp (App/wwwroot/testData.json) has 1 error(s), so the Register refused it and kept its previous data. The format and the rules: https://github.com/ivarne-agent/localtest-research/blob/main/localtest/testdata/README.md
+  file: /home/dev/testapp/App/wwwroot/testData.json
+  - organisation partyId 4100 (orgNumber 991825827) Digitaliseringsdirektoratet: orgNumber 991825827 is the seed's organisation partyId 500006 (orgNumber 991825827) Digitaliseringsdirektoratet, which is party 500006 with partyUuid 00000000-0000-0000-0000-000000500006; here it is party 4100 with partyUuid 5c0656db-c6a5-4b3e-b49e-dba7f423b144. Access Management imported the seed's parties at start and keeps them; it refuses an identifier of one under another party, and the app's users would get no roles. Give the entry the seed's partyId and partyUuid (copy it from localtest/components/register/testdata/testData.json), or identifiers the seed does not use
 ```
 
 ## Regenerating the seed
