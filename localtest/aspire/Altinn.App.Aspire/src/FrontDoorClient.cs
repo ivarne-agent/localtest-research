@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Altinn.App.Aspire.Manifest;
 
@@ -60,16 +61,43 @@ internal static class FrontDoorClient
         using (var client = new HttpClient { Timeout = Timeout })
         {
             using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            var body = (await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false))
-                .ReplaceLineEndings(" ")
-                .Trim();
+            var raw = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var body = raw.ReplaceLineEndings(" ").Trim();
+            var (detail, errors) = Problem(raw);
             return new FrontDoorAnswer(
                 request.Method,
                 request.RequestUri!,
                 (int)response.StatusCode,
                 response.IsSuccessStatusCode,
-                body.Length <= MaxBody ? body : body[..MaxBody] + "..."
+                body.Length <= MaxBody ? body : body[..MaxBody] + "...",
+                detail,
+                errors
             );
+        }
+    }
+
+    /// <summary>A problem document's <c>detail</c> and <c>errors</c> (the front door's rejection lists every error).</summary>
+    internal static (string? Detail, IReadOnlyList<string> Errors) Problem(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return (null, []);
+            }
+            var detail =
+                root.TryGetProperty("detail", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+            IReadOnlyList<string> errors =
+                root.TryGetProperty("errors", out var e) && e.ValueKind == JsonValueKind.Array
+                    ? [.. e.EnumerateArray().Select(static error => error.ToString())]
+                    : [];
+            return (detail, errors);
+        }
+        catch (JsonException)
+        {
+            return (null, []);
         }
     }
 }
@@ -80,8 +108,24 @@ internal static class FrontDoorClient
 /// <param name="StatusCode">The status.</param>
 /// <param name="Succeeded">Whether the status is a success.</param>
 /// <param name="Body">The body on one line, shortened.</param>
-internal sealed record FrontDoorAnswer(HttpMethod Method, Uri Uri, int StatusCode, bool Succeeded, string Body)
+/// <param name="Detail">The problem's <c>detail</c>, when the body is a problem document.</param>
+/// <param name="Errors">The problem's <c>errors</c> (a rejected provisioning lists every error), or none.</param>
+internal sealed record FrontDoorAnswer(
+    HttpMethod Method,
+    Uri Uri,
+    int StatusCode,
+    bool Succeeded,
+    string Body,
+    string? Detail = null,
+    IReadOnlyList<string>? Errors = null
+)
 {
+    /// <summary>
+    /// Whether the front door rejected the provisioning (422): the app's own artefacts, such as test data with errors,
+    /// make it impossible, so registering again changes nothing until the app is fixed.
+    /// </summary>
+    public bool Rejected => StatusCode == 422;
+
     /// <inheritdoc />
     public override string ToString() =>
         $"{Method} {Uri} answered {StatusCode.ToString(CultureInfo.InvariantCulture)}"

@@ -39,6 +39,15 @@ internal static partial class Log
         string url
     );
 
+    [LoggerMessage(
+        LogLevel.Error,
+        "{AppId}: the front door rejected the provisioning, so the app is stopped: {Detail}{Errors}"
+    )]
+    public static partial void LogProvisioningRejected(this ILogger logger, string appId, string detail, string errors);
+
+    [LoggerMessage(LogLevel.Warning, "{AppId}: stopping the app after its rejected provisioning failed")]
+    public static partial void LogRejectedStopFailed(this ILogger logger, Exception exception, string appId);
+
     [LoggerMessage(LogLevel.Information, "frontend dev server: {Answer}")]
     public static partial void LogDevServerRoute(this ILogger logger, string answer);
 

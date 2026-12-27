@@ -9,8 +9,13 @@ namespace Altinn.App.Aspire;
 /// Registers an app with the front door, which routes it and provisions it from the app's own API (test users,
 /// metadata, texts, policy, Access Management, Dialogporten when its adapter runs): one
 /// <c>PUT localtest/api/apps/{org}/{app}</c> with the app's address, as studioctl-server does for the apps it
-/// discovers. A failure is logged with the front door's answer and reported as a degraded health check of the app (the
-/// dashboard's warning state), not as a failed start: the app runs, and the <c>provision</c> command registers it again.
+/// discovers. A failure (the platform failed) is logged with the front door's answer and reported as a degraded health
+/// check of the app (the dashboard's warning state), not as a failed start: the app runs, and the <c>provision</c>
+/// command registers it again. A rejection (422: the app's own artefacts, such as test data with errors, make the
+/// provisioning impossible) stops the app, as <c>studioctl run</c> does (the owner, 2026-12-27: "Errors in testData.json
+/// should make the app registration fail and the app should stop with an obvious error"): every error in the app's
+/// console log and the AppHost's, the health check unhealthy, the provisioning property with the errors, and the app
+/// stopped and shown as <see cref="KnownResourceStates.FailedToStart" />, so a resource that waits for it fails too.
 /// </summary>
 internal sealed class AppProvisioning
 {
@@ -95,17 +100,27 @@ internal sealed class AppProvisioning
         {
             var answer = await call(cancellationToken).ConfigureAwait(false);
             var message = $"{operation} {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}: {answer}";
-            Status = new ProvisioningStatus(
-                answer.Succeeded ? ProvisioningState.Succeeded : ProvisioningState.Failed,
-                message
-            );
-            if (answer.Succeeded)
+            if (answer.Rejected && operation == "provision")
             {
+                var errors = string.Concat((answer.Errors ?? []).Select(e => Environment.NewLine + "- " + e));
+                var detail = answer.Detail ?? answer.ToString();
+                Status = new ProvisioningStatus(
+                    ProvisioningState.Rejected,
+                    $"{operation} {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}: rejected: {detail}{errors}"
+                );
+                logger.LogProvisioningRejected(app, detail, errors);
+                console.LogProvisioningRejected(app, detail, errors);
+                _ = Task.Run(() => StopRejectedAsync(services, resource, console), CancellationToken.None);
+            }
+            else if (answer.Succeeded)
+            {
+                Status = new ProvisioningStatus(ProvisioningState.Succeeded, message);
                 logger.LogProvisioned(app, operation, answer.ToString());
                 console.LogProvisioned(app, operation, answer.ToString());
             }
             else
             {
+                Status = new ProvisioningStatus(ProvisioningState.Failed, message);
                 logger.LogProvisioningRefused(app, operation, answer.ToString());
                 console.LogProvisioningRefused(app, operation, answer.ToString());
             }
@@ -121,7 +136,12 @@ internal sealed class AppProvisioning
             logger.LogProvisioningFailed(exception, app, operation, url.ToString());
             console.LogProvisioningFailed(exception, app, operation, url.ToString());
         }
-        await services
+        await PublishStatusAsync(services, resource).ConfigureAwait(false);
+        return Status;
+    }
+
+    private Task PublishStatusAsync(IServiceProvider services, IResource resource) =>
+        services
             .GetRequiredService<ResourceNotificationService>()
             .PublishUpdateAsync(
                 resource,
@@ -134,15 +154,59 @@ internal sealed class AppProvisioning
                             new ResourcePropertySnapshot(StatusProperty, Status.Message),
                         ],
                     }
-            )
-            .ConfigureAwait(false);
-        return Status;
+            );
+
+    /// <summary>
+    /// Stops the app after a rejected provisioning with Aspire's own stop command and shows it as failed to start once it
+    /// has stopped. Runs beside the ready event that provisioned it; a failure is logged.
+    /// </summary>
+    private async Task StopRejectedAsync(IServiceProvider services, IResource resource, ILogger console)
+    {
+        try
+        {
+            await services
+                .GetRequiredService<ResourceCommandService>()
+                .ExecuteCommandAsync(resource, KnownResourceCommands.StopCommand, CancellationToken.None)
+                .ConfigureAwait(false);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var notifications = services.GetRequiredService<ResourceNotificationService>();
+            await notifications
+                .WaitForResourceAsync(resource.Name, KnownResourceStates.TerminalStates, timeout.Token)
+                .ConfigureAwait(false);
+            await notifications
+                .PublishUpdateAsync(
+                    resource,
+                    s =>
+                        s with
+                        {
+                            State = new ResourceStateSnapshot(
+                                KnownResourceStates.FailedToStart,
+                                KnownResourceStateStyles.Error
+                            ),
+                            Properties =
+                            [
+                                .. s.Properties.Where(p => p.Name != StatusProperty),
+                                new ResourcePropertySnapshot(StatusProperty, Status.Message),
+                            ],
+                        }
+                )
+                .ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // A background task: any failure is logged, never thrown into nowhere.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            console.LogRejectedStopFailed(exception, AppId.ToString());
+        }
     }
 }
 
 /// <summary>Where a provisioning stands.</summary>
 internal enum ProvisioningState
 {
+    /// <summary>The front door rejected it: the app's own artefacts make it impossible, and the app is stopped.</summary>
+    Rejected,
+
     /// <summary>Not run since the app started.</summary>
     NotRun,
 
@@ -164,7 +228,8 @@ internal sealed record ProvisioningStatus(ProvisioningState State, string Messag
 
 /// <summary>
 /// The app's provisioning as a health check: healthy until a call fails, then degraded with the front door's answer,
-/// which the dashboard shows as the app's warning state while the app keeps running.
+/// which the dashboard shows as the app's warning state while the app keeps running; unhealthy with the errors when the
+/// front door rejected it.
 /// </summary>
 internal sealed class ProvisioningHealthCheck(AppProvisioning provisioning) : IHealthCheck
 {
@@ -173,8 +238,11 @@ internal sealed class ProvisioningHealthCheck(AppProvisioning provisioning) : IH
         CancellationToken cancellationToken = default
     ) =>
         Task.FromResult(
-            provisioning.Status.State == ProvisioningState.Failed
-                ? HealthCheckResult.Degraded(provisioning.Status.Message)
-                : HealthCheckResult.Healthy(provisioning.Status.Message)
+            provisioning.Status.State switch
+            {
+                ProvisioningState.Rejected => HealthCheckResult.Unhealthy(provisioning.Status.Message),
+                ProvisioningState.Failed => HealthCheckResult.Degraded(provisioning.Status.Message),
+                _ => HealthCheckResult.Healthy(provisioning.Status.Message),
+            }
         );
 }

@@ -18,6 +18,7 @@ public sealed class FrontDoorRegistrationTests : IAsyncLifetime
     private readonly ConcurrentQueue<(string Method, string Path, string Body)> _requests = new();
     private WebApplication? _frontDoor;
     private int _status = StatusCodes.Status200OK;
+    private string? _body;
 
     private Uri Platform() => new(_frontDoor!.Urls.Single() + "/");
 
@@ -38,9 +39,12 @@ public sealed class FrontDoorRegistrationTests : IAsyncLifetime
             }
             context.Response.StatusCode = _status;
             await context.Response.WriteAsync(
-                _status == 200
-                    ? "{\"provisioning\":{\"state\":\"succeeded\"}}"
-                    : "{\n\"title\":\"Provisioning failed\"\n}"
+                _body
+                    ?? (
+                        _status == 200
+                            ? "{\"provisioning\":{\"state\":\"succeeded\"}}"
+                            : "{\n\"title\":\"Provisioning failed\"\n}"
+                    )
             );
         });
         await _frontDoor.StartAsync();
@@ -115,6 +119,40 @@ public sealed class FrontDoorRegistrationTests : IAsyncLifetime
         );
         Assert.Equal(HealthStatus.Degraded, health.Status);
         Assert.Equal(status.Message, health.Description);
+    }
+
+    [Fact]
+    public async Task ARejectionIsAnUnhealthyAppWithEveryError()
+    {
+        // The front door rejected the provisioning (test data with errors): the app is stopped, as studioctl run does.
+        var (model, built) = Sample();
+        using var _ = built;
+        _status = StatusCodes.Status422UnprocessableEntity;
+        _body =
+            """{"title":"Provisioning rejected","status":422,"detail":"ttd/testapp cannot be provisioned: its test data has 2 error(s)","errors":["person userId 7001: bad ssn","organisation partyId 2: bad number"]}""";
+        var provisioning = Provisioning(14364);
+
+        var status = await provisioning.ProvisionAsync(
+            built.Services,
+            model.App!.Resource,
+            TestContext.Current.CancellationToken
+        );
+        var health = await new ProvisioningHealthCheck(provisioning).CheckHealthAsync(
+            new HealthCheckContext(),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(ProvisioningState.Rejected, status.State);
+        Assert.EndsWith(
+            "rejected: ttd/testapp cannot be provisioned: its test data has 2 error(s)"
+                + Environment.NewLine
+                + "- person userId 7001: bad ssn"
+                + Environment.NewLine
+                + "- organisation partyId 2: bad number",
+            status.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(HealthStatus.Unhealthy, health.Status);
     }
 
     [Fact]

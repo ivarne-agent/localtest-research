@@ -441,7 +441,7 @@ public static class AltinnAppExtensions
     }
 
     private static ExecuteCommandResult Result(ProvisioningStatus status) =>
-        status.State == ProvisioningState.Failed
+        status.State is ProvisioningState.Failed or ProvisioningState.Rejected
             ? CommandResults.Failure(status.Message)
             : CommandResults.Success(status.Message);
 }
