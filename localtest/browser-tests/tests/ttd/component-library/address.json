@@ -1,0 +1,35 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "Address: each binding's input is typed; the post place comes from the zip code",
+  "app": "ttd/component-library",
+  "steps": [
+    {
+      "type": "signIn",
+      "userId": 1337,
+      "party": "self"
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "model": {
+          "street": "Storgata 1",
+          "streetnr": "H0101",
+          "postnr": "0155",
+          "co": "Kari Nordmann"
+        }
+      },
+      "expect": {
+        "stored": {
+          "model": {
+            "street": "Storgata 1",
+            "streetnr": "H0101",
+            "postnr": "0155",
+            "co": "Kari Nordmann",
+            "city": "OSLO"
+          }
+        }
+      }
+    }
+  ]
+}

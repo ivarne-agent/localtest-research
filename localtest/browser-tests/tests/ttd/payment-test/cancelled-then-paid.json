@@ -1,0 +1,103 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "Cancelled at the Nets Easy fake (back in the app, nothing charged), then paid with a new payment",
+  "app": "ttd/payment-test",
+  "steps": [
+    {
+      "type": "signIn",
+      "userId": 1337,
+      "party": "self"
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "model": {
+          "ContactInformation": {
+            "FullName": "Ola Nordmann",
+            "Email": "ola.nordmann@example.com"
+          },
+          "AgentPerson": "false",
+          "HF_HaveReadAndUnderstood": true,
+          "GoodsAndServicesProperties": {
+            "Inventory": {
+              "InventoryProperties": [
+                {
+                  "NiceClassification": "1",
+                  "GoodsAndServices": "Kjemikalier"
+                },
+                {
+                  "NiceClassification": "25",
+                  "GoodsAndServices": "Klær"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "validation": {},
+        "process": "Task_2"
+      },
+      "submit": true
+    },
+    {
+      "type": "action",
+      "task": "Task_2",
+      "action": "pay",
+      "outcome": "cancelled"
+    },
+    {
+      "type": "expect",
+      "process": "Task_2",
+      "payment": {
+        "state": "cancelled",
+        "amount": 187500
+      }
+    },
+    {
+      "type": "action",
+      "task": "Task_2",
+      "action": "pay",
+      "outcome": "paid",
+      "expect": {
+        "process": "ended"
+      }
+    },
+    {
+      "type": "expect",
+      "payment": {
+        "state": "paid",
+        "amount": 187500,
+        "currency": "NOK",
+        "orderLines": [
+          {
+            "reference": "0",
+            "name": "1 - Kjemikalier",
+            "quantity": 1,
+            "unitPrice": 100000,
+            "grossTotalAmount": 125000
+          },
+          {
+            "reference": "1",
+            "name": "25 - Klær",
+            "quantity": 1,
+            "unitPrice": 50000,
+            "grossTotalAmount": 62500
+          }
+        ]
+      }
+    },
+    {
+      "type": "expect",
+      "process": "ended",
+      "pdf": {
+        "dataTypeId": "paymentReceiptPdf",
+        "contains": [
+          "Kjemikalier",
+          "Klær"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1127 @@
+{
+  "$comment": "Generated from ttd/payment-test's config/applicationmetadata.json and models/*.schema.json by the browser-test runner (every run, and the schema command). Do not edit; commit it beside the tests.",
+  "$defs": {
+    "action": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "action": {
+                "const": "pay"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "action": {
+          "description": "The process action (sign, confirm, reject, pay, ...) or a server action's id.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "expect": {
+          "additionalProperties": false,
+          "properties": {
+            "process": {
+              "$ref": "#/$defs/process"
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "type": "object"
+        },
+        "outcome": {
+          "description": "For action pay: what the payer does on the payment provider's page (the stack's Nets Easy fake): pay, cancel (back to the app unpaid) or have the card declined (the payer stays on the page).",
+          "enum": [
+            "paid",
+            "cancelled",
+            "declined"
+          ]
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "action"
+        }
+      },
+      "required": [
+        "type",
+        "task",
+        "action"
+      ],
+      "type": "object"
+    },
+    "attachmentsMap": {
+      "additionalProperties": false,
+      "description": "Keyed by attachment dataTypeId.",
+      "properties": {
+        "paymentInformation": {
+          "description": "File names stored as paymentInformation.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "paymentReceiptPdf": {
+          "description": "File names stored as paymentReceiptPdf.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "click": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "component": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "expect": {
+          "additionalProperties": false,
+          "properties": {
+            "process": {
+              "$ref": "#/$defs/process"
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "type": "object"
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "click"
+        }
+      },
+      "required": [
+        "type",
+        "component"
+      ],
+      "type": "object"
+    },
+    "comment": {
+      "description": "Free text, ignored by the runner.",
+      "type": "string"
+    },
+    "data": {
+      "additionalProperties": false,
+      "not": {
+        "properties": {
+          "expect": {
+            "properties": {
+              "cannotSubmit": {
+                "const": true
+              }
+            },
+            "required": [
+              "cannotSubmit"
+            ]
+          },
+          "submit": {
+            "const": true
+          }
+        },
+        "required": [
+          "submit",
+          "expect"
+        ]
+      },
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "data": {
+          "$ref": "#/$defs/dataMap"
+        },
+        "expect": {
+          "additionalProperties": false,
+          "properties": {
+            "cannotSubmit": {
+              "type": "boolean"
+            },
+            "process": {
+              "$ref": "#/$defs/process"
+            },
+            "stored": {
+              "$ref": "#/$defs/storedMap"
+            },
+            "storedExact": {
+              "$ref": "#/$defs/storedMap",
+              "description": "Keyed by dataTypeId: the stored document must equal this one exactly (no other non-empty leaf, no other list row). A dataTypeId is under `stored` or `storedExact`, not both."
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            },
+            "validation": {
+              "$ref": "#/$defs/validation"
+            }
+          },
+          "type": "object"
+        },
+        "submit": {
+          "default": false,
+          "type": "boolean"
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "data"
+        }
+      },
+      "required": [
+        "type",
+        "task",
+        "data"
+      ],
+      "type": "object"
+    },
+    "dataMap": {
+      "additionalProperties": false,
+      "description": "Keyed by the app's dataTypeIds.",
+      "properties": {
+        "model": {
+          "description": "Form data type model: a partial document or a path to an XML or JSON file.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/model:model"
+            },
+            {
+              "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+              "pattern": "\\.(xml|json)$",
+              "type": "string"
+            }
+          ]
+        },
+        "paymentInformation": {
+          "description": "Attachment data type paymentInformation: files to upload (a path, or {file, tag}).",
+          "items": {
+            "$ref": "#/$defs/fileItem"
+          },
+          "type": "array"
+        },
+        "paymentReceiptPdf": {
+          "description": "Attachment data type paymentReceiptPdf: files to upload (a path, or {file, tag}).",
+          "items": {
+            "$ref": "#/$defs/fileItem"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "document": {
+      "description": "A form document: inline (a partial JSON object in the data model's JSON shape) or a path to an XML or JSON file.",
+      "oneOf": [
+        {
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/documentFile"
+        }
+      ]
+    },
+    "documentFile": {
+      "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+      "pattern": "\\.(xml|json)$",
+      "type": "string"
+    },
+    "expectStep": {
+      "additionalProperties": false,
+      "minProperties": 2,
+      "properties": {
+        "attachments": {
+          "$ref": "#/$defs/attachmentsMap"
+        },
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "payment": {
+          "additionalProperties": false,
+          "description": "The instance's payment at the stack's payment provider fake (Nets Easy), matched on the instance (myReference); the latest one when there are several.",
+          "minProperties": 1,
+          "properties": {
+            "amount": {
+              "description": "In the currency's minor unit (øre).",
+              "type": "integer"
+            },
+            "currency": {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            "orderLines": {
+              "description": "The order lines sent, compared as a subset document (by index).",
+              "items": {
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "state": {
+              "enum": [
+                "created",
+                "paid",
+                "cancelled",
+                "failed",
+                "terminated"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "pdf": {
+          "$ref": "#/$defs/pdf"
+        },
+        "process": {
+          "$ref": "#/$defs/process"
+        },
+        "stored": {
+          "$ref": "#/$defs/storedMap"
+        },
+        "storedExact": {
+          "$ref": "#/$defs/storedMap",
+          "description": "Keyed by dataTypeId: the stored document must equal this one exactly (no other non-empty leaf, no other list row). A dataTypeId is under `stored` or `storedExact`, not both."
+        },
+        "text": {
+          "$ref": "#/$defs/text"
+        },
+        "type": {
+          "const": "expect"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "fileItem": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/relativeFile"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/relativeFile"
+            },
+            "tag": {
+              "description": "The value of the tag option to choose for this file.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "file"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "files": {
+      "description": "Files for an attachment data type, each relative to the test file's folder: a path, or {\"file\", \"tag\"} to also choose the file's tag (an upload component with tags, FileUploadWithTag).",
+      "items": {
+        "$ref": "#/$defs/fileItem"
+      },
+      "type": "array"
+    },
+    "fill": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "component": {
+          "description": "The component id; inside a repeating group the indexed id (child-0, child-0-1).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "fill"
+        },
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "component",
+        "value"
+      ],
+      "type": "object"
+    },
+    "instantiate": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "type": {
+          "const": "instantiate"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "messages": {
+      "oneOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      ]
+    },
+    "model:model": {
+      "$defs": {
+        "Company": {
+          "additionalProperties": false,
+          "properties": {
+            "CompanyProperties": {
+              "items": {
+                "$ref": "#/$defs/model:model/$defs/CompanyProperties"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          }
+        },
+        "CompanyProperties": {
+          "additionalProperties": false,
+          "properties": {
+            "City": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ClientNumber": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "CompanyName": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "CompanyNumber": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "Country": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "FirstName": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "LastName": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "StreetAddress": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ZipCode": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        },
+        "ContactInformation": {
+          "additionalProperties": false,
+          "properties": {
+            "Email": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "FullName": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "PhoneNumber": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "Reference": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        },
+        "Form": {
+          "additionalProperties": false,
+          "properties": {
+            "AgentCompany": {
+              "$ref": "#/$defs/model:model/$defs/CompanyProperties"
+            },
+            "AgentPerson": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "Company": {
+              "$ref": "#/$defs/model:model/$defs/Company"
+            },
+            "ContactInformation": {
+              "$ref": "#/$defs/model:model/$defs/ContactInformation"
+            },
+            "GoodsAndServicesProperties": {
+              "$ref": "#/$defs/model:model/$defs/GoodsAndServicesProperties"
+            },
+            "HF_HaveReadAndUnderstood": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "HideFirstPaymentDetails": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "PreInvestigation": {
+              "$ref": "#/$defs/model:model/$defs/PreInvestigation"
+            },
+            "SimilarTrademarks": {
+              "$ref": "#/$defs/model:model/$defs/SimilarTrademarks"
+            },
+            "Trademark": {
+              "$ref": "#/$defs/model:model/$defs/Trademark"
+            }
+          }
+        },
+        "GoodsAndServicesProperties": {
+          "additionalProperties": false,
+          "properties": {
+            "Details": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "Inventory": {
+              "$ref": "#/$defs/model:model/$defs/Inventory"
+            }
+          }
+        },
+        "Inventory": {
+          "additionalProperties": false,
+          "properties": {
+            "InventoryProperties": {
+              "items": {
+                "$ref": "#/$defs/model:model/$defs/InventoryProperties"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          }
+        },
+        "InventoryProperties": {
+          "additionalProperties": false,
+          "properties": {
+            "GoodsAndServices": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "NiceClassification": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        },
+        "PreInvestigation": {
+          "additionalProperties": false,
+          "properties": {
+            "HF_HasEarlierInvestigation": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "HF_HasPriority": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "Number": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "Priority": {
+              "$ref": "#/$defs/model:model/$defs/Priority"
+            },
+            "Year": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        },
+        "Priority": {
+          "additionalProperties": false,
+          "properties": {
+            "PriorityProperties": {
+              "items": {
+                "$ref": "#/$defs/model:model/$defs/PriorityProperties"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "PriorityReason": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        },
+        "PriorityProperties": {
+          "additionalProperties": false,
+          "properties": {
+            "CaseDate": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "CaseName": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "CountryCode": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "InternationalDischargeDate": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "InternationalRegistrationNumber": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "NiceClassification": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "PriorityDate": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "Reference": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "RegistrationNumber": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        },
+        "SearchResult": {
+          "additionalProperties": false,
+          "properties": {
+            "ApplicationNumber": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "GoodsAndServicesClassNumber": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "Status": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "TrademarkText": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        },
+        "SimilarTrademarks": {
+          "additionalProperties": false,
+          "properties": {
+            "SearchResult": {
+              "items": {
+                "$ref": "#/$defs/model:model/$defs/SearchResult"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "SearchServiceLink": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        },
+        "Trademark": {
+          "additionalProperties": false,
+          "properties": {
+            "TrademarkDetails": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "TrademarkText": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "TrademarkType": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        }
+      },
+      "description": "model: a partial document of the data model model.schema.json (merged over earlier steps).",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/model:model/$defs/Form"
+        }
+      ],
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "partyId": {
+      "oneOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "pattern": "^[0-9]+$",
+          "type": "string"
+        }
+      ]
+    },
+    "pdf": {
+      "additionalProperties": false,
+      "properties": {
+        "contains": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dataTypeId": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataTypeId"
+      ],
+      "type": "object"
+    },
+    "process": {
+      "description": "\"ended\" or the task id the process must be on.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "relativeFile": {
+      "description": "A path relative to the folder of the test file, with / as separator.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "signIn": {
+      "additionalProperties": false,
+      "properties": {
+        "authenticationLevel": {
+          "default": 2,
+          "maximum": 4,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "party": {
+          "description": "\"self\" (the user's own party, the default) or the party id to act for.",
+          "oneOf": [
+            {
+              "const": "self"
+            },
+            {
+              "$ref": "#/$defs/partyId"
+            }
+          ]
+        },
+        "type": {
+          "const": "signIn"
+        },
+        "userId": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "userId"
+      ],
+      "type": "object"
+    },
+    "step": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "signIn"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/signIn"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "instantiate"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/instantiate"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "data"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/data"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "action"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/action"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "expect"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/expectStep"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "fill"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/fill"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "click"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/click"
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "signIn",
+            "instantiate",
+            "data",
+            "action",
+            "expect",
+            "fill",
+            "click"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "storedMap": {
+      "additionalProperties": false,
+      "description": "Keyed by the app's form dataTypeIds.",
+      "properties": {
+        "model": {
+          "description": "The stored model document expected.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/model:model"
+            },
+            {
+              "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+              "pattern": "\\.(xml|json)$",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "taskId": {
+      "description": "A BPMN task id from the app's process.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "text": {
+      "description": "Texts that must be visible.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "validation": {
+      "additionalProperties": false,
+      "description": "Keyed by dataTypeId: for a form data type data model path → message(s), for an attachment data type the message(s) at its upload component. {} means no errors.",
+      "properties": {
+        "$task": {
+          "$ref": "#/$defs/messages",
+          "description": "Message(s) of errors not at a field: a task validator's (missing signatures, say), or one about a form data element as a whole. Each must be reported; with it, such errors are expected."
+        },
+        "model": {
+          "additionalProperties": {
+            "$ref": "#/$defs/messages"
+          },
+          "description": "model: data model path → expected message(s).",
+          "propertyNames": {
+            "anyOf": [
+              {
+                "enum": [
+                  "AgentCompany",
+                  "AgentCompany.City",
+                  "AgentCompany.ClientNumber",
+                  "AgentCompany.CompanyName",
+                  "AgentCompany.CompanyNumber",
+                  "AgentCompany.Country",
+                  "AgentCompany.FirstName",
+                  "AgentCompany.LastName",
+                  "AgentCompany.StreetAddress",
+                  "AgentCompany.ZipCode",
+                  "AgentPerson",
+                  "Company",
+                  "Company.CompanyProperties",
+                  "ContactInformation",
+                  "ContactInformation.Email",
+                  "ContactInformation.FullName",
+                  "ContactInformation.PhoneNumber",
+                  "ContactInformation.Reference",
+                  "GoodsAndServicesProperties",
+                  "GoodsAndServicesProperties.Details",
+                  "GoodsAndServicesProperties.Inventory",
+                  "GoodsAndServicesProperties.Inventory.InventoryProperties",
+                  "HF_HaveReadAndUnderstood",
+                  "HideFirstPaymentDetails",
+                  "PreInvestigation",
+                  "PreInvestigation.HF_HasEarlierInvestigation",
+                  "PreInvestigation.HF_HasPriority",
+                  "PreInvestigation.Number",
+                  "PreInvestigation.Priority",
+                  "PreInvestigation.Priority.PriorityProperties",
+                  "PreInvestigation.Priority.PriorityReason",
+                  "PreInvestigation.Year",
+                  "SimilarTrademarks",
+                  "SimilarTrademarks.SearchResult",
+                  "SimilarTrademarks.SearchServiceLink",
+                  "Trademark",
+                  "Trademark.TrademarkDetails",
+                  "Trademark.TrademarkText",
+                  "Trademark.TrademarkType"
+                ]
+              },
+              {
+                "pattern": "^(Company\\.CompanyProperties\\[\\d+\\]|Company\\.CompanyProperties\\[\\d+\\]\\.City|Company\\.CompanyProperties\\[\\d+\\]\\.ClientNumber|Company\\.CompanyProperties\\[\\d+\\]\\.CompanyName|Company\\.CompanyProperties\\[\\d+\\]\\.CompanyNumber|Company\\.CompanyProperties\\[\\d+\\]\\.Country|Company\\.CompanyProperties\\[\\d+\\]\\.FirstName|Company\\.CompanyProperties\\[\\d+\\]\\.LastName|Company\\.CompanyProperties\\[\\d+\\]\\.StreetAddress|Company\\.CompanyProperties\\[\\d+\\]\\.ZipCode|GoodsAndServicesProperties\\.Inventory\\.InventoryProperties\\[\\d+\\]|GoodsAndServicesProperties\\.Inventory\\.InventoryProperties\\[\\d+\\]\\.GoodsAndServices|GoodsAndServicesProperties\\.Inventory\\.InventoryProperties\\[\\d+\\]\\.NiceClassification|PreInvestigation\\.Priority\\.PriorityProperties\\[\\d+\\]|PreInvestigation\\.Priority\\.PriorityProperties\\[\\d+\\]\\.CaseDate|PreInvestigation\\.Priority\\.PriorityProperties\\[\\d+\\]\\.CaseName|PreInvestigation\\.Priority\\.PriorityProperties\\[\\d+\\]\\.CountryCode|PreInvestigation\\.Priority\\.PriorityProperties\\[\\d+\\]\\.InternationalDischargeDate|PreInvestigation\\.Priority\\.PriorityProperties\\[\\d+\\]\\.InternationalRegistrationNumber|PreInvestigation\\.Priority\\.PriorityProperties\\[\\d+\\]\\.NiceClassification|PreInvestigation\\.Priority\\.PriorityProperties\\[\\d+\\]\\.PriorityDate|PreInvestigation\\.Priority\\.PriorityProperties\\[\\d+\\]\\.Reference|PreInvestigation\\.Priority\\.PriorityProperties\\[\\d+\\]\\.RegistrationNumber|SimilarTrademarks\\.SearchResult\\[\\d+\\]|SimilarTrademarks\\.SearchResult\\[\\d+\\]\\.ApplicationNumber|SimilarTrademarks\\.SearchResult\\[\\d+\\]\\.GoodsAndServicesClassNumber|SimilarTrademarks\\.SearchResult\\[\\d+\\]\\.Status|SimilarTrademarks\\.SearchResult\\[\\d+\\]\\.TrademarkText)$"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "paymentInformation": {
+          "$ref": "#/$defs/messages",
+          "description": "Attachment data type paymentInformation: the message(s) expected at its upload component."
+        },
+        "paymentReceiptPdf": {
+          "$ref": "#/$defs/messages",
+          "description": "Attachment data type paymentReceiptPdf: the message(s) expected at its upload component."
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One browser test for an Altinn app on the localtest stack: an ordered list of steps, each discriminated on `type`. The semantics of every step are in semantics.md beside this file; they are implementation-neutral.",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "app": {
+      "const": "ttd/payment-test",
+      "description": "The app as org/app; this schema is for this app only."
+    },
+    "description": {
+      "type": "string"
+    },
+    "name": {
+      "description": "What the test shows, in one sentence.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/step"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "app",
+    "steps"
+  ],
+  "title": "Browser tests for ttd/payment-test",
+  "type": "object"
+}

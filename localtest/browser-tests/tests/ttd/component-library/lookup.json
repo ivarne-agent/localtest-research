@@ -1,0 +1,42 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "PersonLookup and OrganizationLookup: the key is searched in the stack's Register and the names come back",
+  "app": "ttd/component-library",
+  "steps": [
+    {
+      "type": "signIn",
+      "userId": 1337,
+      "party": "self"
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "model": {
+          "PersonLookup": {
+            "Ssn": "01899699552",
+            "LastName": "Partner"
+          },
+          "OrganizationLookup": {
+            "OrgNr": "897069644"
+          }
+        }
+      },
+      "expect": {
+        "stored": {
+          "model": {
+            "PersonLookup": {
+              "Ssn": "01899699552",
+              "FullName": "Pengelens Partner",
+              "LastName": "Partner"
+            },
+            "OrganizationLookup": {
+              "OrgNr": "897069644",
+              "Name": "DDG Fitness"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

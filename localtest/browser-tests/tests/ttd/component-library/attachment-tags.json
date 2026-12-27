@@ -1,0 +1,38 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "Two uploads with tags (the FileUpload's options), stored with the tags chosen",
+  "app": "ttd/component-library",
+  "steps": [
+    {
+      "type": "signIn",
+      "userId": 1337,
+      "party": "self"
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "FileUploadWithTag-UvbEiL": [
+          {
+            "file": "files/vedlegg-bil.txt",
+            "tag": "bil"
+          },
+          {
+            "file": "files/vedlegg-baat.txt",
+            "tag": "baat"
+          }
+        ]
+      },
+      "expect": {}
+    },
+    {
+      "type": "expect",
+      "attachments": {
+        "FileUploadWithTag-UvbEiL": [
+          "vedlegg-bil.txt",
+          "vedlegg-baat.txt"
+        ]
+      }
+    }
+  ]
+}

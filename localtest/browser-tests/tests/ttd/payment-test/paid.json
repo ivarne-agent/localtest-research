@@ -1,0 +1,89 @@
+{
+  "$schema": "./app-tests.schema.json",
+  "name": "Two order lines (1 875,00 NOK incl. VAT) paid at the Nets Easy fake; the process ends with the payment receipt PDF",
+  "app": "ttd/payment-test",
+  "steps": [
+    {
+      "type": "signIn",
+      "userId": 1337,
+      "party": "self"
+    },
+    {
+      "type": "data",
+      "task": "Task_1",
+      "data": {
+        "model": {
+          "ContactInformation": {
+            "FullName": "Ola Nordmann",
+            "Email": "ola.nordmann@example.com"
+          },
+          "AgentPerson": "false",
+          "HF_HaveReadAndUnderstood": true,
+          "GoodsAndServicesProperties": {
+            "Inventory": {
+              "InventoryProperties": [
+                {
+                  "NiceClassification": "1",
+                  "GoodsAndServices": "Kjemikalier"
+                },
+                {
+                  "NiceClassification": "25",
+                  "GoodsAndServices": "Klær"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "validation": {},
+        "process": "Task_2"
+      },
+      "submit": true
+    },
+    {
+      "type": "action",
+      "task": "Task_2",
+      "action": "pay",
+      "outcome": "paid",
+      "expect": {
+        "process": "ended"
+      }
+    },
+    {
+      "type": "expect",
+      "payment": {
+        "state": "paid",
+        "amount": 187500,
+        "currency": "NOK",
+        "orderLines": [
+          {
+            "reference": "0",
+            "name": "1 - Kjemikalier",
+            "quantity": 1,
+            "unitPrice": 100000,
+            "grossTotalAmount": 125000
+          },
+          {
+            "reference": "1",
+            "name": "25 - Klær",
+            "quantity": 1,
+            "unitPrice": 50000,
+            "grossTotalAmount": 62500
+          }
+        ]
+      }
+    },
+    {
+      "type": "expect",
+      "process": "ended",
+      "pdf": {
+        "dataTypeId": "paymentReceiptPdf",
+        "contains": [
+          "Kjemikalier",
+          "Klær"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1675 @@
+{
+  "$comment": "Generated from ttd/component-library's config/applicationmetadata.json and models/*.schema.json by the browser-test runner (every run, and the schema command). Do not edit; commit it beside the tests.",
+  "$defs": {
+    "action": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "action": {
+                "const": "pay"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "action": {
+          "description": "The process action (sign, confirm, reject, pay, ...) or a server action's id.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "expect": {
+          "additionalProperties": false,
+          "properties": {
+            "process": {
+              "$ref": "#/$defs/process"
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "type": "object"
+        },
+        "outcome": {
+          "description": "For action pay: what the payer does on the payment provider's page (the stack's Nets Easy fake): pay, cancel (back to the app unpaid) or have the card declined (the payer stays on the page).",
+          "enum": [
+            "paid",
+            "cancelled",
+            "declined"
+          ]
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "action"
+        }
+      },
+      "required": [
+        "type",
+        "task",
+        "action"
+      ],
+      "type": "object"
+    },
+    "attachmentsMap": {
+      "additionalProperties": false,
+      "description": "Keyed by attachment dataTypeId.",
+      "properties": {
+        "FileUpload-N6frPq": {
+          "description": "File names stored as FileUpload-N6frPq.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "FileUploadWithTag-UvbEiL": {
+          "description": "File names stored as FileUploadWithTag-UvbEiL.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ImageUploadPage-ImageUpload": {
+          "description": "File names stored as ImageUploadPage-ImageUpload.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "click": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "component": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "expect": {
+          "additionalProperties": false,
+          "properties": {
+            "process": {
+              "$ref": "#/$defs/process"
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "type": "object"
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "click"
+        }
+      },
+      "required": [
+        "type",
+        "component"
+      ],
+      "type": "object"
+    },
+    "comment": {
+      "description": "Free text, ignored by the runner.",
+      "type": "string"
+    },
+    "data": {
+      "additionalProperties": false,
+      "not": {
+        "properties": {
+          "expect": {
+            "properties": {
+              "cannotSubmit": {
+                "const": true
+              }
+            },
+            "required": [
+              "cannotSubmit"
+            ]
+          },
+          "submit": {
+            "const": true
+          }
+        },
+        "required": [
+          "submit",
+          "expect"
+        ]
+      },
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "data": {
+          "$ref": "#/$defs/dataMap"
+        },
+        "expect": {
+          "additionalProperties": false,
+          "properties": {
+            "cannotSubmit": {
+              "type": "boolean"
+            },
+            "process": {
+              "$ref": "#/$defs/process"
+            },
+            "stored": {
+              "$ref": "#/$defs/storedMap"
+            },
+            "storedExact": {
+              "$ref": "#/$defs/storedMap",
+              "description": "Keyed by dataTypeId: the stored document must equal this one exactly (no other non-empty leaf, no other list row). A dataTypeId is under `stored` or `storedExact`, not both."
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            },
+            "validation": {
+              "$ref": "#/$defs/validation"
+            }
+          },
+          "type": "object"
+        },
+        "submit": {
+          "default": false,
+          "type": "boolean"
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "data"
+        }
+      },
+      "required": [
+        "type",
+        "task",
+        "data"
+      ],
+      "type": "object"
+    },
+    "dataMap": {
+      "additionalProperties": false,
+      "description": "Keyed by the app's dataTypeIds.",
+      "properties": {
+        "FileUpload-N6frPq": {
+          "description": "Attachment data type FileUpload-N6frPq: files to upload (a path, or {file, tag}).",
+          "items": {
+            "$ref": "#/$defs/fileItem"
+          },
+          "type": "array"
+        },
+        "FileUploadWithTag-UvbEiL": {
+          "description": "Attachment data type FileUploadWithTag-UvbEiL: files to upload (a path, or {file, tag}).",
+          "items": {
+            "$ref": "#/$defs/fileItem"
+          },
+          "type": "array"
+        },
+        "ImageUploadPage-ImageUpload": {
+          "description": "Attachment data type ImageUploadPage-ImageUpload: files to upload (a path, or {file, tag}).",
+          "items": {
+            "$ref": "#/$defs/fileItem"
+          },
+          "type": "array"
+        },
+        "model": {
+          "description": "Form data type model: a partial document or a path to an XML or JSON file.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/model:model"
+            },
+            {
+              "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+              "pattern": "\\.(xml|json)$",
+              "type": "string"
+            }
+          ]
+        },
+        "model2": {
+          "description": "Form data type model2: a partial document or a path to an XML or JSON file.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/model:model2"
+            },
+            {
+              "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+              "pattern": "\\.(xml|json)$",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "document": {
+      "description": "A form document: inline (a partial JSON object in the data model's JSON shape) or a path to an XML or JSON file.",
+      "oneOf": [
+        {
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/documentFile"
+        }
+      ]
+    },
+    "documentFile": {
+      "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+      "pattern": "\\.(xml|json)$",
+      "type": "string"
+    },
+    "expectStep": {
+      "additionalProperties": false,
+      "minProperties": 2,
+      "properties": {
+        "attachments": {
+          "$ref": "#/$defs/attachmentsMap"
+        },
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "payment": {
+          "additionalProperties": false,
+          "description": "The instance's payment at the stack's payment provider fake (Nets Easy), matched on the instance (myReference); the latest one when there are several.",
+          "minProperties": 1,
+          "properties": {
+            "amount": {
+              "description": "In the currency's minor unit (øre).",
+              "type": "integer"
+            },
+            "currency": {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            "orderLines": {
+              "description": "The order lines sent, compared as a subset document (by index).",
+              "items": {
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "state": {
+              "enum": [
+                "created",
+                "paid",
+                "cancelled",
+                "failed",
+                "terminated"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "pdf": {
+          "$ref": "#/$defs/pdf"
+        },
+        "process": {
+          "$ref": "#/$defs/process"
+        },
+        "stored": {
+          "$ref": "#/$defs/storedMap"
+        },
+        "storedExact": {
+          "$ref": "#/$defs/storedMap",
+          "description": "Keyed by dataTypeId: the stored document must equal this one exactly (no other non-empty leaf, no other list row). A dataTypeId is under `stored` or `storedExact`, not both."
+        },
+        "text": {
+          "$ref": "#/$defs/text"
+        },
+        "type": {
+          "const": "expect"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "fileItem": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/relativeFile"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/relativeFile"
+            },
+            "tag": {
+              "description": "The value of the tag option to choose for this file.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "file"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "files": {
+      "description": "Files for an attachment data type, each relative to the test file's folder: a path, or {\"file\", \"tag\"} to also choose the file's tag (an upload component with tags, FileUploadWithTag).",
+      "items": {
+        "$ref": "#/$defs/fileItem"
+      },
+      "type": "array"
+    },
+    "fill": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "component": {
+          "description": "The component id; inside a repeating group the indexed id (child-0, child-0-1).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/taskId"
+        },
+        "type": {
+          "const": "fill"
+        },
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "component",
+        "value"
+      ],
+      "type": "object"
+    },
+    "instantiate": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "type": {
+          "const": "instantiate"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "messages": {
+      "oneOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      ]
+    },
+    "model:model": {
+      "$defs": {
+        "Geometries": {
+          "additionalProperties": false,
+          "properties": {
+            "Data": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "Editable": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "Label": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "GridExample": {
+          "additionalProperties": false,
+          "properties": {
+            "ExampleCheckbox": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleCheckboxThree": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleCheckboxTwo": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleDate": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleDropdown": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleInput": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleInputThree": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleInputTwo": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleMultiSelect": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleRadio": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleRadioThree": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleRadioTwo": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ExampleTextArea": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "LikertQuestion": {
+          "additionalProperties": false,
+          "properties": {
+            "Answer": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "Id": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "NestedGroup": {
+          "additionalProperties": false,
+          "properties": {
+            "carBrand": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "carModel": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "modelYear": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "Numbers": {
+          "additionalProperties": false,
+          "properties": {
+            "Gjeldsfordeling": {
+              "additionalProperties": false,
+              "properties": {
+                "Belop": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "Prosent": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                }
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "TotalGjeld": {
+              "type": [
+                "null",
+                "number"
+              ]
+            }
+          },
+          "title": "",
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "OrganizationLookupData": {
+          "additionalProperties": false,
+          "properties": {
+            "Name": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "OrgNr": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "PersonLookupData": {
+          "additionalProperties": false,
+          "properties": {
+            "FirstName": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "FullName": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "LastName": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "MiddleName": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "Ssn": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "RepeatingGroupExample": {
+          "additionalProperties": false,
+          "properties": {
+            "date": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "name": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "points": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "RepeatingGroupWithNestedGroup": {
+          "additionalProperties": false,
+          "properties": {
+            "cars": {
+              "items": {
+                "$ref": "#/$defs/model:model/$defs/NestedGroup"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "date": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "name": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "points": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "model: a partial document of the data model model.schema.json (merged over earlier steps).",
+      "properties": {
+        "CheckboxesGroupExample": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "Internal": {
+                "additionalProperties": false,
+                "properties": {
+                  "isChecked": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "Name": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstname": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "id": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  }
+                },
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "age": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "profession": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "surname": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "DatepickerExample": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "DatepickerMaxDateExample": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "DatepickerMinDateExample": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "Dates": {
+          "additionalProperties": false,
+          "properties": {
+            "DateOnly": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "DateTime": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "FormatDateOnlyBackend": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "FormatDateTimeBackend": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "FormatStringBackend": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "SetDate": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "String": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "Geometries": {
+          "items": {
+            "$ref": "#/$defs/model:model/$defs/Geometries"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "GridExample": {
+          "$ref": "#/$defs/model:model/$defs/GridExample"
+        },
+        "LikertExample": {
+          "items": {
+            "$ref": "#/$defs/model:model/$defs/LikertQuestion"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "ListGroupExample": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "Internal": {
+                "additionalProperties": false,
+                "properties": {
+                  "isChecked": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "Name": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstname": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "id": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  }
+                },
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "age": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "profession": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "surname": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "LookupBackendValidation": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "LookupRequired": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "MultiselectGroupExample": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "Internal": {
+                "additionalProperties": false,
+                "properties": {
+                  "isChecked": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "Name": {
+                "additionalProperties": false,
+                "properties": {
+                  "firstname": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "id": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  }
+                },
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "age": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "profession": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "surname": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "Numbers": {
+          "$ref": "#/$defs/model:model/$defs/Numbers"
+        },
+        "OrganizationLookup": {
+          "$ref": "#/$defs/model:model/$defs/OrganizationLookupData"
+        },
+        "OrganizationLookups": {
+          "items": {
+            "$ref": "#/$defs/model:model/$defs/OrganizationLookupData"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "PersonLookup": {
+          "$ref": "#/$defs/model:model/$defs/PersonLookupData"
+        },
+        "PersonLookups": {
+          "items": {
+            "$ref": "#/$defs/model:model/$defs/PersonLookupData"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "anyNumber": {
+          "type": [
+            "null",
+            "number"
+          ]
+        },
+        "checkboxForCard": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "checkboxesInput": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "checkboxesPersons": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "city": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "co": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "dropdown": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "inputfield": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "list": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "longAnswerInput": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "mapComponent": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "multipleSelect": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "nestedInput": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "nestedInput2": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "nestedInput3": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "nestedRepeatingGroup": {
+          "items": {
+            "$ref": "#/$defs/model:model/$defs/RepeatingGroupWithNestedGroup"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "numberPercentage": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "postnr": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "radioButtonInput": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "repeatingGroup": {
+          "items": {
+            "$ref": "#/$defs/model:model/$defs/RepeatingGroupExample"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "shortAnswerInput": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "street": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "streetnr": {
+          "type": [
+            "null",
+            "string"
+          ]
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "model:model2": {
+      "additionalProperties": false,
+      "description": "model2: a partial document of the data model model2.schema.json (merged over earlier steps).",
+      "properties": {
+        "property1": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "property2": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "property3": {
+          "type": [
+            "null",
+            "string"
+          ]
+        }
+      },
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "partyId": {
+      "oneOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "pattern": "^[0-9]+$",
+          "type": "string"
+        }
+      ]
+    },
+    "pdf": {
+      "additionalProperties": false,
+      "properties": {
+        "contains": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dataTypeId": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataTypeId"
+      ],
+      "type": "object"
+    },
+    "process": {
+      "description": "\"ended\" or the task id the process must be on.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "relativeFile": {
+      "description": "A path relative to the folder of the test file, with / as separator.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "signIn": {
+      "additionalProperties": false,
+      "properties": {
+        "authenticationLevel": {
+          "default": 2,
+          "maximum": 4,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "party": {
+          "description": "\"self\" (the user's own party, the default) or the party id to act for.",
+          "oneOf": [
+            {
+              "const": "self"
+            },
+            {
+              "$ref": "#/$defs/partyId"
+            }
+          ]
+        },
+        "type": {
+          "const": "signIn"
+        },
+        "userId": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "userId"
+      ],
+      "type": "object"
+    },
+    "step": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "signIn"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/signIn"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "instantiate"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/instantiate"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "data"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/data"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "action"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/action"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "expect"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/expectStep"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "fill"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/fill"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "click"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/click"
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "signIn",
+            "instantiate",
+            "data",
+            "action",
+            "expect",
+            "fill",
+            "click"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "storedMap": {
+      "additionalProperties": false,
+      "description": "Keyed by the app's form dataTypeIds.",
+      "properties": {
+        "model": {
+          "description": "The stored model document expected.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/model:model"
+            },
+            {
+              "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+              "pattern": "\\.(xml|json)$",
+              "type": "string"
+            }
+          ]
+        },
+        "model2": {
+          "description": "The stored model2 document expected.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/model:model2"
+            },
+            {
+              "description": "A path (relative to the test file's folder) to an XML or JSON document.",
+              "pattern": "\\.(xml|json)$",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "taskId": {
+      "description": "A BPMN task id from the app's process.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "text": {
+      "description": "Texts that must be visible.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "validation": {
+      "additionalProperties": false,
+      "description": "Keyed by dataTypeId: for a form data type data model path → message(s), for an attachment data type the message(s) at its upload component. {} means no errors.",
+      "properties": {
+        "$task": {
+          "$ref": "#/$defs/messages",
+          "description": "Message(s) of errors not at a field: a task validator's (missing signatures, say), or one about a form data element as a whole. Each must be reported; with it, such errors are expected."
+        },
+        "FileUpload-N6frPq": {
+          "$ref": "#/$defs/messages",
+          "description": "Attachment data type FileUpload-N6frPq: the message(s) expected at its upload component."
+        },
+        "FileUploadWithTag-UvbEiL": {
+          "$ref": "#/$defs/messages",
+          "description": "Attachment data type FileUploadWithTag-UvbEiL: the message(s) expected at its upload component."
+        },
+        "ImageUploadPage-ImageUpload": {
+          "$ref": "#/$defs/messages",
+          "description": "Attachment data type ImageUploadPage-ImageUpload: the message(s) expected at its upload component."
+        },
+        "model": {
+          "additionalProperties": {
+            "$ref": "#/$defs/messages"
+          },
+          "description": "model: data model path → expected message(s).",
+          "propertyNames": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CheckboxesGroupExample",
+                  "DatepickerExample",
+                  "DatepickerMaxDateExample",
+                  "DatepickerMinDateExample",
+                  "Dates",
+                  "Dates.DateOnly",
+                  "Dates.DateTime",
+                  "Dates.FormatDateOnlyBackend",
+                  "Dates.FormatDateTimeBackend",
+                  "Dates.FormatStringBackend",
+                  "Dates.SetDate",
+                  "Dates.String",
+                  "Geometries",
+                  "GridExample",
+                  "GridExample.ExampleCheckbox",
+                  "GridExample.ExampleCheckboxThree",
+                  "GridExample.ExampleCheckboxTwo",
+                  "GridExample.ExampleDate",
+                  "GridExample.ExampleDropdown",
+                  "GridExample.ExampleInput",
+                  "GridExample.ExampleInputThree",
+                  "GridExample.ExampleInputTwo",
+                  "GridExample.ExampleMultiSelect",
+                  "GridExample.ExampleRadio",
+                  "GridExample.ExampleRadioThree",
+                  "GridExample.ExampleRadioTwo",
+                  "GridExample.ExampleTextArea",
+                  "LikertExample",
+                  "ListGroupExample",
+                  "LookupBackendValidation",
+                  "LookupRequired",
+                  "MultiselectGroupExample",
+                  "Numbers",
+                  "Numbers.Gjeldsfordeling",
+                  "Numbers.Gjeldsfordeling.Belop",
+                  "Numbers.Gjeldsfordeling.Prosent",
+                  "Numbers.TotalGjeld",
+                  "OrganizationLookup",
+                  "OrganizationLookup.Name",
+                  "OrganizationLookup.OrgNr",
+                  "OrganizationLookups",
+                  "PersonLookup",
+                  "PersonLookup.FirstName",
+                  "PersonLookup.FullName",
+                  "PersonLookup.LastName",
+                  "PersonLookup.MiddleName",
+                  "PersonLookup.Ssn",
+                  "PersonLookups",
+                  "anyNumber",
+                  "checkboxForCard",
+                  "checkboxesInput",
+                  "checkboxesPersons",
+                  "city",
+                  "co",
+                  "dropdown",
+                  "inputfield",
+                  "list",
+                  "longAnswerInput",
+                  "mapComponent",
+                  "multipleSelect",
+                  "nestedInput",
+                  "nestedInput2",
+                  "nestedInput3",
+                  "nestedRepeatingGroup",
+                  "numberPercentage",
+                  "postnr",
+                  "radioButtonInput",
+                  "repeatingGroup",
+                  "shortAnswerInput",
+                  "street",
+                  "streetnr"
+                ]
+              },
+              {
+                "pattern": "^(CheckboxesGroupExample\\[\\d+\\]|CheckboxesGroupExample\\[\\d+\\]\\.Internal|CheckboxesGroupExample\\[\\d+\\]\\.Internal\\.isChecked|CheckboxesGroupExample\\[\\d+\\]\\.Name|CheckboxesGroupExample\\[\\d+\\]\\.Name\\.firstname|CheckboxesGroupExample\\[\\d+\\]\\.Name\\.id|CheckboxesGroupExample\\[\\d+\\]\\.age|CheckboxesGroupExample\\[\\d+\\]\\.profession|CheckboxesGroupExample\\[\\d+\\]\\.surname|Geometries\\[\\d+\\]|Geometries\\[\\d+\\]\\.Data|Geometries\\[\\d+\\]\\.Editable|Geometries\\[\\d+\\]\\.Label|LikertExample\\[\\d+\\]|LikertExample\\[\\d+\\]\\.Answer|LikertExample\\[\\d+\\]\\.Id|ListGroupExample\\[\\d+\\]|ListGroupExample\\[\\d+\\]\\.Internal|ListGroupExample\\[\\d+\\]\\.Internal\\.isChecked|ListGroupExample\\[\\d+\\]\\.Name|ListGroupExample\\[\\d+\\]\\.Name\\.firstname|ListGroupExample\\[\\d+\\]\\.Name\\.id|ListGroupExample\\[\\d+\\]\\.age|ListGroupExample\\[\\d+\\]\\.profession|ListGroupExample\\[\\d+\\]\\.surname|MultiselectGroupExample\\[\\d+\\]|MultiselectGroupExample\\[\\d+\\]\\.Internal|MultiselectGroupExample\\[\\d+\\]\\.Internal\\.isChecked|MultiselectGroupExample\\[\\d+\\]\\.Name|MultiselectGroupExample\\[\\d+\\]\\.Name\\.firstname|MultiselectGroupExample\\[\\d+\\]\\.Name\\.id|MultiselectGroupExample\\[\\d+\\]\\.age|MultiselectGroupExample\\[\\d+\\]\\.profession|MultiselectGroupExample\\[\\d+\\]\\.surname|OrganizationLookups\\[\\d+\\]|OrganizationLookups\\[\\d+\\]\\.Name|OrganizationLookups\\[\\d+\\]\\.OrgNr|PersonLookups\\[\\d+\\]|PersonLookups\\[\\d+\\]\\.FirstName|PersonLookups\\[\\d+\\]\\.FullName|PersonLookups\\[\\d+\\]\\.LastName|PersonLookups\\[\\d+\\]\\.MiddleName|PersonLookups\\[\\d+\\]\\.Ssn|nestedRepeatingGroup\\[\\d+\\]|nestedRepeatingGroup\\[\\d+\\]\\.cars|nestedRepeatingGroup\\[\\d+\\]\\.cars\\[\\d+\\]|nestedRepeatingGroup\\[\\d+\\]\\.cars\\[\\d+\\]\\.carBrand|nestedRepeatingGroup\\[\\d+\\]\\.cars\\[\\d+\\]\\.carModel|nestedRepeatingGroup\\[\\d+\\]\\.cars\\[\\d+\\]\\.modelYear|nestedRepeatingGroup\\[\\d+\\]\\.date|nestedRepeatingGroup\\[\\d+\\]\\.name|nestedRepeatingGroup\\[\\d+\\]\\.points|repeatingGroup\\[\\d+\\]|repeatingGroup\\[\\d+\\]\\.date|repeatingGroup\\[\\d+\\]\\.name|repeatingGroup\\[\\d+\\]\\.points)$"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "model2": {
+          "additionalProperties": {
+            "$ref": "#/$defs/messages"
+          },
+          "description": "model2: data model path → expected message(s).",
+          "propertyNames": {
+            "anyOf": [
+              {
+                "enum": [
+                  "property1",
+                  "property2",
+                  "property3"
+                ]
+              }
+            ]
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One browser test for an Altinn app on the localtest stack: an ordered list of steps, each discriminated on `type`. The semantics of every step are in semantics.md beside this file; they are implementation-neutral.",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "app": {
+      "const": "ttd/component-library",
+      "description": "The app as org/app; this schema is for this app only."
+    },
+    "description": {
+      "type": "string"
+    },
+    "name": {
+      "description": "What the test shows, in one sentence.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/step"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "app",
+    "steps"
+  ],
+  "title": "Browser tests for ttd/component-library",
+  "type": "object"
+}
