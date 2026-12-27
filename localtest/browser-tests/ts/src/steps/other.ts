@@ -37,12 +37,16 @@ registerStep<ActionStep>({
       const state = await ctx.driver.pay(inst.id, s.task, s.outcome);
       ctx.notes.push(`payment ${state}`);
       if (s.expect?.process) {
-        // Paid: the app shows the payment as paid with a next button, which moves the process on.
-        const moved = await waitForProcess(ctx, s.expect.process, s.task).then(() => true, () => false);
-        if (!moved) {
-          if (!(await ctx.driver.clickByName(/^(neste|next)$/i))) fail(`the process stayed on ${s.task} after the payment (${state}), and no next button was shown`);
-          ctx.notes.push(`process on ${await waitForProcess(ctx, s.expect.process, s.task)}`);
-        } else ctx.notes.push(`process on ${s.expect.process}`);
+        // Paid: the app shows the payment as paid with a next button, which moves the process on (a webhook may have
+        // moved it already). Press the button as soon as it shows instead of waiting for the process first.
+        const deadline = Date.now() + ctx.timeoutMs;
+        let clicked = false;
+        while (processState(await refreshInstance(ctx)) === s.task && Date.now() < deadline) {
+          if (!clicked && (await ctx.driver.clickByName(/^(neste|next)$/i))) clicked = true;
+          else await ctx.page.waitForTimeout(300);
+        }
+        if (processState(await refreshInstance(ctx)) === s.task && !clicked) fail(`the process stayed on ${s.task} after the payment (${state}), and no next button was shown`);
+        ctx.notes.push(`process on ${await waitForProcess(ctx, s.expect.process, s.task)}${clicked ? ' (next pressed)' : ''}`);
       }
       await checkTexts(ctx, s.expect?.text);
       return;
