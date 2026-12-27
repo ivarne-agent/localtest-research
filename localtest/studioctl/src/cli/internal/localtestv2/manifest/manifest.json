@@ -14,7 +14,7 @@
   "containers": {
     "postgres": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-postgres",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5432,
       "health": "tcp",
       "envs": {
@@ -41,7 +41,7 @@
     },
     "register": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-register",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5020,
       "envs": {
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -51,7 +51,7 @@
     },
     "profile": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-profile",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5030,
       "envs": {
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -65,7 +65,7 @@
     },
     "authentication": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-authentication",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5101,
       "envs": {
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -78,7 +78,7 @@
     },
     "authorization": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-authorization",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5070,
       "envs": {
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -91,7 +91,7 @@
     },
     "storage": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-storage",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5010,
       "envs": {
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -108,7 +108,7 @@
     },
     "access-management": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-access-management",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5080,
       "envs": {
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -128,7 +128,7 @@
     },
     "events": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-events",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5080,
       "envs": {
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -142,7 +142,7 @@
     },
     "resource-registry": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5100,
       "envs": {
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -159,7 +159,7 @@
     },
     "notifications": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-notifications",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5090,
       "envs": {
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -173,7 +173,7 @@
     },
     "localtest": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-localtest",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "envs": {
         "Localtest__AccessTokenCertificatePath": "/certs/localtest-accesstoken.pfx",
         "Localtest__PlatformEndpoint": "{{origin}}/",
@@ -185,7 +185,7 @@
     },
     "platform-proxy": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5040,
       "healthPort": 5041,
       "health": "/health/live",
@@ -226,13 +226,13 @@
     },
     "redis": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-redis",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 6379,
       "health": "tcp"
     },
     "dialogporten-webapi": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-dialogporten-webapi",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "health": "/health/readiness",
       "envs": {
         "Infrastructure__DialogDbConnectionString": "Host=postgres;Port=5432;Database=dialogporten;Username=dialogporten;Password={{password:dialogporten}};Include Error Detail=True",
@@ -242,7 +242,7 @@
     },
     "dialogporten-graphql": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-dialogporten-graphql",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "health": "/health/readiness",
       "envs": {
         "Infrastructure__DialogDbConnectionString": "Host=postgres;Port=5432;Database=dialogporten;Username=dialogporten;Password={{password:dialogporten}};Include Error Detail=True",
@@ -252,7 +252,7 @@
     },
     "dialogporten-service": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-dialogporten-service",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "health": "/health/readiness",
       "envs": {
         "Infrastructure__DialogDbConnectionString": "Host=postgres;Port=5432;Database=dialogporten;Username=dialogporten;Password={{password:dialogporten}};Include Error Detail=True",
@@ -262,7 +262,7 @@
     },
     "dialogporten-adapter": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-dialogporten-adapter",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5011,
       "envs": {
         "Localtest__Adapter__PlatformEndpoint": "{{origin}}/"
@@ -271,7 +271,7 @@
     },
     "receipt": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-receipt",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 5060,
       "envs": {
         "GeneralSettings__Hostname": "{{host}}",
@@ -286,7 +286,7 @@
     },
     "correspondence": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-correspondence",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 2525,
       "envs": {
         "DatabaseOptions__ConnectionString": "Host=postgres;Port=5432;Database=correspondence;Username=correspondence;Password={{password:correspondence}}",
@@ -300,7 +300,7 @@
     },
     "arbeidsflate-bff": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-arbeidsflate-bff",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 80,
       "health": "/api/readiness",
       "envs": {
@@ -325,7 +325,7 @@
     },
     "arbeidsflate": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-arbeidsflate",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "port": 80,
       "health": "/",
       "envs": {
@@ -335,7 +335,7 @@
     },
     "access-management-ui": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-access-management-ui",
-      "tag": "sha-b5652ec",
+      "tag": "sha-537b7af",
       "envs": {
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
         "GeneralSettings__AllowedRedirectDomains__2": "{{host}}",
