@@ -62,10 +62,11 @@ The schema is stricter than the loader, on purpose: it is what an editor checks 
   required fields (`persons`, `orgs`, and those listed below) are not nullable.
 - **Identifiers**: patterns for national identity numbers (11 digits, or empty for self-identified), organisation numbers
   (9 digits), party UUIDs and mobile numbers (`+`, 8 to 15 digits). The Register additionally checks the mod-11 control
-  digits and skips a person or organisation that fails, with a load warning (`GET register/api/localtest/apps`). It
-  does not check mobile numbers or e-mail addresses.
-- **Uniqueness** (user ids, party ids, national identity numbers, organisation numbers) cannot be expressed in the
-  schema; the Register reports clashes as merge conflicts (below).
+  digits and refuses a file with a number that fails ([Errors and tolerances](#errors-and-tolerances)). It does not
+  check mobile numbers or e-mail addresses.
+- **Uniqueness** (user ids, party ids, user names, national identity numbers, organisation numbers, party UUIDs) and
+  **references** (`partyRoles` and `accessPackages` keys, `parentPartyId`, a system user's `orgNumber`) cannot be
+  expressed in the schema; the Register checks them and refuses a file that breaks them (below).
 - Nothing is required that v1 did not require.
 
 Every field may be set in an app's file as well as in the seed; there is no seed-only field.
@@ -83,8 +84,8 @@ Every field may be set in an app's file as well as in the seed; there is no seed
 
 A person with an 11-digit `ssn` is a person from the national population register. A person with `"ssn": ""` is a
 self-identified user as ID-porten registers them today: identified by `email` (`urn:altinn:person:idporten-email:<email>`,
-lower-cased; also the display name), no names, no user name. A self-identified user without `email` is skipped with a
-warning. Legacy username self-identified users are not modelled.
+lower-cased; also the display name), no names, no user name. A self-identified user without `email` is an error.
+Legacy username self-identified users are not modelled.
 
 | Field | Type | Default | Since | Read by |
 | --- | --- | --- | --- | --- |
@@ -146,7 +147,7 @@ the schema as in v1 and not read). The key may be:
   organisation packages (`lonn`, ...) from it, on the person's own party too;
 - an empty list: the person may act for the party without any role (as the old `authorization/partylist`).
 
-A key that is not a loaded party is skipped with a warning.
+A key must be a party of the same file or a service owner's organisation (below); anything else is an error.
 
 ### `accessPackages`
 
@@ -177,7 +178,7 @@ validates and the loader ignores it. The existing preferences (`language`, `preS
 | `orgNumber` (required) | string, 9 digits | | v1 | Register (organisation identifier); Profile lookups; system users' owner |
 | `parentPartyId` | integer | none (main unit) | v1 | Register: the sub-unit gets the CCR `hovedenhet` role to its main unit, so `partylist?fetchSubUnits`, `actingFor` and Access Management see it; Profile falls back to the main unit's notification addresses |
 | `name` | string | the organisation number | v1 | Register (display name) |
-| `unitType` | string | `AS`, or `BEDR` for a sub-unit, with a warning | v1 | Register; Access Management's import rejects an organisation without one |
+| `unitType` | string | `AS`, or `BEDR` for a sub-unit (a tolerance) | v1 | Register; Access Management's import rejects an organisation without one |
 | `unitStatus` | string | `N` | v1 | Register |
 | `businessAddress`, `businessPostalCode`, `businessPostalCity` | string | none | v1 | Register (business address) |
 | `mailingAddress`, `mailingPostalCode`, `mailingPostalCity` | string | none | v1 | Register (mailing address) |
@@ -220,7 +221,7 @@ production: Notifications adds users' own contact points for an organisation onl
 | `name` (required) | string | | Register (system users' display name) |
 | `systemUsers` (required) | array | | |
 | `systemUsers[].id` (required) | UUID | | Register: a system-user party with this UUID (`urn:altinn:systemuser:uuid`), party ids from 900000000 |
-| `systemUsers[].orgNumber` (required) | 9 digits | | Register: the owner; an unknown organisation skips the system user with a warning |
+| `systemUsers[].orgNumber` (required) | 9 digits | | Register: the owner, an organisation of the same file or a service owner; any other is an error |
 | `systemUsers[].actions` | array of string | `[]` | not read by the new stack (the old localtest's system user tokens); required in v1, optional in v3 since task 69 |
 | `systemUsers[].accessPackages` | array of package | `[]` | `register/api/localtest/system-users` → Access Management refresh → PDP (below) |
 
@@ -241,22 +242,68 @@ the same shape.
 
 When an app is registered with the front door, the localtest container posts the app's file as is (provisioning step 1,
 `PUT register/api/localtest/apps/{org}/{app}`; an empty body registers an app without test data; see
-[What the app runner pushes](../README.md#what-the-app-runner-pushes)). On every registration, unregistration and refresh the Register builds a new store from the seed and
-the posted files ([`components/register/README.md`](../components/register/README.md#app-test-data)):
+[What the app runner pushes](../README.md#what-the-app-runner-pushes)). The Register checks the file first
+([Errors and tolerances](#errors-and-tolerances)) and refuses it with every error, keeping what it had. On every
+accepted registration, unregistration and refresh it builds a new store from the seed and the posted files
+([`components/register/README.md`](../components/register/README.md#app-test-data)):
 
 - if **every** registered app posted test data, only the apps' data is loaded (the seed is left out);
-- otherwise the apps' data is added to the seed, the seed first;
+- otherwise the apps' data is added to the seed; an app's entry for a seed party (the same identifiers and party UUID,
+  other field values) is served in place of the seed's while the app is registered;
 - either way, every service owner in the CDN's organisation list (`altinncdn.no`) is an organisation, unless the
   data already has its organisation number: an app acting as its service owner finds its own organisation. Digdir
   keeps the seed's definition (party 500006); the others get their organisation number as party id
   ([`components/register/README.md`](../components/register/README.md#app-test-data)).
 
-Entries are merged by identifier: persons by `userId`, `partyId` and `ssn`; organisations by `partyId` and `orgNumber`;
-systems by `id`; a `partyId` is unique across persons and organisations. An identical duplicate (same JSON after
-loading) is fine. An entry that reuses an identifier with a different definition is skipped, the first definition wins,
-and the clash is listed under `conflicts` of `GET register/api/localtest/apps`. An app that copied a seed user from an
-older seed (for example Sophie Salt with the old bare mobile number) therefore gets a conflict for that user in the
-seed-and-apps mode, and the seed's definition is used.
+Because the checks do not depend on which mode the stack is in, a file that registers alone also registers beside an
+app without test data, and the other way round. Only an identifier that another registered app already uses depends
+on the order: the first app keeps it, and the second is refused unless its entry is the same.
+
+## Errors and tolerances
+
+The owner's decision of 2026-12-27: **"Errors in testData.json should make the app registration fail and the app
+should stop with an obvious error"** (task 77 in [`../../TODO.md`](../../TODO.md)). An **error** is anything the stack
+would drop, skip or change, or that a service could not import, so that the app's users would not work as the file
+says. A **tolerance** is documented leniency that loses nothing. When in doubt it is an error.
+
+Checked by the Register before it changes anything (`TestDataValidator.cs`, the same rules in minimal mode's front
+door) and by Access Management's refresh for what only it can see:
+
+| Case | Kind | Before task 77 |
+| --- | --- | --- |
+| A national identity number or organisation number that fails the mod-11 check | error | the party was skipped with a load warning |
+| A person without `ssn` and without `email` | error | skipped with a load warning |
+| `userId` or `partyId` below 1 (the old localtest's `-1`) | error | the rebuild failed with a 500 |
+| Two entries of the file with the same `userId`, `partyId`, `ssn`, `orgNumber`, `userName`, self-identified e-mail, party UUID, system id or system user id, unless the entries are identical | error | merge conflict (skipped) or a 500 |
+| A `partyRoles` or `accessPackages` key, `parentPartyId` or `preSelectedPartyId` that is not a party of the file or a service owner's organisation (a seed party included: the seed is not loaded beside apps that all have test data) | error | skipped with a load warning (or silently in the seed+apps mode) |
+| A role without a value, an empty package | error | silently dropped |
+| A system user whose `orgNumber` is not an organisation of the file or a service owner | error | skipped with a load warning |
+| An identifier of the seed (`partyId`, `userId`, `userName`, `ssn`, `orgNumber`, self-identified e-mail) under another party UUID, or a seed party's UUID under another party id: Access Management imported the seed's parties at start and keeps them; its entity table has a unique index on each of these, so its import refuses the whole batch and the file's users get no roles (task 76) | error | a Register warning for the numbers only, and a provisioning warning naming the users |
+| A service owner's organisation number (from the CDN's list, not in the seed) on an organisation with another party id or UUID than the stack gives it (party id = the organisation number): the stack serves the service owner whenever no data has it, and Access Management keeps it | error | not noticed |
+| An identifier this Register served earlier (since it started) under another party UUID, for another app or an earlier registration of the same app: Access Management keeps the party it imported then. Reset the stack to start afresh. Not checked in minimal mode, which has no Access Management | error | not noticed (the 403 of task 76) |
+| An identifier another registered app uses, with another definition | error | merge conflict: the second app's entry was skipped |
+| Users of the app's file that Access Management's import did not take, role codes or packages of the file it does not know (its refresh's `notImported`, `unknownRoleCodes`, `unknownPackages`) | error (the provisioning is rejected and the app's test data taken out of the Register again) | a provisioning warning for not-imported users; unknown codes and packages unreported |
+| The same for parties of other data (the seed, another app) | warning on the provisioning (`result.warnings`), as before | |
+| A body that is not test data (invalid JSON, a list) | error (`400`) | `400` |
+| No `unitType` | tolerance: `AS`, or `BEDR` for a sub-unit | a load warning |
+| `null` for an optional field or list, unknown properties, property names in another case | tolerance | the same |
+| An identical duplicate entry (same JSON) in the file, or the same entry in two apps | tolerance | the same |
+| A seed party (same identifiers and party UUID; the UUID written or derived) with other field values | tolerance: the app's entry is served in place of the seed's | merge conflict in the seed+apps mode, the seed's won |
+
+Invalid mod-11 numbers stay errors until task 75 (substituting a valid number) makes them loadable.
+
+**What the developer sees.** The Register answers `422` problem details with `app`, `errors` (one line per error: the
+entry with its user id, party id and number, what is wrong, what to do, such as the seed's party id and UUID to copy)
+and `docs` (this page). The front door marks the app's provisioning `rejected` with the same errors
+(`GET localtest/api/apps`, and the app's route answers them), `studioctl run` prints them with the file's path and
+exits non-zero after stopping the app, and the Aspire package logs them in the app's console log and stops the app,
+shown as failed to start. An example (`studioctl run`):
+
+```text
+Error: the localtest-v2 front door rejected ttd/some-app: the test data of ttd/some-app (App/wwwroot/testData.json) has 1 error(s), so the Register refused it and kept its previous data. The format and the rules: https://github.com/ivarne-agent/localtest-research/blob/main/localtest/testdata/README.md
+  file: /home/dev/some-app/App/wwwroot/testData.json
+  - person userId 7001 (partyId 570001, ssn 01039012345) Ola: ssn '01039012345' is not a valid national identity number (11 digits whose two mod-11 control digits match; the platform's services refuse any other). Use a valid synthetic number: one from Tenor, or a seed person's (components/register/testdata/README.md, "Identifier mapping")
+```
 
 ## Regenerating the seed
 

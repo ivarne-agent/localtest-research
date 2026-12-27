@@ -528,7 +528,13 @@ provisions it from the app's own API (test users, metadata, texts, policy, the R
 Dialogporten when its adapter runs; [`localtest/localtest/README.md`](../../localtest/README.md#registering-an-app-localtestapiapps-anonymous)).
 The answer is logged on the AppHost's console and in the app's log; a refusal (`502` with the failing step) or an
 unreachable front door turns the app's `app_provisioning` check **degraded** (the dashboard's warning; the app keeps
-running) and the property `altinn.provisioning` holds the last outcome. Nothing is deregistered when the app stops: the
+running) and the property `altinn.provisioning` holds the last outcome. A **rejection** (`422`: the app's own artefacts,
+such as test data with errors, make the provisioning impossible; task 77, the owner's decision of 2026-12-27: "Errors in
+testData.json should make the app registration fail and the app should stop with an obvious error") is logged as an
+error with every error on its own line, in the app's console log and on the AppHost's console; the check turns
+**unhealthy**, `altinn.provisioning` holds the errors, and the package stops the app with Aspire's own stop command and
+then shows it as `FailedToStart` (the error style), so a resource that `WaitFor`s the app fails too, as it would for an
+app that failed to start. Fix the file and start the app again from the dashboard. Nothing is deregistered when the app stops: the
 front door keeps the route, and the next start registers it again. The front door strips `Secure` from an app's
 cookies, as under studioctl, so app-lib's `keepAlive` cookie works over http.
 

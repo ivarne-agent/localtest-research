@@ -10,7 +10,7 @@ data through this component's localtest API (`test-users`, `organizations` and t
 | `localtest.build.props` / `.targets` | MSBuild overrides selected by `DirectoryBuildPropsPath` / `DirectoryBuildTargetsPath`: define `LOCALTEST`, link the fakes project |
 | `fakes/Altinn.Register.Localtest/` | In-memory `IPartyPersistence`, `IPartyExternalRolePersistence` over a swappable `RegisterStore` snapshot (`RegisterStoreProvider`), test-data merging, static role definitions, rate limiter, signing keys from the shared test certificate, the localtest-only controllers, DI composition |
 | `testdata/testData.json` | Seed: the old localtest's built-in users with valid synthetic identifiers (see [`testdata/README.md`](testdata/README.md) for the conversion, the old→new identifier mapping and what v3 added). The format, shared with apps' `testData.json`, is documented in [`../../testdata/`](../../testdata/README.md) with its JSON Schema (v3) |
-| `smoke-test.sh` | Curl checks against a running register, with a stub app for registration: the seed, the party list, the system users with their access packages, the KRR stand-in (15 checks; the Profile checks are in `../profile/smoke-test.sh`) |
+| `smoke-test.sh` | Curl checks against a running register, with a stub app for registration: the seed, the party list, the system users with their access packages, the KRR stand-in, the refusal of test data with errors (18 checks; the Profile checks are in `../profile/smoke-test.sh`) |
 | `Dockerfile` | Mirrors the upstream `vendor/Dockerfile` (same pinned Alpine images, build and publish, tzdata, non-root `dotnet` user); each difference is marked `localtest:` |
 
 Directive sites in `vendor/`: one, in `RegisterHost.cs` (`AddLocaltestRegister(builder)` after the production
@@ -36,12 +36,12 @@ Localtest-only (anonymous), under `register/api/localtest/`:
 | Endpoint | What |
 | --- | --- |
 | `GET test-users` | Every user: ids, `ssn` (`""` for self-identified), `displayName`, `userUuid`, `partyType`, `profile` (`language`, `preSelectedPartyId`, `doNotPromptForParty`, `userType`, `userTypeName`), `customClaims`, `selfRoleCodes`, `parties` and `actingFor` (below), `reserved` (the test data's KRR reservation, default false) |
-| `GET organizations` | Every organisation (what the Profile component seeds organisations' official notification addresses from) with `parentPartyId`, `unitType` (a missing `unitType` in a testData.json becomes `AS`, `BEDR` for sub-units, with a load warning: the production Register always has one and Access Management's import rejects an organisation without it) and `notificationAddresses` (`{ email, mobileNumber }`, one of them set, as in the test data) |
-| `GET system-users` | Every loaded system user (task 69): `id` (its party UUID), `partyId`, `systemId`, `systemName`, `orgNumber`, the owner's `ownerPartyId` and `ownerPartyUuid`, and `accessPackages` as in the test data (what Access Management's refresh assigns from the owner to the system user). A system user whose organisation is unknown is not loaded, so not listed |
-| `GET apps` | Registered apps, their test-data status (`TestData`, `NoTestData`), merge conflicts and load warnings |
-| `PUT apps/{org}/{app}` with the app's `testData.json` as the body (empty body: no test data) | Register an app with the posted test data (replaces earlier data) and rebuild; a body that does not parse is a 400 and changes nothing |
+| `GET organizations` | Every organisation (what the Profile component seeds organisations' official notification addresses from) with `parentPartyId`, `unitType` (a missing `unitType` in a testData.json becomes `AS`, `BEDR` for sub-units, a documented tolerance: the production Register always has one and Access Management's import rejects an organisation without it) and `notificationAddresses` (`{ email, mobileNumber }`, one of them set, as in the test data) |
+| `GET system-users` | Every loaded system user (task 69): `id` (its party UUID), `partyId`, `systemId`, `systemName`, `orgNumber`, the owner's `ownerPartyId` and `ownerPartyUuid`, and `accessPackages` as in the test data (what Access Management's refresh assigns from the owner to the system user). A system user whose organisation is unknown is an error in the file, so never loaded |
+| `GET apps` | Registered apps and their test-data status (`TestData`, `NoTestData`), the mode (`source`: `apps` or `seed+apps`), users and parties |
+| `PUT apps/{org}/{app}` with the app's `testData.json` as the body (empty body: no test data) | Register an app with the posted test data (replaces earlier data) and rebuild. Test data with errors is refused with `422` problem details listing every error (`app`, `errors`, `docs`; [below](#app-test-data)), a body that is not test data with `400` in the same shape; either way nothing changes |
 | `DELETE apps/{org}/{app}` | Unregister and rebuild |
-| `POST apps/refresh` | Re-read the seed and rebuild with the posted app data |
+| `POST apps/refresh` | Re-read the seed and rebuild with the posted app data; an edited seed with errors is refused (`422` with `errors`) and the current one kept |
 | `POST krr/rest/v2/personer` | The KRR stand-in for Correspondence and Profile (below) |
 
 Per user in `test-users`:
@@ -110,18 +110,23 @@ number (Digdir, 500006), otherwise one whose party id is the organisation number
 organisation number or party id the test data already uses (`TestData/ServiceOwners.cs`). The list is downloaded at
 start without holding it up, retried every minute until it arrives (Digdir alone until then, and offline), and the
 register is rebuilt with it once.
-Identical duplicates (same JSON) are fine; an entry that reuses a user id, party id, fødselsnummer or organisation
-number with a different definition is skipped (first definition wins) and listed under `conflicts`.
+**Errors refuse the registration** (task 77; the owner, 2026-12-27: "Errors in testData.json should make the app
+registration fail and the app should stop with an obvious error"). Before anything changes, the posted file is checked
+by `TestData/TestDataValidator.cs` (shared with minimal mode's front door) against itself, the seed, the service
+owners and the other registered apps' files, and by `RegisterStoreProvider` against every identifier this Register has
+served since it started. Test data with errors is answered with `422` problem details listing every error (the entry
+by user id, party id and number, what is wrong, what to do), logged as an error, and the Register keeps its previous
+data. The cases and the tolerances: [`../../testdata/README.md`](../../testdata/README.md#errors-and-tolerances). The
+seed passes the same rules; a seed with errors stops the Register at start, and an edited one is refused at refresh.
 
-**A seed number under another party** (task 76). In the apps-only mode the seed is left out, so an app's file may give
-an organisation number or fødselsnummer of the seed another party (another `partyUuid`, or another `partyId` and so
-another derived UUID). The Register serves it as written, but Access Management keeps the parties it imported before
-(the seed's, at start) and refuses a second organisation with the same name and number (a unique index on its
-entities); the failed import batch takes that file's persons with it, so they get no roles and every instantiation is
-`403` (the PDP's `NotApplicable`). The rebuild lists each such entry under `warnings` of `GET apps` (`app {org}/{app}:
-organisation … is party … here and party … in the seed …`, the seed's identity to copy), and the app's provisioning
-carries a warning naming the users Access Management did not import ([`../access-management/README.md`](../access-management/README.md#the-refresh-reports-what-the-import-missed-task-76)).
-A file that copies a seed organisation with the seed's `partyId` and no `partyUuid` gets the same derived UUID and is fine.
+Why the identifiers: Access Management imports the Register's parties into its own database and keeps them (its
+entity table has a unique index on party id, user id, user name, organisation number, national identity number and
+e-mail). An app that gives one of the seed's identifiers (or a service owner's, or one an earlier app had) another
+party makes its import refuse the whole batch, and the app's users get no roles: the 403 of task 76. So such an entry
+is refused here, with the party id and UUID to use. An app's entry for a seed party (the same identifiers and UUID)
+with other field values is fine: in the seed+apps mode it is served in place of the seed's.
+A file that copies a seed organisation with the seed's `partyId` and no `partyUuid` gets the same derived UUID and is
+fine.
 
 | Setting | Default | |
 | --- | --- | --- |
@@ -134,7 +139,7 @@ A person without `ssn` is a self-identified user as ID-porten registers them tod
 username, type `idporten-email`, external URN `urn:altinn:person:idporten-email:<email>`, display name = the e-mail
 (what `register.get_or_create_email_user` does in production). The v1 party `name` is therefore the e-mail (or
 `epost:<email>` when the lookup includes the self-identified fields, as production's mapper does); apps show that.
-Legacy username users are not modelled; a person without `ssn` and without `email` is skipped with a warning.
+Legacy username users are not modelled; a person without `ssn` and without `email` is an error in the file.
 
 Run locally without Docker:
 

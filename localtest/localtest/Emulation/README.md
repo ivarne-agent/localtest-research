@@ -105,13 +105,16 @@ app's `testData.json`, with the merge rules of [`localtest/testdata/README.md`](
 registered app has test data only the apps' data is loaded, otherwise the apps' data is added to the seed, and the
 service owners the front door knows are added either way ([`../README.md`](../README.md#service-owners)). Registration
 rebuilds it, and so does the service owners' arrival; deprovisioning removes the app's contribution. The emulated
-`exchange/maskinporten` names the org from the same list, as production does from the CDN. Persons and organisations whose identifiers fail the
-mod-11 checks are skipped with a warning, as the Register does. The emulated Register, Profile, Authorization, Access
-Management, Notifications, the picker and Home read it on every request.
+`exchange/maskinporten` names the org from the same list, as production does from the CDN. Test data with errors is
+refused before anything changes, with the Register's own rules (`TestData/TestDataValidator.cs`, task 77): the
+provisioning is rejected with every error, as in the default stack, and the store keeps what it had. The Register's
+check of identifiers it served earlier under another party is not here: it stands in for Access Management's memory,
+which minimal mode does not have. The emulated Register, Profile, Authorization, Access Management, Notifications, the
+picker and Home read it on every request.
 
-**The format's files are copies.** `TestData/TestDataFile.cs`, `TestData/TestDataMerger.cs` and
-`TestData/testData.json` are byte-identical copies of the Register component's
-`components/register/fakes/Altinn.Register.Localtest/TestData/TestDataFile.cs`, `…/TestDataMerger.cs` and
+**The format's files are copies.** `TestData/TestDataFile.cs`, `TestData/TestDataMerger.cs`,
+`TestData/TestDataValidator.cs` and `TestData/testData.json` are byte-identical copies of the Register component's
+`components/register/fakes/Altinn.Register.Localtest/TestData/TestDataFile.cs`, `…/TestDataMerger.cs`, `…/TestDataValidator.cs` and
 `components/register/testdata/testData.json`. The image's build context is `localtest/localtest/` only, so the
 spec's linked files would not reach the image build, and widening the context is more blast radius than two copies.
 `tests/Emulation/TestDataTests.cs` reads the copies and their originals from the repository and fails when they differ,

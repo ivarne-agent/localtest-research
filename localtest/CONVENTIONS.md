@@ -271,7 +271,10 @@ publishes it as the public port (8000 by default).
 - **Apps**: `PUT localtest/api/apps/{org}/{app}` with `{"url": "http://host.docker.internal:<port>"}` (a
   container-mode app: `http://<org>-<app>:5005` on the stack's network) routes
   `/{org}/{app}/` to the app and provisions it from the app's own API (see [What the app runner
-  pushes](README.md#what-the-app-runner-pushes)); `DELETE` deprovisions it and removes the route; both idempotent.
+  pushes](README.md#what-the-app-runner-pushes)); `DELETE` deprovisions it and removes the route; both idempotent. A
+  provisioning the app's own artefacts make impossible (test data with errors, task 77) is `rejected` (`422` with every
+  error): the runners print the errors and stop the app, and the route answers them; one the platform failed is
+  `failed` (`502`) and retried.
 - **The frontend dev server**: `PUT`/`DELETE localtest/api/routes/frontend-dev-server` routes
   `app-frontend.local.altinn.cloud` to it.
 - **Its own endpoints** besides `localtest/api/…`: the old localtest's `/` and `/Home/…`, and under the fixed prefix
@@ -623,8 +626,9 @@ Then the runner registers the app with the front door (`PUT localtest/api/apps/{
 `http://host.docker.internal:<port>`, or `http://<org>-<app>:5005` for a container run, from the container's
 `altinn.studio/front-door-url` label in discovery): studioctl-server's discovery does it for every app it finds, a
 `studioctl run` and an app started from an IDE alike, again when the app restarts or the front door no longer lists it,
-and `studioctl run` waits until `GET localtest/api/apps` lists the app as provisioned at that address, in either mode;
-`AddAltinnApp` does it on the app's ready event. The provisioning steps are in
+and `studioctl run` waits until `GET localtest/api/apps` lists the app as provisioned at that address, in either mode
+(a `rejected` provisioning ends the run at once with its errors, the app stopped);
+`AddAltinnApp` does it on the app's ready event (a rejection stops the app, shown as failed to start). The provisioning steps are in
 [`README.md`](README.md#what-the-app-runner-pushes). Per app are the port, the registration (route and test users), the
 secrets directory `apps/<org>/<app>/secrets` and the `provision`/`deprovision` commands; the rest of the environment is
 the same for every app, and several apps run against one stack ([Several
