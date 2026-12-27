@@ -157,6 +157,8 @@ public sealed class TestDataValidatorTests
         Assert.Single(refused.Errors);
         Assert.Same(before, store.Current);
         Assert.Throws<ProvisioningRejectedException>(() => store.Register("ttd", "bad", Encoding.UTF8.GetBytes("[1]")));
+        // A byte order mark (an editor on Windows) is not an error.
+        Assert.Equal("apps", store.Register("ttd", "bom", Encoding.UTF8.GetBytes("\uFEFF{\"persons\":[],\"orgs\":[]}")).Source);
         Assert.False(store.Unregister("ttd", "bad"));
     }
 }

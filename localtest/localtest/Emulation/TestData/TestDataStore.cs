@@ -62,7 +62,7 @@ public sealed class TestDataStore
     /// <exception cref="ProvisioningRejectedException">The file is not test data, or has errors; every error is listed.</exception>
     public TestDataSnapshot Register(string org, string app, ReadOnlyMemory<byte>? json)
     {
-        var text = json is { Length: > 0 } body ? Encoding.UTF8.GetString(body.Span).Trim() : string.Empty;
+        var text = json is { Length: > 0 } body ? Encoding.UTF8.GetString(body.Span).Trim().TrimStart('\uFEFF') : string.Empty;
         TestDataFile? data;
         try
         {

@@ -289,7 +289,7 @@ public sealed class LocaltestProvisioner
             return null;
         try
         {
-            var text = System.Text.Encoding.UTF8.GetString(bytes.Span).Trim();
+            var text = System.Text.Encoding.UTF8.GetString(bytes.Span).Trim().TrimStart('\uFEFF');
             return text.Length == 0 || text == "null" ? null : Altinn.Register.Localtest.TestData.TestDataFile.Parse(text, "app");
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
