@@ -36,19 +36,14 @@ in the task's layouts and fills them, page by page, so a test survives layout ch
 ```
 
 Working tests against a real app: [`tests/ttd/expression-validation-test/`](tests/ttd/expression-validation-test)
-(an in-repo test app of the monorepo, run from source). All four pass on the stack of 2026-12-26 when the app is started
-with the frontend from app-dist (below).
+(an in-repo test app of the monorepo, run from source). All four pass on the stack.
 
 **An app built from source serves no app frontend**, because the bundled frontend comes only with the NuGet package.
 `--frontend-version` fixes the runner's browser alone: the PDF generator (pdf3) opens the app's page itself, without the
-query parameter, gets 404 for `altinn-app-frontend.js`, waits 30 s for `#readyForPrint` and fails, so the process stays
-on the PDF service task. Start such an app with the frontend base URL instead, which app-lib honours in Development and
-which reaches pdf3 too; `--frontend-version` is then not needed:
-
-```sh
-AppSettings__AppFrontendAssetBaseUrl=https://altinn.studio/designer/app-dist/9.0.0-preview.20 \
-  studioctl run -d --runtime-version 9
-```
+query parameter. Both runners therefore give such an app the manifest's published frontend on app-dist
+(`AppSettings:AppFrontendAssetBaseUrl`, TODO task 78; the manifest README's "`appFrontend`"), which reaches pdf3 too;
+neither `--frontend-version` nor a hand-set variable is needed. Without it pdf3 gets 404 for `altinn-app-frontend.js`,
+waits 30 s for `#readyForPrint` and fails, so the process stays on the PDF service task.
 
 After that first failure the process never recovers on Storage `2db1d2d` (pinned until the sync to `9c257e5`, TODO task 73, has images and a pin), even once pdf3 works: every retry of the
 step first asks Storage whether an earlier attempt committed (an empty mutation under an idempotency key), which
@@ -97,8 +92,7 @@ starts the app** with studioctl and stops it at the end, so it can give the app 
 ```sh
 npm ci
 node src/cli.ts run ../tests/ttd/expression-validation-test \
-  --app-dir ~/code/altinn-studio/src/test/apps/expression-validation-test --runtime-version 9 \
-  --app-env AppSettings__AppFrontendAssetBaseUrl=https://altinn.studio/designer/app-dist/9.0.0-preview.20
+  --app-dir ~/code/altinn-studio/src/test/apps/expression-validation-test --runtime-version 9
 ```
 
 | Option                     | Meaning                                                                                                                                                                                       |

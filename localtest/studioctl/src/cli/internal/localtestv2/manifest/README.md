@@ -19,6 +19,7 @@ it hold the files its containers mount ([Files](#files)), which ship with it.
         "port": 8000,
         "subdomains": ["pdf", "workflow-engine", "app-frontend", "af", "am.ui"]
     },
+    "appFrontend": { "distribution": "https://altinn.studio/designer/app-dist", "version": "9.0.0-preview.20" },
     "containers": {
         "storage": {
             "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-storage",
@@ -91,6 +92,30 @@ platform proxy signs as it, the runners and the front door refuse apps of other 
 runtimes map the host and every listed subdomain to the host gateway inside the containers and check that a custom host's
 names resolve to loopback; the front door gets the list (`Localtest__PublicSubdomains`) and routes each subdomain it
 knows, refusing to start on one it does not. A known subdomain left out of the list turns its route off.
+
+## `appFrontend`
+
+The published app frontend the runners give an app that serves none of its own (both keys required):
+
+| Key            | Meaning                                                                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `distribution` | Where the published versions are: Altinn Studio's app-dist, `https://altinn.studio/designer/app-dist`. An absolute http(s) URL, no trailing slash |
+| `version`      | The version, such as `9.0.0-preview.20`: a directory of `distribution` (app-dist's rule, `^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$`)             |
+
+From v9 the app frontend comes with the `Altinn.App.Api` package, which serves it at `/{org}/{app}/altinn-app-frontend/`.
+An app that builds the library from source instead (project references, as the monorepo's test apps have) serves
+none, so its page loads nothing: in the developer's browser, and in pdf3, which opens the same page for a PDF and times
+out waiting for it. studioctl-server's local-run decision says which apps those are (`libraryPackage: false`, an app on
+a runtime version whose files reference no Altinn.App package; studioctl's `LocalSetup.LibraryFromSource`, the Aspire
+package's `AppRuntimeVersion.LibraryFromSource`), and against localtest-v2 the runners give such an app
+`AppSettings:AppFrontendAssetBaseUrl=<distribution>/<version>` in its runtime configuration (`appFrontendOf` in
+`internal/cmd/app/env.go`, `AppEnvironment.AppFrontendOf` in the Aspire package). app-dist is on the internet: the
+browser and pdf3's Chromium reach the same address, whatever the public host, port or environment name. First wins:
+`--dev-frontend` (Aspire `WithFrontendDevServer`), the variable in studioctl's shell, this. An app with the package keeps
+its bundled frontend, and a v8 app loads its own from `altinncdn.no`. A value in the app's own appsettings files does
+not win: the runtime configuration ranks above them, as for every key the runner supplies. App-lib honours the setting
+only in `Development` (upstream gap, `localtest/upstreaming/app-lib.md` in the research repository). Move `version` with
+the app libraries the stack is tested against.
 
 ## The placeholders
 
@@ -338,7 +363,7 @@ Every container gets, besides its `envs`:
 Only the `localtest` container publishes a port to the network: the public port (8000, or `--port`) onto its 8080. The
 running OTLP receiver publishes its gRPC port on a free loopback port only (`published`, see [OTLP receivers](#otlp-receivers)).
 The app's environment is not
-in the manifest: it is runner code (`internal/cmd/app/env.go`), held by `internal/cmd/app/testdata/app-environment.golden.json`,
+in the manifest, apart from [`appFrontend`](#appfrontend): it is runner code (`internal/cmd/app/env.go`), held by `internal/cmd/app/testdata/app-environment.golden.json`,
 and so is the local Maskinporten client the runner writes into the app's secrets directory against localtest-v2
 (`internal/appsecrets/localclient.go`, held by `internal/appsecrets/testdata/local-maskinporten.golden.json`; the
 Maskinporten instances Authentication's exchange trusts are the `authentication` container's

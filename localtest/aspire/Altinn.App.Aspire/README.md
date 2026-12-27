@@ -474,7 +474,9 @@ stop removed the four containers.
   (`PlatformFrontendSettings__AccessManagementChangeAndRedirectUrl`, the GUI's `reportee/changeandredirect` on
   `http://am.ui.local.altinn.cloud:8000`) and `…AccessManagementUrl` (the GUI), unset without it; and the logout link on the platform's logout (`…/authentication/api/v1/logout`) (the monorepo frontend shows
   a platform link only when it is configured; read only by the monorepo backend and frontend, see "What the app runner
-  pushes" in `localtest/README.md`), and `AppSettings__AppFrontendAssetBaseUrl` with `WithFrontendDevServer`. The
+  pushes" in `localtest/README.md`), and `AppSettings__AppFrontendAssetBaseUrl` with `WithFrontendDevServer`, else for
+  a v9 app that builds the library from source the manifest's published app frontend on app-dist, as studioctl gives
+  it (`AppEnvironment.AppFrontendOf`, task 78; the manifest README's "`appFrontend`"). The
   telemetry receiver is the dashboard, where studioctl's runner has the stack's OTLP receiver (task 54): Aspire sets
   `OTEL_EXPORTER_OTLP_ENDPOINT` (the dashboard's OTLP/gRPC endpoint) and `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` on the
   app, which is what a v9 app's contract fixes and app-lib 8's default; the package drops the contract's `OTEL_`

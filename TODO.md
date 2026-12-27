@@ -40,10 +40,11 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 66 | [A test-tool token generator mock in the front door](#66-a-test-tool-token-generator-mock-in-the-front-door) | in progress: the mock is done (2026-10-29, pinned `sha-8023057`); the upstream follow-up waits on [altinn-auth#4764](https://github.com/Altinn/altinn-auth/pull/4764) (open); see section 66 | small | yes |
 | 67 | [File-based Maskinporten token source for apps on localtest](#67-file-based-maskinporten-token-source-for-apps-on-localtest) | in progress (2026-10-29; approved by the owner: "Add the file based token source to the TODO and dispatch agents to fix all 4"); 67a done (2026-10-30, pinned `sha-d3bbf4a`); 67b opened as [altinn-studio#21647](https://github.com/Altinn/altinn-studio/pull/21647) and closed 2026-11-11 unmerged; 67c pushed to the app-lib-dotnet fork for the owner to open; see section 67 | medium | yes |
 | 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | done (2026-12-26, pinned `sha-21cc6a4`): in the default stack, one configurable service owner per stack (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd") with the refusal of other orgs, every app (v8 included) through its route; follow-ups in section 71 | medium | yes |
-| 72 | [Browser tests for apps](#72-browser-tests-for-apps) | in progress (landed on main at `ea6f1089`; the owner's requirements of 2026-12-26 in section 72): 4 of 4 tests pass on `expression-validation-test` once the app gets its frontend from app-dist; the PDF text check loses `l` (Inter `cv05`); v8 driver, `action`, `fill` and `click` never run; not wired into studioctl or Aspire | medium | yes |
+| 72 | [Browser tests for apps](#72-browser-tests-for-apps) | in progress (landed on main at `ea6f1089`; the owner's requirements of 2026-12-26 in section 72): 4 of 4 tests pass on `expression-validation-test`, the app getting its frontend from app-dist by itself (task 78); the PDF text check loses `l` (Inter `cv05`); v8 driver, `action`, `fill` and `click` never run; not wired into studioctl or Aspire | medium | yes |
 | 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | done (2026-12-26, pinned `sha-b5652ec`): Storage `9c257e5` answers app-lib 9's lookup before a retried workflow step (204, the replay, 412; was 400), a v9 service task recovers after a failed attempt; Postgres at Storage's migration `v0.40` | medium | yes |
 | 74 | [A Nets Easy fake in the front door](#74-a-nets-easy-fake-in-the-front-door) | in progress (2026-12-26; the owner: "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global variable to hold payment state needed for the Apis."): built on branch `nets-fake`, not pushed; needs an images build and a pin before a stack without `--dev-localtest` has it; see section 72 | medium | yes |
 | 75 | [Test data with invalid check digits](#75-test-data-with-invalid-check-digits) | approved in principle, not started (the owner, 2026-12-26: "Seems like we need 2, but that ends up being a task for later"): the Register replaces an invalid number with the nearest valid one at load instead of skipping the party | medium | yes |
+| 78 | [The app frontend for v9 apps built from source](#78-the-app-frontend-for-v9-apps-built-from-source) | done (2026-12-27, branch `frontend-url`): both runners give a v9 app without the Altinn.App package the manifest's `appFrontend` on app-dist; open for the owner in section 78 | small | yes |
 | 77 | [Fakes of external services in the browser tests](#77-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 77): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
 
 ## 8. Inspection GUI
@@ -928,4 +929,52 @@ the refusal of an app the run did not start. Record: the example's README, "Veri
   The runner's `--fakes-listen`/`--fakes-url` already take that address; not run.
 - Aspire: the AppHost would start the fakes and give the app the variables (same section); not built.
 - `expect.requests` on the recorded requests; hard-coded hosts and root-relative clients (out of scope, the owner).
+
+## 78. The app frontend for v9 apps built from source
+
+**Found (2026-12-26, task 72).** A v9 app built and run from source served no app frontend, so pdf3 timed out on
+`#readyForPrint` and the PDF service task never completed, unless `AppSettings__AppFrontendAssetBaseUrl` was set by
+hand. **Confirmed (2026-12-27):** app-lib 9 writes the index page with the bundle at `/{org}/{app}/altinn-app-frontend/`
+(`IndexPageGenerator`), which only the `Altinn.App.Api` package provides: its `build/Altinn.App.Api.targets` adds the
+bundled frontend as static web assets (since altinn-studio#18947, 2026-06-08, every v9 package). An app with project
+references to the library (the monorepo's test apps, `src/test/apps/Directory.Build.props`) imports no such targets, so
+every app-lib 9 version run from source is affected; v8 apps load their frontend from `altinncdn.no` (their
+`Index.cshtml` or the generated page) and are not. Neither runner injected anything but the frontend dev server
+(`--dev-frontend`, `WithFrontendDevServer`), in either mode; the front door's `/app-frontend/` serves `FRONTEND_DIST`,
+which neither mounts. The setting is read by the browser that renders the page, the developer's and pdf3's Chromium
+alike; app-dist is on the internet, the same address for both. App-lib honours it only in `Development` (upstream gap,
+`localtest/upstreaming/app-lib.md`).
+
+**Done (branch `frontend-url`).** studioctl-server's `LocalRunRules` says whether the app's files reference an Altinn.App
+package (`libraryPackage` on an `onRuntimeVersion` decision; the Aspire package compiles the same rules; the local-run
+golden file carries it). The manifest names the published frontend, `appFrontend` (`distribution`
+`https://altinn.studio/designer/app-dist`, `version` `9.0.0-preview.20`, checked by both loaders). Against localtest-v2
+an app on runtime version 9 without the package gets `AppSettings:AppFrontendAssetBaseUrl=<distribution>/<version>` in
+its runtime configuration (studioctl `appFrontendOf`, Aspire `AppEnvironment.AppFrontendOf`; six new golden cases both
+runners are held to). Precedence, first wins: `--dev-frontend` / `WithFrontendDevServer`, the variable in studioctl's
+shell (also `run --env`), the manifest's; an app's own appsettings value loses, as for every runtime configuration key.
+No v8 code. Docs: the manifest README's "`appFrontend`", `CONVENTIONS.md`, the package README, the browser tests' README,
+`docs/verify-after-sync.md`, studioctl's changelog.
+
+**Proven (2026-12-27).** studioctl `CI=true go test ./...` all ok, `golangci-lint` 0 issues on the changed packages;
+Aspire `dotnet test tests` 277; studioctl-server-tests `LocalRun|Endpoint` 78. On the stack (studioctl of the branch,
+pinned images, no hand-set variable): the default stack, the browser tests for `expression-validation-test` (monorepo
+`c4e645bea2`, `--runtime-version 9`) 4 of 4, `submit-to-pdf` reading the name in the PDF; the runtime configuration
+holds the app-dist URL; the v8 sample (`testapp-pdf`) `process/next` 200 and a one-page PDF, its environment without the
+variable. Minimal mode, studioctl and the Aspire package (a scratch AppHost, `AddAltinnLocaltestMinimal`,
+`RuntimeVersion = 9`): the runtime configuration and the page's script tag name app-dist, 1 of 4 (minimal mode emulates
+the PDF, so the three tests that expect the PDF task fail alike). Not run: the Aspire package's full stack (pdf3 under
+Aspire), container mode (an app built from source does not build an image, task 34's follow-up), a frontend dev server
+together with the fallback, `ASPNETCORE_ENVIRONMENT=Production` (app-lib ignores the setting there).
+
+**Open for the owner.**
+
+- `appFrontend.version` is a pin that moves by hand with the app libraries the stack is tested against (no tool bumps
+  it); the frontend is the nearest published one, not the source's own. The alternatives: the latest from
+  `designer/app-dist/versions` at start (network at start, not reproducible), or the source checkout's nearest
+  `app/v*` tag (needs git and the tags, in both runners).
+- The owner's planned egress firewall for the stack network (task 45: "host and the CDN only") would block pdf3's
+  fetch from `altinn.studio`; it would need app-dist in the allow-list, or the front door serving app-dist itself.
+- Upstream (`localtest/upstreaming/app-lib.md`): honour the setting outside Development (goal 4), and let the test
+  apps serve the frontend of their own source, which would remove the fallback.
 

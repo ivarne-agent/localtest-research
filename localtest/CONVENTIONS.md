@@ -519,7 +519,14 @@ The platform values both setups get:
   components). The container is on the stack's network ([The runtimes](#the-runtimes)) under the alias `<org>-<app>`
   and keeps its port on loopback for studioctl-server's discovery; its label `altinn.studio/front-door-url` is the
   address it is registered at;
-- `AppSettings__AppFrontendAssetBaseUrl` with `--dev-frontend` / `WithFrontendDevServer`;
+- `AppSettings__AppFrontendAssetBaseUrl` with `--dev-frontend` / `WithFrontendDevServer`, and otherwise, against
+  localtest-v2, for a v9 app that builds the library from source (its files reference no Altinn.App package, so it
+  serves no app frontend: studioctl-server's `libraryPackage`) the manifest's published one on app-dist
+  (`appFrontend`, `https://altinn.studio/designer/app-dist/<version>`, in the runtime configuration; task 78). app-dist
+  is on the internet, so the browser and pdf3 reach the same address at any origin; the variable in studioctl's shell
+  wins over it, and an app's own appsettings value does not (the runtime configuration ranks above it). App-lib honours
+  it only in Development ([`upstreaming/app-lib.md`](upstreaming/app-lib.md)). A v8 app loads its frontend from
+  `altinncdn.no` and gets nothing;
 - the caller's own variables last: `studioctl run --env KEY=VALUE` (repeatable, process and container mode; a container
   gets nothing else from the shell) wins over the shell and over every value above, as Aspire's `WithEnvironment` on
   the app resource does. The browser-test runner starts the app with it to point an external service's base URL at the
