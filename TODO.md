@@ -42,12 +42,12 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 71 | [The platform proxy for v9 apps](#71-the-platform-proxy-for-v9-apps) | done (2026-12-26, pinned `sha-21cc6a4`): in the default stack, one configurable service owner per stack (the owner, 2026-12-26: "Go with one configurable org per stack, default ttd") with the refusal of other orgs, every app (v8 included) through its route; follow-ups in section 71 | medium | yes |
 | 72 | [Browser tests for apps](#72-browser-tests-for-apps) | in progress (landed on main at `ea6f1089`; the owner's requirements of 2026-12-26 in section 72): 4 of 4 tests pass on `expression-validation-test`, the app getting its frontend from app-dist by itself (task 78); the PDF text check loses `l` (Inter `cv05`); v8 driver, `action`, `fill` and `click` never run; not wired into studioctl or Aspire | medium | yes |
 | 73 | [Storage vendor sync for the workflow step lookup](#73-storage-vendor-sync-for-the-workflow-step-lookup) | done (2026-12-26, pinned `sha-b5652ec`): Storage `9c257e5` answers app-lib 9's lookup before a retried workflow step (204, the replay, 412; was 400), a v9 service task recovers after a failed attempt; Postgres at Storage's migration `v0.40` | medium | yes |
-| 74 | [A Nets Easy fake in the front door](#74-a-nets-easy-fake-in-the-front-door) | in progress (2026-12-26; the owner: "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global variable to hold payment state needed for the Apis."): built on branch `nets-fake`, not pushed; needs an images build and a pin before a stack without `--dev-localtest` has it; see section 72 | medium | yes |
+| 74 | [A Nets Easy fake in the front door](#74-a-nets-easy-fake-in-the-front-door) | in progress (2026-12-26; the owner: "Add a nets fake (payment) in the front door (similar to the other fakes). Use a global variable to hold payment state needed for the Apis."): pinned `sha-3a3afe6`; the webhooks' own listener (2026-12-27) pinned `sha-537b7af` and verified on the pin (a webhook reaches the app); open: the app's `PaymentsCallback` code and app-lib's Development gate (section 74) | medium | yes |
 | 75 | [Test data with invalid check digits](#75-test-data-with-invalid-check-digits) | approved in principle, not started (the owner, 2026-12-26: "Seems like we need 2, but that ends up being a task for later"): the Register replaces an invalid number with the nearest valid one at load instead of skipping the party | medium | yes |
-| 76 | [The 403 on the first instantiation: a seed number under another party](#76-the-403-on-the-first-instantiation-a-seed-number-under-another-party) | done (2026-12-26): diagnosed as test data Access Management cannot import, not a race; the visible failure is task 79; open: an Aspire app is healthy before it is provisioned | small | yes |
-| 78 | [The app frontend for v9 apps built from source](#78-the-app-frontend-for-v9-apps-built-from-source) | done (2026-12-27, branch `frontend-url`): both runners give a v9 app without the Altinn.App package the manifest's `appFrontend` on app-dist; open for the owner in section 78 | small | yes |
+| 76 | [The 403 on the first instantiation: a seed number under another party](#76-the-403-on-the-first-instantiation-a-seed-number-under-another-party) | done (2026-12-26): diagnosed as test data Access Management cannot import, not a race; the visible failure is task 79; open: an Aspire app is healthy before it is provisioned; pinned `sha-537b7af` (`notImported`); a stale decision outliving the one-minute caches not reproduced on the pin (section 76) | small | yes |
+| 78 | [The app frontend for v9 apps built from source](#78-the-app-frontend-for-v9-apps-built-from-source) | done (2026-12-27, branch `frontend-url`): both runners give a v9 app without the Altinn.App package the manifest's `appFrontend` on app-dist (runner code, on main with the pin commit `sha-537b7af`; no image involved); open for the owner in section 78 | small | yes |
 | 77 | [Fakes of external services in the browser tests](#77-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 77): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
-| 79 | [Errors in testData.json fail the registration](#79-errors-in-testdatajson-fail-the-registration) | built and verified on the stack (2026-12-27, the owner: "Errors in testData.json should make the app registration fail and the app should stop with an obvious error"; branch `testdata-errors`); needs the next images build and a pin (Register, front door); the owner's decisions in section 79 | medium | yes |
+| 79 | [Errors in testData.json fail the registration](#79-errors-in-testdatajson-fail-the-registration) | built and verified on the stack (2026-12-27, the owner: "Errors in testData.json should make the app registration fail and the app should stop with an obvious error"; branch `testdata-errors`); pinned `sha-537b7af` (Register, front door, Access Management) and verified on the pin: Access Management's rejection, minimal mode, container mode; the owner's decisions in section 79 | medium | yes |
 | 80 | [`studioctl app test`: the browser tests in the runner's container](#80-studioctl-app-test-the-browser-tests-in-the-runners-container) | in progress (2026-12-27, branch `app-test`; the owner: "I think I would favor a solution where the test runner hosts the fake apis on the container network", "Not requireing node for apps would be nice"): built and verified on the stack, process and container apps; no published runner image yet; Aspire documented, not built | medium | yes |
 
 ## 8. Inspection GUI
@@ -672,7 +672,12 @@ has no Nets checks, `smoke/nets.sh` is them.
   README, "Verified (2026-12-27)").
 - **Webhooks (2026-12-27).** The fake's deliveries to an app on the public origin timed out (no hairpin from the front
   door's container to its own published port); fixed on branch `verify-nets-drivers` (own listener on loopback), proven
-  with `--dev-localtest`, **needs the next images build and pin**. An app still gets no webhook on the stack: app-lib
+  with `--dev-localtest`, **pinned `sha-537b7af` and verified on the pin (2026-12-27)**: a payment created at the fake
+  with a hook on the v8 sample's `nets-webhook-listener` (the app run by `studioctl run`, default stack), marked paid by
+  the inspection API, was delivered at once and reached the app's `PaymentController` (the app's log shows the request),
+  which answered `500` "AppCodes:PaymentsCallback is not configured", recorded in `webhookDeliveries`. A
+  `PaymentsCallback` code added to the running v8 app's `app-codes.json` was not picked up (app-lib 8 reads the file
+  at start, and `run` rewrites the file without it), so the validated path was not repeated on the pin. An app still gets no webhook on the stack: app-lib
   registers none in `Development`; in `Production` it cannot sign anyone in on the HTTP stack (OpenID document must be
   HTTPS); and studioctl (and Aspire) provision no `AppCodes:PaymentsCallback` code, so the listener answers `500`. With
   a code added at run time the listener validated the hook and set the payment `Paid`, then its `process/next` as the
@@ -807,6 +812,20 @@ Management's PIP or its authorized parties). The library's 403 diagnosis printed
 `NotApplicable` each time, but cannot point at the earlier app. Options: the Register's warning (above) also for a seed
 user id under another party; a refresh that resets the PDP's and Access Management's caches; the runner's diagnosis
 listing apps that were registered on the stack before.
+
+**On the pin `sha-537b7af` (2026-12-27):** task 79's validation refuses the trigger above (a seed user id under another
+party UUID, and any identifier the Register served earlier under another UUID), so a user id can no longer move to
+another party within a stack's life. Probed with test data the validation accepts (the seed's party 512345 kept, its
+user id, `ssn` and user name changed, and 500000's organisation number changed; section 79's "On the pin"): decisions as
+the seed users 12345 and 1337 turned `NotApplicable` while the app was registered (the seed is not loaded when every
+registered app has test data) and went back to `Permit` within 50 s of `studioctl stop`; the app's own user stayed
+`Permit` for up to 45 s after it no longer existed. Both are the PDP's one-minute caches (`RoleCacheTimeout` and friends,
+set to 1 by the fake); nothing outlived them over four minutes of probes. **Not reproduced**, so not traced; from the
+code, the candidates for a longer stale answer are the PDP caches the fake does not shorten: Authorization's
+`RegisterService` party lookup (`parties/lookup`, a hard-coded 10 minutes) and the delegation changes in
+`DecisionController` (a hard-coded 5 minutes), and the front door never calls `authorization/api/localtest/refresh` (it
+compacts the PDP's whole memory cache) when it provisions or deprovisions an app. Evidence:
+`/home/agent/code/.handover/pin-537b7af/4d-*.txt`, `4a-*.txt`.
 
 ## Open follow-ups of done tasks
 
@@ -1008,6 +1027,10 @@ the PDF, so the three tests that expect the PDF task fail alike). Not run: the A
 Aspire), container mode (an app built from source does not build an image, task 34's follow-up), a frontend dev server
 together with the fallback, `ASPNETCORE_ENVIRONMENT=Production` (app-lib ignores the setting there).
 
+**With the pin `sha-537b7af` (2026-12-27).** The change is runner code (studioctl, studioctl-server's rules, the Aspire
+package), in no image; the pin commit carries it, and its tests pass there (`CI=true go test ./...`, Aspire 279). Not
+re-run on the pinned stack: the v9 app through its PDF (the stack-side images it uses did not change for it).
+
 **Open for the owner.**
 
 - `appFrontend.version` is a pin that moves by hand with the app libraries the stack is tested against (no tool bumps
@@ -1085,6 +1108,45 @@ Access Management's database, and an alternative is the Access Management fake r
 1(b)); (3) unknown role codes and packages (Access Management's list) are errors for the app's own entries; (4) a
 platform `400`/`422` for any artefact (metadata, texts, policy) is a rejection too; (5) a transient failure is still
 retried on every discovery pass (about 3 s), without back-off.
+
+**Pinned (2026-12-27, `sha-537b7af`).** The images workflow on `537b7af2` (run 52036484675, one job re-run) succeeded;
+`tools/bump-tag.sh sha-537b7af` (22 images, the golden diff only the tags); studioctl `CI=true go test ./...` all ok and
+the Aspire tests 279. Pinned check (verify-after-sync 5.2, studioctl of the pin commit, no `--dev-` flag), the
+authorization suite first after `env reset`: the default stack (14 containers) authorization 39, root 29, front door 86
+(the known `FRONTEND_DIST` FAIL), authentication 43, Register 18 (15 and this task's three checks: the `400` that says
+so, the `422` with every error, the number served under another party), events 37, the proxy's suite 22,
+`smoke/nets.sh` 22. Minimal mode: root 26, front door 103 (the known FAIL), Register 7 (this task's three checks skip:
+they need the real Register's localtest API, which minimal mode emulates without it; 10 skips, 8 before),
+`smoke/nets.sh` 22, the telemetry files of `localtest`, `storage` and `workflow-engine`. All equal to the last pinned
+check but for the three new Register checks.
+
+**On the pin (2026-12-27)**, with the v8 sample app (`localtest/aspire/samples/app/App`) copied as fixtures with
+hand-written test data (evidence in `/home/agent/code/.handover/pin-537b7af/`):
+
+- **Access Management's rejection** (verified): the sample's data with an unknown role code (`NOSUCHROLE`) and an
+  unknown access package passes the Register and is refused by Access Management's refresh: `studioctl run` exits 1
+  after 5 s (build included) with both errors, the file and the docs link, the app stopped; `GET localtest/api/apps`
+  shows `rejected` with the two errors; the Register's listing is back to `seed+apps` with no app; the authorization
+  suite 39 afterwards. The error for the package names it as Access Management's URN
+  (`urn:altinn:accesspackage:no-such-package`), not as the file wrote it (`no-such-package`). The `notImported` branch
+  could not be provoked with data the Register accepts (below), so it stays unit-tested only.
+- **The suspected gap, a seed party's party id and UUID with other identifiers** (not a gap): party 512345 kept with
+  another user id (42345), `ssn` and user name, and 500000 with another organisation number. The Register accepts it
+  (none of the identifiers is another party's) and Access Management imports it: it updates its parties by UUID (its
+  entity table showed the new identifiers under the seed's UUIDs), the refresh wrote 1 user and 3 role assignments, the
+  user's decisions were `Permit` and its instantiations on 512345 and 500000 answered `201`. After `studioctl stop` the
+  refresh took the seed back (8 users, 152 role assignments), the entity table showed the seed's identifiers again, and
+  the authorization suite (39) and the root suite (29) passed. The validator is right to accept it; the tolerance is now
+  stated in `localtest/testdata/README.md`. No validator change.
+- **`studioctl run` with test data errors** (verified): an invalid national identity number, in minimal mode as a
+  process (exit 1 after 3 s, build included) and in a container (exit 1 after 35 s including the first image build; the
+  container removed), and on the default stack in a container (exit 1 after 4 s); each prints the error and the file,
+  the front door lists the app `rejected` and forgets it within seconds of the stop. The same app with valid data in a
+  container on the default stack: provisioned, instantiation `201`. A container run needs a Dockerfile at the app's
+  root with a `build` stage and a final stage that copies `/app_output` (the sample has none; a two-stage one was
+  added to the fixtures).
+- **The Nets webhook** reaches an app on the pin: section 74.
+- **A stale decision after an app** was not reproduced: section 76.
 
 ## 80. `studioctl app test`: the browser tests in the runner's container
 

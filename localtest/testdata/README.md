@@ -289,6 +289,7 @@ door) and by Access Management's refresh for what only it can see:
 | `null` for an optional field or list, unknown properties, property names in another case | tolerance | the same |
 | An identical duplicate entry (same JSON) in the file, or the same entry in two apps | tolerance | the same |
 | A seed party (same identifiers and party UUID; the UUID written or derived) with other field values | tolerance: the app's entry is served in place of the seed's | merge conflict in the seed+apps mode, the seed's won |
+| A seed party's party id and UUID with other identifiers that no other party has (another `userId`, `ssn`, `userName` or `orgNumber`) | tolerance: the same replacement. Access Management updates its party by UUID and takes the new identifiers, and takes the seed's back when the app is unregistered (verified on the stack, 2026-12-27, pin `sha-537b7af`: the app's user got its roles and `Permit`, the seed's party and the authorization suite were intact afterwards). While the app is registered, the seed's identifiers do not exist; the PDP may answer from its one-minute caches for that minute | not checked |
 
 Invalid mod-11 numbers stay errors until task 75 (substituting a valid number) makes them loadable.
 
