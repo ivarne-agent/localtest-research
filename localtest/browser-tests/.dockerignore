@@ -1,4 +1,5 @@
 ts/node_modules
+ts/dist
 ts/test-results
 test-results
 tests

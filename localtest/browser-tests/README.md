@@ -238,20 +238,25 @@ studioctl reads the tests' `fakes`, **groups the tests by the set of fakes they 
 
 Tests without fakes are one group of their own. Then it prints a summary, `Browser tests: N passed, M failed (G
 group(s))`, with each failed test, and exits 1 when a test failed or a group could not run. An app that runs already is
-refused (its environment cannot be set), as are test files of another app.
+refused (its environment cannot be set), as are test files of another app, and a second `app test` of an app while
+one runs (`another studioctl app test of this app is running (ttd/app)`): its runner would take the first's container
+name and alias. Different apps can be tested at the same time.
 
 | Option | Meaning |
 | --- | --- |
 | `[TEST.json\|FOLDER]...` | The tests, after the options (default `browser-tests/` in the app) |
 | `-p`, `-m`/`--mode`, `--image-tag`, `--skip-build`, `--env KEY=VALUE`, `--runtime-version`, `--startup-timeout` | As for `studioctl run`; a fake's variable wins over `--env` |
 | `--results DIR` | Reports (`report-<group>.json`), and each failed test's `failure.png` and `trace.zip` (default `test-results/` in the app). Emptied first, but only when an earlier run made it |
+| `--runner-image IMAGE` | Use this runner image (pulled when missing) instead of the one studioctl pins |
 | `--dev-runner PATH` | Build the runner image from `PATH` (this folder) as `localtest-v2-dev-browser-tests`, the way `env up --dev-<container>` builds a container |
-| `--runner-image IMAGE` | Use this runner image (pulled when missing) |
 | `--timeout SECONDS` | The runner's wait per step (default 30) |
 | `--ignore-https-errors` | The runner's `--ignore-https-errors`, behind a TLS-intercepting proxy whose CA the image's Chromium lacks |
 
-**There is no published runner image yet**, so one of `--dev-runner` and `--runner-image` is required. What the images
-workflow and the manifest need for that is in `TODO.md` (task 80).
+**The runner image** is the one studioctl pins: the manifest's `tools.browserTests`
+(`ghcr.io/ivarne-agent/localtest-research/localtest-browser-tests:sha-<commit>`, built by the images workflow with the
+stack's images and moved by `bump-tag.sh` with their pin). `app test` pulls it on first use; `env up` never does. A pin
+made before the workflow built the runner has none in the registry: then the pull fails and `app test` says to build
+one with `--dev-runner` or to name one with `--runner-image`.
 
 How the container is set up:
 
@@ -273,10 +278,13 @@ How the container is set up:
   and the recorded requests are the same code as on the host.
 - **Teardown**: the container carries the stack's app-container label, so `env down` removes one a killed run left.
 
-The image is Playwright's official image (Node and the browsers, multi-arch) with the runner: 2.67 GB on arm64, of
-which 2.58 GB is the base (Chromium, Firefox and WebKit). A cold build with the base pulled took 80 s here; a warm
-`--dev-runner` build (cache hit) about a second, and the runner container starts and serves its fakes within about a
-second.
+The image ([`Dockerfile`](Dockerfile)) is `node:24-bookworm-slim` (multi-arch) with Chromium's headless shell of the
+runner's Playwright version and the Debian packages Playwright lists for it, less the X server and the Chinese,
+Japanese and Thai fonts a headless run does not need; the runner compiled to JavaScript in a build stage
+(`ts/tsconfig.build.json`), its production dependencies and the spec. No TypeScript sources, dev dependencies, Firefox
+or WebKit. 687 MB on arm64 (255 MB the Node base, 367 MB Chromium and its packages, 65 MB the dependencies), down from
+2.67 GB with Playwright's own image and its three browsers. A build with the base pulled takes about 45 s here; the
+runner container starts and serves its fakes within about a second.
 
 The image can also be run by hand, with `--app-running` against an app you started (then without fakes, unless you
 start the app with each fake's variable and pass `--fake-port`):
@@ -354,13 +362,16 @@ Found on the proving app and by resolving every binding of 59 v9 apps' layouts; 
   driver and overrides only routing; it has not been run against a v8 app.
 - **The pure parts** (merge, leaves, XML, comparison, field resolution, fill order, per-app schema) take data and
   return data, and are tested from the neutral fixtures: `npm test` in `ts/`. `npm run typecheck` runs `tsc`.
-- Node runs the TypeScript directly (type stripping, Node 22.18 or later); there is no build step.
+- Node runs the TypeScript directly (type stripping, Node 22.18 or later); there is no build step on the host. The
+  image alone compiles it (`tsc -p tsconfig.build.json`, which rewrites the `.ts` imports to `.js`) and ships the
+  JavaScript.
 
 ## Aspire
 
 Goal 2 asks for both runners to offer the same. The Aspire package has no equivalent yet (not built). It would be a
 resource in the AppHost, `builder.AddAltinnBrowserTests(app, "browser-tests/")`, doing what `studioctl app test` does:
-read the tests' `fakes` and group them; per group, run the runner image as a container resource on the AppHost's
+read the tests' `fakes` and group them; per group, run the runner image (the manifest's `tools.browserTests`, which
+the package's loader already reads) as a container resource on the AppHost's
 network with an endpoint per fake, give the app resource each fake's variable from that endpoint
 (`WithEnvironment(env, ReferenceExpression)`; a process app gets the endpoint's localhost address, as it does for the
 front door), wait for the app's `altinn.provisioning` property (healthy comes first), and run the runner with
