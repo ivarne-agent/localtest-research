@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -130,9 +131,9 @@ public sealed class MultipleAppsTests : IAsyncLifetime
         var services = built.Services;
         var cancellationToken = TestContext.Current.CancellationToken;
 
-        // Both ready: two registrations, each with its own path and port.
-        await model.Builder.Eventing.PublishAsync(new ResourceReadyEvent(app, services), cancellationToken);
-        await model.Builder.Eventing.PublishAsync(new ResourceReadyEvent(app2, services), cancellationToken);
+        // Both answer their health path: each one's provisioning check registers it, with its own path and port.
+        Assert.Equal(HealthStatus.Healthy, await CheckProvisioning(services, app, cancellationToken));
+        Assert.Equal(HealthStatus.Healthy, await CheckProvisioning(services, app2, cancellationToken));
         Assert.Equal(
             [
                 ("PUT", "/localtest/api/apps/ttd/testapp", """{"url":"http://host.docker.internal:14364"}"""),
@@ -187,6 +188,33 @@ public sealed class MultipleAppsTests : IAsyncLifetime
         Assert.Contains("ttd/testapp", error.Message, StringComparison.Ordinal);
         Assert.Contains("\"app\"", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(model.Resources, r => r.Name == "again");
+    }
+
+    /// <summary>
+    /// Runs the app's registered <c>_provisioning</c> check as Aspire's health monitor would, once the app's HTTP check
+    /// passed (published as the resource's health report).
+    /// </summary>
+    private static async Task<HealthStatus> CheckProvisioning(
+        IServiceProvider services,
+        IResource app,
+        CancellationToken cancellationToken
+    )
+    {
+        var key = $"{app.Name}_provisioning";
+        await services
+            .GetRequiredService<ResourceNotificationService>()
+            .PublishUpdateAsync(
+                app,
+                s =>
+                    (s with { State = KnownResourceStates.Running }).WithHealthReports([
+                        new HealthReportSnapshot($"{app.Name}_http_check", HealthStatus.Healthy, null, null),
+                        new HealthReportSnapshot(key, null, null, null),
+                    ])
+            );
+        var report = await services
+            .GetRequiredService<HealthCheckService>()
+            .CheckHealthAsync(r => r.Name == key, cancellationToken);
+        return report.Status;
     }
 
     private static void Allocate(DotnetProjectResource app, int port)

@@ -31,7 +31,7 @@ public static class AltinnAppExtensions
     /// AppHost starts: the environment <c>studioctl run</c> gives an app (the platform endpoints, host name and base
     /// URL, the OpenID well-known endpoint, the test certificate, the secrets directory with the development app
     /// codes), one HTTP endpoint on an Aspire-assigned port on every interface, its registration with the front door
-    /// once the app is ready (route and provisioning), and the <c>provision</c> and <c>deprovision</c> commands. The
+    /// once the app answers (route and provisioning; the app is healthy only once it is provisioned), and the <c>provision</c> and <c>deprovision</c> commands. The
     /// app id is read from the project's <c>config/applicationmetadata.json</c>.
     /// </summary>
     /// <param name="builder">The AppHost's builder.</param>
@@ -385,7 +385,20 @@ public static class AltinnAppExtensions
         var key = $"{app.Resource.Name}_provisioning";
         builder
             .Services.AddHealthChecks()
-            .Add(new HealthCheckRegistration(key, _ => new ProvisioningHealthCheck(provisioning), null, null));
+            .Add(
+                new HealthCheckRegistration(
+                    key,
+                    services => new ProvisioningHealthCheck(
+                        provisioning,
+                        services,
+                        app.Resource,
+                        key,
+                        options.ProvisionWhenReady
+                    ),
+                    null,
+                    null
+                )
+            );
         app.WithHealthCheck(key);
         app.WithAnnotation(new AppProvisioningAnnotation(provisioning));
 
@@ -397,13 +410,8 @@ public static class AltinnAppExtensions
                 return Task.CompletedTask;
             }
         );
-        if (options.ProvisionWhenReady)
-        {
-            builder.Eventing.Subscribe<ResourceReadyEvent>(
-                app.Resource,
-                (e, ct) => provisioning.ProvisionAsync(e.Services, e.Resource, ct)
-            );
-        }
+        // With ProvisionWhenReady the health check provisions the app (ProvisioningHealthCheck): the app is not healthy, nor
+        // ready, before it is provisioned, so WaitFor(app) and WaitForResourceHealthyAsync release only then.
         app.WithCommand(
             ProvisionCommand,
             "Provision",

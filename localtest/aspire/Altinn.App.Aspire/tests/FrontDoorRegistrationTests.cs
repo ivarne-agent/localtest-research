@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using Aspire.Hosting.ApplicationModel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -90,7 +92,7 @@ public sealed class FrontDoorRegistrationTests : IAsyncLifetime
             provisioned.Message,
             StringComparison.Ordinal
         );
-        Assert.Equal(ProvisioningState.Succeeded, deprovisioned.State);
+        Assert.Equal(ProvisioningState.Deprovisioned, deprovisioned.State);
     }
 
     [Fact]
@@ -178,6 +180,142 @@ public sealed class FrontDoorRegistrationTests : IAsyncLifetime
         );
         provisioning.Reset();
         Assert.Equal(ProvisioningState.NotRun, provisioning.Status.State);
+    }
+
+    /// <summary>The gated check, as AddAltinnApp registers it with ProvisionWhenReady.</summary>
+    private static ProvisioningHealthCheck Gated(AppProvisioning provisioning, IHost built, IResource app) =>
+        new(provisioning, built.Services, app, "app_provisioning", gate: true);
+
+    /// <summary>Publishes the app's HTTP check result as Aspire's health monitor does after a run.</summary>
+    private static Task HttpCheck(IHost built, IResource app, HealthStatus? status) =>
+        built
+            .Services.GetRequiredService<ResourceNotificationService>()
+            .PublishUpdateAsync(
+                app,
+                s =>
+                    (s with { State = KnownResourceStates.Running }).WithHealthReports([
+                        new HealthReportSnapshot("app_http__health_200_check", status, null, null),
+                        new HealthReportSnapshot("app_provisioning", null, null, null),
+                    ])
+            );
+
+    private static Task<HealthCheckResult> Check(ProvisioningHealthCheck check) =>
+        check.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task TheGatedCheckIsUnhealthyAndCallsNothingUntilTheAppAnswers()
+    {
+        var (model, built) = Sample();
+        using var _ = built;
+        var provisioning = Provisioning(14364);
+        var check = Gated(provisioning, built, model.App!.Resource);
+
+        var beforeAnyRun = await Check(check);
+        await HttpCheck(built, model.App.Resource, HealthStatus.Unhealthy);
+        var whileStarting = await Check(check);
+
+        Assert.Equal(HealthStatus.Unhealthy, beforeAnyRun.Status);
+        Assert.Equal(HealthStatus.Unhealthy, whileStarting.Status);
+        Assert.Equal("not provisioned yet: waiting for the app's health check", whileStarting.Description);
+        Assert.Empty(_requests);
+        Assert.Equal(ProvisioningState.NotRun, provisioning.Status.State);
+    }
+
+    [Fact]
+    public async Task TheGatedCheckProvisionsOnceTheAppAnswersAndIsHealthyOnlyThen()
+    {
+        var (model, built) = Sample();
+        using var _ = built;
+        var provisioning = Provisioning(14364);
+        var check = Gated(provisioning, built, model.App!.Resource);
+        await HttpCheck(built, model.App.Resource, HealthStatus.Healthy);
+
+        var first = await Check(check);
+        var second = await Check(check);
+
+        Assert.Equal(HealthStatus.Healthy, first.Status);
+        Assert.Equal(HealthStatus.Healthy, second.Status);
+        Assert.Equal(
+            [("PUT", "/localtest/api/apps/ttd/testapp", """{"url":"http://host.docker.internal:14364"}""")],
+            _requests
+        );
+        Assert.Equal(ProvisioningState.Succeeded, provisioning.Status.State);
+    }
+
+    [Fact]
+    public async Task APlatformFailureKeepsTheGatedCheckUnhealthyAndTheNextCheckTriesAgain()
+    {
+        var (model, built) = Sample();
+        using var _ = built;
+        _status = StatusCodes.Status502BadGateway;
+        var provisioning = Provisioning(14364);
+        var check = Gated(provisioning, built, model.App!.Resource);
+        await HttpCheck(built, model.App.Resource, HealthStatus.Healthy);
+
+        var failed = await Check(check);
+        _status = StatusCodes.Status200OK;
+        var retried = await Check(check);
+
+        Assert.Equal(HealthStatus.Unhealthy, failed.Status);
+        Assert.Contains("answered 502", failed.Description, StringComparison.Ordinal);
+        Assert.Equal(HealthStatus.Healthy, retried.Status);
+        Assert.Equal(2, _requests.Count);
+    }
+
+    [Fact]
+    public async Task ARejectionKeepsTheGatedCheckUnhealthyWithoutAnotherCall()
+    {
+        var (model, built) = Sample();
+        using var _ = built;
+        _status = StatusCodes.Status422UnprocessableEntity;
+        _body =
+            """{"title":"Provisioning rejected","status":422,"detail":"bad test data","errors":["person userId 7001: bad ssn"]}""";
+        var provisioning = Provisioning(14364);
+        var check = Gated(provisioning, built, model.App!.Resource);
+        await HttpCheck(built, model.App.Resource, HealthStatus.Healthy);
+
+        var rejected = await Check(check);
+        var again = await Check(check);
+
+        Assert.Equal(HealthStatus.Unhealthy, rejected.Status);
+        Assert.Equal(HealthStatus.Unhealthy, again.Status);
+        Assert.Single(_requests);
+        Assert.Equal(ProvisioningState.Rejected, provisioning.Status.State);
+    }
+
+    [Fact]
+    public async Task AfterDeprovisionTheGatedCheckIsDegradedAndDoesNotProvisionAgainUntilAsked()
+    {
+        var (model, built) = Sample();
+        using var _ = built;
+        var provisioning = Provisioning(14364);
+        var check = Gated(provisioning, built, model.App!.Resource);
+        await HttpCheck(built, model.App.Resource, HealthStatus.Healthy);
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await Check(check);
+        await provisioning.DeprovisionAsync(built.Services, model.App.Resource, cancellationToken);
+        var deprovisioned = await Check(check);
+        await provisioning.ProvisionAsync(built.Services, model.App.Resource, cancellationToken);
+        var provisionedAgain = await Check(check);
+        provisioning.Reset();
+        var afterRestart = await Check(check);
+
+        Assert.Equal(HealthStatus.Degraded, deprovisioned.Status);
+        Assert.Equal(HealthStatus.Healthy, provisionedAgain.Status);
+        Assert.Equal(HealthStatus.Healthy, afterRestart.Status);
+        Assert.Equal(["PUT", "DELETE", "PUT", "PUT"], _requests.Select(r => r.Method));
+    }
+
+    [Fact]
+    public async Task WithoutTheGateTheCheckIsHealthyBeforeAnyProvisioning()
+    {
+        var provisioning = Provisioning(14364);
+
+        var health = await Check(new ProvisioningHealthCheck(provisioning));
+
+        Assert.Equal(HealthStatus.Healthy, health.Status);
+        Assert.Empty(_requests);
     }
 
     [Fact]

@@ -10,8 +10,12 @@ public sealed class AltinnAppOptions
     public bool OpenTelemetry { get; set; } = true;
 
     /// <summary>
-    /// Whether the app is provisioned on the platform (test users, metadata, texts, policy) every time it is ready.
-    /// Default true; the <c>provision</c> command runs it on demand either way.
+    /// Whether the package provisions the app on the platform (test users, metadata, texts, policy) every time it starts,
+    /// and holds its health until then. Default true: once the app's health path answers, its <c>_provisioning</c>
+    /// health check runs the provisioning, so the app turns healthy (green in the dashboard), <c>WaitFor(app)</c> and
+    /// <c>WaitForResourceHealthyAsync</c> release only when it is provisioned; a platform failure keeps it unhealthy
+    /// and the next check tries again; a rejection stops it. False: the package never provisions by itself, the app is
+    /// healthy when its health path answers, and the <c>provision</c> command (available either way) provisions it.
     /// </summary>
     public bool ProvisionWhenReady { get; set; } = true;
 
