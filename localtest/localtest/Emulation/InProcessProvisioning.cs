@@ -5,7 +5,8 @@ namespace Localtest.Emulated;
 /// <summary>
 /// The provisioning steps in minimal mode, service by service: the test data into the store (the emulated Register,
 /// Profile, Authorization and Access Management read it on each request), the policy into memory, the Resource
-/// Registry reload and the Access Management refresh skipped (nothing to derive or refresh). A step whose service is
+/// Registry reload, the Access Management refresh and the PDP's cache refresh skipped (nothing to derive, refresh or
+/// cache: the emulated PDP reads the store on every decision). A step whose service is
 /// not emulated goes over HTTP as in the default stack.
 /// </summary>
 public sealed class InProcessProvisioning(EmulationMode mode, TestDataStore store, PolicyStore policies, IHttpClientFactory httpClientFactory, ILogger<InProcessProvisioning> logger) : IProvisioningTarget
@@ -40,6 +41,9 @@ public sealed class InProcessProvisioning(EmulationMode mode, TestDataStore stor
 
     public Task<RefreshProblems> RefreshAccessManagement(CancellationToken cancellationToken)
         => mode.Emulates(AccessManagementEmulation.Service) ? Task.FromResult(RefreshProblems.None) : _http.RefreshAccessManagement(cancellationToken);
+
+    public Task RefreshAuthorization(CancellationToken cancellationToken)
+        => mode.Emulates(AuthorizationEmulation.Service) ? Task.CompletedTask : _http.RefreshAuthorization(cancellationToken);
 
     public Task RemoveTestData(AppId appId, CancellationToken cancellationToken)
     {

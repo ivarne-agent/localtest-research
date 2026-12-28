@@ -78,7 +78,7 @@ public static class RoutesApi
                 ? Results.NoContent()
                 : Results.Problem(
                     title: "Deprovisioning failed",
-                    detail: $"The route for {org}/{app} is removed, but removing its test users failed: {error}",
+                    detail: $"The route for {org}/{app} is removed, but deprovisioning it (its test users out of the Register, then Access Management's and the PDP's refresh) failed: {error}",
                     statusCode: StatusCodes.Status502BadGateway);
         });
 

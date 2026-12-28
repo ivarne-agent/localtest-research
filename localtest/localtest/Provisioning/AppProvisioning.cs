@@ -18,7 +18,7 @@ public sealed class AppProvisioning : IDisposable
     private readonly HttpClient _appClient;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    /// <param name="inProcess">Where steps 1, 3, 3b and 4 go in minimal mode (registered by <c>Emulation/</c>); null: over HTTP.</param>
+    /// <param name="inProcess">Where steps 1, 3, 3b, 4 and 4b go in minimal mode (registered by <c>Emulation/</c>); null: over HTTP.</param>
     public AppProvisioning(IHttpClientFactory httpClientFactory, StudioToken studioToken, IConfiguration configuration, ILogger<AppProvisioning> logger, IProvisioningTarget? inProcess = null)
     {
         _appClient = new HttpClient(new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(5) })
@@ -60,7 +60,7 @@ public sealed class AppProvisioning : IDisposable
         }
     }
 
-    /// <summary>Removes the app's test users from the Register and refreshes Access Management; the error, or null.</summary>
+    /// <summary>Removes the app's test users from the Register and refreshes Access Management and the PDP's caches; the error, or null.</summary>
     public async Task<string?> Deprovision(string org, string app, CancellationToken cancellationToken)
     {
         await _lock.WaitAsync(cancellationToken);

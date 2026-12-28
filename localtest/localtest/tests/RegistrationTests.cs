@@ -27,6 +27,14 @@ public sealed class RegistrationTests : IAsyncLifetime
         "POST /authorization/api/v1/policies?org=ttd&app=fake-app",
         "GET /resourceregistry/api/v1/resource/app_ttd_fake-app/policy/subjects?reloadFromXacml=true",
         "POST /accessmanagement/api/localtest/refresh",
+        "POST /authorization/api/localtest/refresh",
+    ];
+
+    private static readonly string[] DeprovisionCalls =
+    [
+        "DELETE /register/api/localtest/apps/ttd/fake-app",
+        "POST /accessmanagement/api/localtest/refresh",
+        "POST /authorization/api/localtest/refresh",
     ];
 
     private FakeServer _app = null!;
@@ -44,6 +52,9 @@ public sealed class RegistrationTests : IAsyncLifetime
 
     // What the fake Storage answers to the metadata, when set (POST and PUT alike).
     private int? _storageStatus;
+
+    // What the fake PDP answers to its cache refresh, when set.
+    private int? _authorizationRefreshStatus;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -99,6 +110,12 @@ public sealed class RegistrationTests : IAsyncLifetime
             if (context.Request.Method == "POST" && path.StartsWith("/storage/", StringComparison.Ordinal))
             {
                 context.Response.StatusCode = StatusCodes.Status201Created;
+            }
+
+            if (path == "/authorization/api/localtest/refresh")
+            {
+                context.Response.StatusCode = _authorizationRefreshStatus ?? StatusCodes.Status204NoContent;
+                return _authorizationRefreshStatus is null ? Task.CompletedTask : context.Response.WriteAsync("""{"title":"refresh failed"}""");
             }
 
             if (path == "/accessmanagement/api/localtest/refresh" && _refreshAnswer.Length > 0)
@@ -193,7 +210,9 @@ public sealed class RegistrationTests : IAsyncLifetime
         Assert.Equal(ProvisionCalls, _platform.Calls);
         var requests = _platform.Requests.ToArray();
         Assert.Equal("local.altinn.cloud:8000", requests[0].Host);
-        Assert.All(requests.Where(r => r.Call.Contains(" /storage/", StringComparison.Ordinal) || r.Call.Contains(" /authorization/", StringComparison.Ordinal)), r => Assert.Equal("Bearer studio-token", r.Authorization));
+        // Designer's token on the deploy calls; the PDP's cache refresh (step 4b) is an anonymous localtest endpoint.
+        Assert.All(requests.Where(r => r.Call.Contains(" /storage/", StringComparison.Ordinal) || r.Call.Contains(" /authorization/api/v1/", StringComparison.Ordinal)), r => Assert.Equal("Bearer studio-token", r.Authorization));
+        Assert.Equal(("POST /authorization/api/localtest/refresh", ""), (requests[^1].Call, requests[^1].Authorization));
         Assert.Equal(TestData, requests[1].Body);
         Assert.Equal(Metadata, requests[2].Body);
         Assert.Equal(Texts, requests[3].Body);
@@ -258,8 +277,8 @@ public sealed class RegistrationTests : IAsyncLifetime
         Assert.StartsWith("person userId 1234 (partyId 51234, ssn 01899699552) Ola: Access Management did not import this user", errors[0], StringComparison.Ordinal);
         Assert.Contains("'PRIVX' is not a role code", errors[1], StringComparison.Ordinal);
         Assert.Contains("'urn:altinn:accesspackage:no-such-package' is not an access package", errors[2], StringComparison.Ordinal);
-        // Rolled back: the test data out of the Register and Access Management refreshed without it.
-        Assert.Equal(["DELETE /register/api/localtest/apps/ttd/fake-app", "POST /accessmanagement/api/localtest/refresh"], _platform.Calls.TakeLast(2));
+        // Rolled back: the test data out of the Register, Access Management and the PDP's caches refreshed without it.
+        Assert.Equal(DeprovisionCalls, _platform.Calls.TakeLast(3));
         var listed = (await Body(await client.GetAsync("/localtest/api/apps", Ct)))[0].GetProperty("provisioning");
         Assert.Equal("rejected", listed.GetProperty("state").GetString());
         Assert.Equal(3, listed.GetProperty("errors").GetArrayLength());
@@ -313,6 +332,67 @@ public sealed class RegistrationTests : IAsyncLifetime
         // A failed provisioning keeps the route: the app answers through the front door.
         using var routed = await client.GetAsync("/ttd/fake-app/api/v1/applicationmetadata", Ct);
         Assert.Equal(Metadata, await routed.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(400)]
+    [InlineData(422)]
+    public async Task AFailedPdpCacheRefreshFailsTheProvisioningAsThePlatformsFailure(int status)
+    {
+        // The refresh is the platform's step: whatever it answers, the provisioning is failed (retried on the next
+        // registration), never rejected as if the app's artefacts were wrong.
+        _authorizationRefreshStatus = status;
+        await using var frontDoor = new FrontDoor(Platform());
+        using var client = frontDoor.Client();
+
+        using var response = await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin);
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Contains($"POST http://authorization/authorization/api/localtest/refresh returned {status}", (await Body(response)).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(ProvisionCalls, _platform.Calls);
+        var listed = (await Body(await client.GetAsync("/localtest/api/apps", Ct)))[0].GetProperty("provisioning");
+        Assert.Equal("failed", listed.GetProperty("state").GetString());
+        using var routed = await client.GetAsync("/ttd/fake-app/api/v1/applicationmetadata", Ct);
+        Assert.Equal(Metadata, await routed.Content.ReadAsStringAsync(Ct));
+
+        // The PDP answers again: registering again provisions.
+        _authorizationRefreshStatus = null;
+        using var retried = await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin);
+        Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
+        Assert.Equal("succeeded", (await Body(retried)).GetProperty("provisioning").GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task APdpWithoutAnAddressFailsTheProvisioningByName()
+    {
+        var services = Platform();
+        services.Remove("authorization");
+        await using var frontDoor = new FrontDoor(services);
+        using var client = frontDoor.Client();
+
+        using var response = await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin);
+
+        // The policy push (step 3) is the first call to the PDP, and it names the service.
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Contains("http://authorization/authorization/api/v1/policies", (await Body(response)).GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AFailedPdpCacheRefreshFailsTheDeprovisioningAndStillRemovesTheRoute()
+    {
+        await using var frontDoor = new FrontDoor(Platform());
+        using var client = frontDoor.Client();
+        (await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin)).Dispose();
+        _platform.Requests.Clear();
+        _authorizationRefreshStatus = 500;
+
+        using var deleted = await client.DeleteAsync("/localtest/api/apps/ttd/fake-app", Ct);
+
+        Assert.Equal(HttpStatusCode.BadGateway, deleted.StatusCode);
+        Assert.Contains("POST http://authorization/authorization/api/localtest/refresh returned 500", (await Body(deleted)).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(DeprovisionCalls, _platform.Calls);
+        Assert.Equal(0, (await Body(await client.GetAsync("/localtest/api/apps", Ct))).GetArrayLength());
     }
 
     [Theory]
@@ -385,7 +465,7 @@ public sealed class RegistrationTests : IAsyncLifetime
         using var deleted = await client.DeleteAsync("/localtest/api/apps/ttd/never-registered", Ct);
 
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-        Assert.Equal(["DELETE /register/api/localtest/apps/ttd/never-registered", "POST /accessmanagement/api/localtest/refresh"], _platform.Calls);
+        Assert.Equal(["DELETE /register/api/localtest/apps/ttd/never-registered", "POST /accessmanagement/api/localtest/refresh", "POST /authorization/api/localtest/refresh"], _platform.Calls);
     }
 
     [Fact]
@@ -401,8 +481,7 @@ public sealed class RegistrationTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
-        string[] deprovision = ["DELETE /register/api/localtest/apps/ttd/fake-app", "POST /accessmanagement/api/localtest/refresh"];
-        Assert.Equal(deprovision.Concat(deprovision), _platform.Calls);
+        Assert.Equal(DeprovisionCalls.Concat(DeprovisionCalls), _platform.Calls);
         Assert.Equal(0, (await Body(await client.GetAsync("/localtest/api/apps", Ct))).GetArrayLength());
         using var gone = await client.GetAsync("/ttd/fake-app/api/v1/applicationmetadata", Ct);
         Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);

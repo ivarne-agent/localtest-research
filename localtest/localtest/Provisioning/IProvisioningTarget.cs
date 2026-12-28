@@ -4,7 +4,8 @@ namespace Localtest.Provisioning;
 
 /// <summary>
 /// Where the provisioning steps that are not Storage's push to: the Register's test data (step 1), the PDP's policy
-/// store (step 3), the Resource Registry's subject reload (step 3b) and the Access Management refresh (step 4).
+/// store (step 3), the Resource Registry's subject reload (step 3b), the Access Management refresh (step 4) and the
+/// PDP's cache refresh (step 4b).
 /// <see cref="HttpProvisioningTarget"/> calls the services over HTTP by name (the default stack). The minimal mode
 /// (<c>Emulation/</c>) registers an in-process one that keeps the data in the emulated services' memory, service by
 /// service; Storage's steps (metadata, texts) are HTTP in both modes. One interface rather than one per step: the step
@@ -30,6 +31,15 @@ public interface IProvisioningTarget
     /// (its summary's <c>notImported</c>, <c>unknownRoleCodes</c> and <c>unknownPackages</c>; empty when none).
     /// </summary>
     Task<RefreshProblems> RefreshAccessManagement(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Step 4b, and the last step of a deprovisioning: the PDP drops what it cached about users, parties, roles, access
+    /// packages and delegations (its party lookup for 10 minutes, delegation changes for 5, the rest for the one minute
+    /// the localtest configuration allows), so a decision after the app's test data changed reads the new data at once.
+    /// A failure is the platform's (<see cref="HttpRequestException"/> without a status code), never a rejection of the
+    /// app's artefacts.
+    /// </summary>
+    Task RefreshAuthorization(CancellationToken cancellationToken);
 
     /// <summary>Deprovisioning: removes the app's test users (none registered is fine).</summary>
     Task RemoveTestData(AppId appId, CancellationToken cancellationToken);
@@ -103,6 +113,21 @@ public sealed class HttpProvisioningTarget(HttpClient client) : IProvisioningTar
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"POST {uri} returned {(int)response.StatusCode}: {PlatformHttp.Truncate(body)}", null, response.StatusCode);
         return RefreshProblems.Parse(body);
+    }
+
+    public async Task RefreshAuthorization(CancellationToken cancellationToken)
+    {
+        // Anonymous localtest endpoint of the Authorization component (components/authorization/fakes): compacts the
+        // PDP's whole memory cache. Not PlatformHttp.Send: its HttpRequestException carries the status code, and a 400
+        // or 422 would read as a rejection of the app's artefacts; whatever this answers, it is the platform's failure.
+        var uri = LocaltestProvisioner.Service("authorization", "/authorization/api/localtest/refresh");
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri);
+        using var response = await PlatformHttp.SendAsync(client, request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new HttpRequestException($"POST {uri} returned {(int)response.StatusCode}: {PlatformHttp.Truncate(body)}");
+        }
     }
 
     public Task RemoveTestData(AppId appId, CancellationToken cancellationToken)

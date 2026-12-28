@@ -6,7 +6,7 @@ namespace Localtest.Provisioning;
 /// <summary>
 /// Deploys an app to the localtest platform the way Altinn Studio deploys one: the test users to the Register, the
 /// application metadata and texts to Storage, the authorization policy to the PDP, the Resource Registry's subject
-/// reload, the Access Management refresh, and, with the optional <c>dialogporten</c> group up, Dialogporten's sync of
+/// reload, the Access Management refresh, the PDP's cache refresh, and, with the optional <c>dialogporten</c> group up, Dialogporten's sync of
 /// the Resource Registry. Every call is plain HTTP to a service by its name (<c>http://storage/storage/api/v1/…</c>), which
 /// the client's service-discovery handler resolves from <c>services__{name}__http__0</c>; every step is idempotent:
 /// running it again replaces what the previous run pushed. One instance serves one platform; calls are not meant to run
@@ -25,7 +25,7 @@ public sealed class LocaltestProvisioner
     /// <param name="options">The host's callbacks.</param>
     /// <param name="client">Used for the platform and, through the sources the caller passes, the app; not disposed.</param>
     /// <param name="logger">Receives the step results; the caller picks the category.</param>
-    /// <param name="target">Where steps 1, 3, 3b and 4 go; default: the services over HTTP through <paramref name="client"/>.</param>
+    /// <param name="target">Where steps 1, 3, 3b, 4 and 4b go; default: the services over HTTP through <paramref name="client"/>.</param>
     public LocaltestProvisioner(LocaltestProvisionerOptions options, HttpClient client, ILogger logger, IProvisioningTarget? target = null)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -112,6 +112,12 @@ public sealed class LocaltestProvisioner
             _logger.LogWarning("Provisioning {AppId}: {Warning}", appId.ToString(), warnings[^1]);
         }
 
+        // 4b. The PDP caches what it read about users, parties, roles, packages and delegations (up to 10 minutes for a
+        // party lookup), so a decision asked while the previous test data was loaded, or between steps 1 and 4, would
+        // outlive this provisioning. After step 4, since the PDP reads roles and packages from Access Management. A
+        // failure fails the provisioning (the platform's failure, retried on the next registration).
+        await _target.RefreshAuthorization(cancellationToken);
+
         // 5. Dialogporten (optional group): the Janitor's two Resource Registry syncs and a cache clear, so the app's
         // resource and subjects are known at once instead of after the 20-minute resource cache. After step 4 because the
         // clear also drops the authorized-parties cache, which then reads the test users Access Management has just
@@ -138,14 +144,17 @@ public sealed class LocaltestProvisioner
     }
 
     /// <summary>
-    /// Removes the app's test users from the Register (none registered is fine) and refreshes Access Management. Storage, the policy store and
-    /// the Resource Registry keep the app, as they keep an app Designer no longer deploys.
+    /// Removes the app's test users from the Register (none registered is fine), refreshes Access Management and then
+    /// the PDP's caches, so the removed users' roles (and the seed's, back when no app has test data) apply to the next
+    /// decision. Storage, the policy store and the Resource Registry keep the app, as they keep an app Designer no longer
+    /// deploys.
     /// </summary>
     public async Task Deprovision(AppId appId, CancellationToken cancellationToken)
     {
         await _target.RemoveTestData(appId, cancellationToken);
         await _target.RemovePolicy(appId, cancellationToken);
         await _target.RefreshAccessManagement(cancellationToken);
+        await _target.RefreshAuthorization(cancellationToken);
         if (_logger.IsEnabled(LogLevel.Information))
             _logger.LogInformation("Removed {AppId}'s test users from the platform", appId.ToString());
     }
@@ -298,13 +307,14 @@ public sealed class LocaltestProvisioner
         }
     }
 
-    /// <summary>Takes the app's test data out of the Register again and refreshes Access Management without it; best effort.</summary>
+    /// <summary>Takes the app's test data out of the Register again and refreshes Access Management and the PDP without it; best effort.</summary>
     private async Task RollBackTestData(AppId appId, CancellationToken cancellationToken)
     {
         try
         {
             await _target.RemoveTestData(appId, cancellationToken);
             await _target.RefreshAccessManagement(cancellationToken);
+            await _target.RefreshAuthorization(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
