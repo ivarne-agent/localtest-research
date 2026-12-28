@@ -11,6 +11,8 @@
 // instead a ready-event subscriber of this AppHost waits that long and then runs the app's own `provision` command (the
 // same ProvisionAsync), so the window between "healthy" and "provisioned" is long enough to see. The delay lives in this
 // experiment only, never in the package.
+// AWF_APP=<path to App.csproj> (default ../App/App.csproj): another app, such as a copy with test data the front door
+// rejects.
 // AWF_PORT=<port> (default 8000): the public port, when 8000 is taken by a studioctl stack.
 // Run: ASPIRE_CONTAINER_RUNTIME=podman ASPIRE_ENABLE_CONTAINER_TUNNEL=false AWF_OUT=<dir> dotnet run apphost.cs
 using Altinn.App.Aspire;
@@ -48,7 +50,8 @@ builder.Eventing.Subscribe<ResourceReadyEvent>(
 );
 
 var localtest = builder.AddAltinnLocaltest(configure: o => o.PublicPort = port);
-var app = builder.AddAltinnApp(localtest, "../App/App.csproj", configure: o => o.ProvisionWhenReady = delay == 0);
+var project = Environment.GetEnvironmentVariable("AWF_APP") ?? "../App/App.csproj";
+var app = builder.AddAltinnApp(localtest, project, configure: o => o.ProvisionWhenReady = delay == 0);
 
 app.OnResourceReady(
     async (resource, e, ct) =>
