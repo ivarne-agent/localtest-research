@@ -369,6 +369,23 @@ public sealed class GoldenComparisonTests
     }
 
     /// <summary>
+    /// Both loaders read the same browser-test runner's image from <c>tools</c>, and no resource of the widest selection
+    /// runs it: the runner is pulled on request (studioctl's <c>app test</c>), never with the stack.
+    /// </summary>
+    [Fact]
+    public void TheToolsMatchAndNoResourceRunsThem()
+    {
+        var runner = LocaltestManifest.Default.Tools.BrowserTests;
+
+        Assert.Equal(_golden.GetProperty("tools").GetProperty("browserTests").GetString(), runner.Image);
+        Assert.Equal(["browserTests"], _golden.GetProperty("tools").EnumerateObject().Select(t => t.Name));
+        Assert.DoesNotContain(
+            Model("everything").Containers.SelectMany(c => c.Annotations.OfType<ContainerImageAnnotation>()),
+            i => (i.Registry is null ? i.Image : i.Registry + "/" + i.Image) == runner.Registry
+        );
+    }
+
+    /// <summary>
     /// Minimal mode announces at the front door exactly the services studioctl announces there, and mounts no volume.
     /// </summary>
     [Fact]

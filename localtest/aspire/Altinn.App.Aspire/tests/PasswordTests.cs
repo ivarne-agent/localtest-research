@@ -187,6 +187,7 @@ public sealed partial class PasswordTests : IDisposable
           "groups": [{ "name": "default", "containers": ["web"] }],
           "public": { "host": "example.test", "port": 8000, "serviceOwner": "ttd", "subdomains": [] },
           "appFrontend": { "distribution": "https://altinn.studio/designer/app-dist", "version": "9.0.0" },
+          "tools": { "browserTests": { "registry": "example.org/runner", "tag": "sha-1" } },
           "containers": {
             "postgres": { "registry": "example.org/db", "tag": "1", "port": 5432, "health": "tcp",
                           "envs": { "POSTGRES_USER": "postgres", "POSTGRES_PASSWORD": "Password",

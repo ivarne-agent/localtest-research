@@ -21,15 +21,17 @@ var goldenPath = filepath.Join("testdata", "environment.golden.json") //nolint:g
 // goldenEnvironment is what the runtime builds from the manifest. Each container's env is the manifest's envs plus the
 // services__ variables.
 type goldenEnvironment struct {
-	Groups       map[string][]string `json:"groups"`
-	Passwords    manifest.Passwords  `json:"passwords"`
-	Reconcile    goldenReconcile     `json:"reconcile"`
-	VolumePrefix string              `json:"volumePrefix"`
-	Default      goldenOptions       `json:"default"`
-	Everything   goldenOptions       `json:"everything"`
-	Minimal      goldenOptions       `json:"minimal"`
-	CustomOrigin goldenOptions       `json:"customOrigin"`
-	Volumes      []string            `json:"volumes"`
+	Groups    map[string][]string `json:"groups"`
+	Passwords manifest.Passwords  `json:"passwords"`
+	// Tools are the images used on request, which no selection above starts: the browser-test runner's.
+	Tools        map[string]string `json:"tools"`
+	Reconcile    goldenReconcile   `json:"reconcile"`
+	VolumePrefix string            `json:"volumePrefix"`
+	Default      goldenOptions     `json:"default"`
+	Everything   goldenOptions     `json:"everything"`
+	Minimal      goldenOptions     `json:"minimal"`
+	CustomOrigin goldenOptions     `json:"customOrigin"`
+	Volumes      []string          `json:"volumes"`
 }
 
 type goldenReconcile struct {
@@ -94,6 +96,7 @@ func TestTheEnvironmentMatchesTheGoldenFile(t *testing.T) {
 		VolumePrefix: volumePrefix,
 		Default:      goldenOf(t, plain),
 		Passwords:    goldenPasswords(),
+		Tools:        map[string]string{"browserTests": stack().Tools.BrowserTests.Image()},
 		Reconcile: goldenReconcile{
 			Container: containerOf(manifest.PostgresContainer),
 			Command:   stack().ReconcileCommand(),

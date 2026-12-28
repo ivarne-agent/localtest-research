@@ -20,6 +20,9 @@ it hold the files its containers mount ([Files](#files)), which ship with it.
         "subdomains": ["pdf", "workflow-engine", "app-frontend", "af", "am.ui"]
     },
     "appFrontend": { "distribution": "https://altinn.studio/designer/app-dist", "version": "9.0.0-preview.20" },
+    "tools": {
+        "browserTests": { "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-browser-tests", "tag": "sha-<commit>" }
+    },
     "containers": {
         "storage": {
             "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-storage",
@@ -116,6 +119,20 @@ its bundled frontend, and a v8 app loads its own from `altinncdn.no`. A value in
 not win: the runtime configuration ranks above them, as for every key the runner supplies. App-lib honours the setting
 only in `Development` (upstream gap, `localtest/upstreaming/app-lib.md` in the research repository). Move `version` with
 the app libraries the stack is tested against.
+
+## `tools`
+
+Images a runner uses on request, beside the stack (required, unknown keys refused): no group selects them, `env up`
+never pulls or starts them, and the Aspire package adds none as a resource. The command that needs one pulls it on
+first use.
+
+| Key            | Meaning                                                                                                                                       |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `browserTests` | The browser-test runner (`localtest/browser-tests` of the research repository), which `studioctl app test` runs: `registry` and `tag`, as a container's. `--runner-image` and `--dev-runner` override it |
+
+It is a research image and carries the containers' `sha-<commit>` pin, which [`bump-tag.sh`](#tags) moves with theirs
+(the package's test refuses another tag). The snapshot lists it under `tools`, and the Aspire package's
+`GoldenComparisonTests` reads the same image from its own loader (`ManifestTools`).
 
 ## The placeholders
 
@@ -267,7 +284,7 @@ origin.
 
 ## Tags
 
-Every image built by the [research repository](https://github.com/ivarne-agent/localtest-research) carries the same `sha-<commit>` pin; pdf3 and
+Every image built by the [research repository](https://github.com/ivarne-agent/localtest-research) carries the same `sha-<commit>` pin, the browser-test runner's in [`tools`](#tools) too; pdf3 and
 the workflow engine run the monorepo's `tt02` tag, pulled again on every start. A pin is a statement that the stack was
 run with that build, so no workflow writes it: whoever proved a build moves every research tag at once with
 [`bump-tag.sh`](https://github.com/ivarne-agent/localtest-research/blob/main/localtest/tools/bump-tag.sh) and regenerates the snapshot (see [Changing it](#changing-it)).

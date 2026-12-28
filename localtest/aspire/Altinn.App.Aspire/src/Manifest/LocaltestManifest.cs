@@ -83,6 +83,7 @@ internal sealed partial class LocaltestManifest
         IReadOnlyList<ManifestGroup> groups,
         ManifestPublic @public,
         ManifestAppFrontend appFrontend,
+        ManifestTools tools,
         Dictionary<string, ManifestContainer> containers,
         List<string> names,
         ManifestFiles files
@@ -92,6 +93,7 @@ internal sealed partial class LocaltestManifest
         Groups = groups;
         Public = @public;
         AppFrontend = appFrontend;
+        Tools = tools;
         _containers = containers;
         _names = names;
     }
@@ -110,6 +112,9 @@ internal sealed partial class LocaltestManifest
 
     /// <summary>The published app frontend for apps that serve none of their own.</summary>
     public ManifestAppFrontend AppFrontend { get; }
+
+    /// <summary>The images used on request, never added as resources: the browser-test runner's.</summary>
+    public ManifestTools Tools { get; }
 
     /// <summary>
     /// The public origin at <paramref name="host" /> and <paramref name="port" /> with the manifest's subdomains: null
@@ -201,6 +206,7 @@ internal sealed partial class LocaltestManifest
             JsonElement? containersElement = null;
             JsonElement? publicElement = null;
             JsonElement? appFrontendElement = null;
+            JsonElement? toolsElement = null;
             foreach (var property in root.EnumerateObject())
             {
                 switch (property.Name)
@@ -217,7 +223,10 @@ internal sealed partial class LocaltestManifest
                     case "appFrontend" when appFrontendElement is null:
                         appFrontendElement = property.Value;
                         break;
-                    case "groups" or "containers" or "public" or "appFrontend":
+                    case "tools" when toolsElement is null:
+                        toolsElement = property.Value;
+                        break;
+                    case "groups" or "containers" or "public" or "appFrontend" or "tools":
                         throw Invalid($"duplicate key {property.Name}");
                     default:
                         throw Invalid($"unknown key {property.Name}");
@@ -232,11 +241,15 @@ internal sealed partial class LocaltestManifest
             var appFrontend = appFrontendElement is { ValueKind: JsonValueKind.Object } a
                 ? a.Deserialize(ManifestJsonContext.Default.ManifestAppFrontend) ?? new ManifestAppFrontend()
                 : new ManifestAppFrontend();
+            var tools = toolsElement is { ValueKind: JsonValueKind.Object } t
+                ? t.Deserialize(ManifestJsonContext.Default.ManifestTools) ?? new ManifestTools()
+                : new ManifestTools();
             var (containers, names) = ReadContainers(containersElement);
             var manifest = new LocaltestManifest(
                 groups,
                 @public,
                 appFrontend,
+                tools,
                 containers,
                 names,
                 files ?? ManifestFiles.None
@@ -318,6 +331,10 @@ internal sealed partial class LocaltestManifest
         if (AppFrontend.Fault() is { } appFrontendFault)
         {
             throw Invalid(appFrontendFault);
+        }
+        if (Tools.Fault() is { } toolsFault)
+        {
+            throw Invalid(toolsFault);
         }
         CheckPasswords();
         CheckGroups();

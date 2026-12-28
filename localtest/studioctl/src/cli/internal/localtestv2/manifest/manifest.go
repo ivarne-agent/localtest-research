@@ -72,7 +72,9 @@ type Manifest struct {
 	shipped    []string
 	// AppFrontend is the published app frontend for apps that serve none of their own (appfrontend.go).
 	AppFrontend AppFrontend
-	Public      Public
+	// Tools are images used on request, never by env up (tools.go).
+	Tools  Tools
+	Public Public
 }
 
 // Group names the root containers of one group. The group starts them and their transitive dependencies.
@@ -194,6 +196,7 @@ func Parse(data []byte, files fs.FS) (*Manifest, error) {
 		Containers  json.RawMessage `json:"containers"`
 		Groups      []Group         `json:"groups"`
 		AppFrontend AppFrontend     `json:"appFrontend"`
+		Tools       Tools           `json:"tools"`
 		Public      Public          `json:"public"`
 	}
 	if err := strictDecode(data, &file); err != nil {
@@ -211,6 +214,7 @@ func Parse(data []byte, files fs.FS) (*Manifest, error) {
 		shipped:     shipped,
 		Public:      file.Public,
 		AppFrontend: file.AppFrontend,
+		Tools:       file.Tools,
 	}
 	if err := m.readContainers(file.Containers); err != nil {
 		return nil, fmt.Errorf("%w: %w", errInvalid, err)
@@ -384,6 +388,9 @@ func (m *Manifest) check() error {
 		return err
 	}
 	if err := m.checkAppFrontend(); err != nil {
+		return err
+	}
+	if err := m.checkTools(); err != nil {
 		return err
 	}
 	if err := m.checkPasswords(); err != nil {

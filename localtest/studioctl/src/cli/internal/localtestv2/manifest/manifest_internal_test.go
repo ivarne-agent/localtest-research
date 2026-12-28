@@ -29,6 +29,23 @@ func TestTheEmbeddedManifestParses(t *testing.T) {
 	if got := m.AppFrontend.AssetBaseURL(); !strings.HasPrefix(got, "https://altinn.studio/designer/app-dist/9.") {
 		t.Fatalf("app frontend %q, want a v9 version on app-dist", got)
 	}
+	// The runner's image is a research image like the stack's and carries the same pin (bump-tag.sh moves both).
+	runner := m.Tools.BrowserTests
+	if want := m.Containers["storage"].Tag; runner.Tag != want ||
+		runner.Image() != "ghcr.io/ivarne-agent/localtest-research/localtest-browser-tests:"+want {
+		t.Fatalf("browser-test runner %q, want localtest-browser-tests at the stack's pin %s", runner.Image(), want)
+	}
+}
+
+// No group starts the browser-test runner: env up never pulls it (studioctl app test does, on first use).
+func TestNoContainerIsTheBrowserTestRunner(t *testing.T) {
+	t.Parallel()
+	m := MustDefault()
+	for _, name := range m.Names() {
+		if m.Containers[name].Registry == m.Tools.BrowserTests.Registry {
+			t.Fatalf("container %s runs the browser-test runner's image", name)
+		}
+	}
 }
 
 // mutated parses the embedded manifest after mutate has changed its JSON form.
@@ -61,6 +78,22 @@ func appFrontendOf(m map[string]any) map[string]any {
 		panic("no appFrontend")
 	}
 	return a
+}
+
+func toolsOf(m map[string]any) map[string]any {
+	t, ok := m["tools"].(map[string]any)
+	if !ok {
+		panic("no tools")
+	}
+	return t
+}
+
+func browserTestsOf(m map[string]any) map[string]any {
+	b, ok := toolsOf(m)["browserTests"].(map[string]any)
+	if !ok {
+		panic("no tools.browserTests")
+	}
+	return b
 }
 
 func groupNamed(m map[string]any, name string) map[string]any {
@@ -100,6 +133,24 @@ func TestParseRefusesAnInvalidManifest(t *testing.T) {
 		},
 		"unknown appFrontend key": {
 			func(m map[string]any) { appFrontendOf(m)["latest"] = true },
+			errUnknownKey,
+		},
+		"no tools":               {func(m map[string]any) { delete(m, "tools") }, errValue},
+		"no browser-test runner": {func(m map[string]any) { m["tools"] = map[string]any{} }, errValue},
+		"browser-test runner without a tag": {
+			func(m map[string]any) { browserTestsOf(m)["tag"] = "" },
+			errValue,
+		},
+		"browser-test runner registry with a space": {
+			func(m map[string]any) { browserTestsOf(m)["registry"] = "ghcr.io/a b" },
+			errValue,
+		},
+		"unknown tools key": {
+			func(m map[string]any) { toolsOf(m)["k6"] = map[string]any{} },
+			errUnknownKey,
+		},
+		"unknown browser-test runner key": {
+			func(m map[string]any) { browserTestsOf(m)["port"] = 8001 },
 			errUnknownKey,
 		},
 		"unknown container key": {

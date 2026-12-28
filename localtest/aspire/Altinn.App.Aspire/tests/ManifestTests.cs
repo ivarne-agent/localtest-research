@@ -14,6 +14,7 @@ public sealed class ManifestTests
           ],
           "public": { "host": "example.test", "port": 8000, "serviceOwner": "ttd", "subdomains": ["pdf"] },
           "appFrontend": { "distribution": "https://altinn.studio/designer/app-dist", "version": "9.0.0" },
+          "tools": { "browserTests": { "registry": "example.org/runner", "tag": "sha-1" } },
           "containers": {
             "db": { "registry": "example.org/db", "tag": "1", "port": 5432, "health": "tcp",
                     "volumes": { "db-data": "/data" } },
@@ -26,6 +27,9 @@ public sealed class ManifestTests
 
     private const string AppFrontend =
         "\"appFrontend\": { \"distribution\": \"https://altinn.studio/designer/app-dist\", \"version\": \"9.0.0\" },";
+
+    private const string Tools =
+        "\"tools\": { \"browserTests\": { \"registry\": \"example.org/runner\", \"tag\": \"sha-1\" } },";
 
     private static LocaltestManifest Parse(string json) => LocaltestManifest.Parse(Encoding.UTF8.GetBytes(json));
 
@@ -61,6 +65,12 @@ public sealed class ManifestTests
             "ghcr.io/ivarne-agent/localtest-research/localtest-storage:" + manifest.Containers["storage"].Tag,
             manifest.Containers["storage"].Image
         );
+        // The runner's image is a research image like the stack's and carries the same pin (bump-tag.sh moves both).
+        Assert.Equal(
+            "ghcr.io/ivarne-agent/localtest-research/localtest-browser-tests:" + manifest.Containers["storage"].Tag,
+            manifest.Tools.BrowserTests.Image
+        );
+        Assert.DoesNotContain(manifest.Containers.Values, c => c.Registry == manifest.Tools.BrowserTests.Registry);
     }
 
     [Fact]
@@ -114,6 +124,16 @@ public sealed class ManifestTests
             { "appFrontend.version \"9.0.0/../x\"", "\"version\": \"9.0.0\"", "\"version\": \"9.0.0/../x\"" },
             { "appFrontend.distribution \"\"", AppFrontend, "" },
             { "latest", "\"version\": \"9.0.0\"", "\"version\": \"9.0.0\", \"latest\": true" },
+            { "tools.browserTests.registry \"\"", Tools, "" },
+            { "tools.browserTests.registry \"\"", Tools, "\"tools\": {}," },
+            { "tools.browserTests.tag \"\"", "\"tag\": \"sha-1\" } }", "\"tag\": \"\" } }" },
+            {
+                "tools.browserTests.registry \"example.org/run ner\"",
+                "\"registry\": \"example.org/runner\"",
+                "\"registry\": \"example.org/run ner\""
+            },
+            { "k6", "\"tools\": {", "\"tools\": { \"k6\": {}," },
+            { "port", "\"tag\": \"sha-1\" } }", "\"tag\": \"sha-1\", \"port\": 8001 } }" },
             {
                 "caBundle: envs sets STUDIO_CA_BUNDLE",
                 "\"envs\": { \"A\": \"b\" }",

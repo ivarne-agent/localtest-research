@@ -50,6 +50,8 @@ jobs:
           - { name: platform-proxy, context: localtest/components/platform-proxy, file: localtest/components/platform-proxy/Dockerfile }
           - { name: postgres, context: localtest, file: localtest/postgres/Dockerfile }
           - { name: redis, context: localtest/redis, file: localtest/redis/Dockerfile }
+          # The browser-test runner, which studioctl app test pulls on first use (the manifest's tools.browserTests).
+          - { name: browser-tests, context: localtest/browser-tests, file: localtest/browser-tests/Dockerfile }
         platform:
           - { os: ubuntu-24.04, arch: amd64 }
           - { os: ubuntu-24.04-arm, arch: arm64 }
@@ -88,7 +90,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        name: [localtest, register, authentication, authorization, access-management, storage, events, resource-registry, notifications, profile, dialogporten-webapi, dialogporten-graphql, dialogporten-service, dialogporten-adapter, receipt, correspondence, arbeidsflate, arbeidsflate-bff, access-management-ui, platform-proxy, postgres, redis]
+        name: [localtest, register, authentication, authorization, access-management, storage, events, resource-registry, notifications, profile, dialogporten-webapi, dialogporten-graphql, dialogporten-service, dialogporten-adapter, receipt, correspondence, arbeidsflate, arbeidsflate-bff, access-management-ui, platform-proxy, postgres, redis, browser-tests]
     steps:
       - uses: actions/download-artifact@v4
         with:

@@ -11,6 +11,12 @@
   ],
   "public": { "host": "local.altinn.cloud", "port": 8000, "serviceOwner": "ttd", "subdomains": ["pdf", "workflow-engine", "app-frontend", "af", "am.ui"] },
   "appFrontend": { "distribution": "https://altinn.studio/designer/app-dist", "version": "9.0.0-preview.20" },
+  "tools": {
+    "browserTests": {
+      "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-browser-tests",
+      "tag": "sha-537b7af"
+    }
+  },
   "containers": {
     "postgres": {
       "registry": "ghcr.io/ivarne-agent/localtest-research/localtest-postgres",
