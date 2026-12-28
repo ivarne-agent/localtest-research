@@ -48,11 +48,11 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 78 | [The app frontend for v9 apps built from source](#78-the-app-frontend-for-v9-apps-built-from-source) | done (2026-12-27, branch `frontend-url`): both runners give a v9 app without the Altinn.App package the manifest's `appFrontend` on app-dist (runner code, on main with the pin commit `sha-537b7af`; no image involved); open for the owner in section 78 | small | yes |
 | 77 | [Fakes of external services in the browser tests](#77-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 77): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
 | 79 | [Errors in testData.json fail the registration](#79-errors-in-testdatajson-fail-the-registration) | built and verified on the stack (2026-12-27, the owner: "Errors in testData.json should make the app registration fail and the app should stop with an obvious error"; branch `testdata-errors`); pinned `sha-537b7af` (Register, front door, Access Management) and verified on the pin: Access Management's rejection, minimal mode, container mode; the owner's decisions in section 79 | medium | yes |
-| 80 | [`studioctl app test`: the browser tests in the runner's container](#80-studioctl-app-test-the-browser-tests-in-the-runners-container) | in progress (2026-12-27, branch `app-test`; the owner: "I think I would favor a solution where the test runner hosts the fake apis on the container network", "Not requireing node for apps would be nice"): built and verified on the stack, process and container apps; the runner image slimmed (687 MB) and pinned as `tools.browserTests` (branch `runner-image`, 2026-12-28), published at the next images run; Aspire documented, not built | medium | yes |
-| 81 | [A development `PaymentsCallback` code for apps](#81-a-development-paymentscallback-code-for-apps) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 74, the owner's decision: provision a development code in both runners): runner code, no image; open: app-lib's Development gate on the webhook (74) and `payment-test`'s policy, which refuses the webhook's `process/next` (section 81) | small | yes |
-| 82 | [The front door refreshes the PDP's caches](#82-the-front-door-refreshes-the-pdps-caches) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 76): step 4b, `POST authorization/api/localtest/refresh` after every provisioning and deprovisioning; a stale decision after an app switch went from 57 s to none; changes the front door's image (next pin) | small | yes |
-| 83 | [altinn-auth vendor sync for the PDP's platform access token](#83-altinn-auth-vendor-sync-for-the-pdps-platform-access-token) | synced and verified with dev images (2026-12-28): Authorization, Authentication, Access Management and Resource Registry at `d4b0d58`; not pinned yet |
-| 84 | [Aspire: an app is healthy only once it is provisioned](#84-aspire-an-app-is-healthy-only-once-it-is-provisioned) | built and verified on a running AppHost (2026-12-28, branch `aspire-waitfor`); the front door's test-user cache dropped on every provisioning (branch `testuser-cache`); the platform proxy re-reads the app list before refusing an unknown app (branch `proxy-applist`) |
+| 80 | [`studioctl app test`: the browser tests in the runner's container](#80-studioctl-app-test-the-browser-tests-in-the-runners-container) | in progress (2026-12-27, branch `app-test`; the owner: "I think I would favor a solution where the test runner hosts the fake apis on the container network", "Not requireing node for apps would be nice"): built and verified on the stack, process and container apps; the runner image slimmed (687 MB) and pinned as `tools.browserTests` (branch `runner-image`, 2026-12-28); published and pinned `sha-487a06c` (2026-12-28, the package public), `app test` with no override verified on the pin; open: a navigation race in the runner's `pay` step (section 80); Aspire documented, not built | medium | yes |
+| 81 | [A development `PaymentsCallback` code for apps](#81-a-development-paymentscallback-code-for-apps) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 74, the owner's decision: provision a development code in both runners): runner code, no image (on main with the pin `sha-487a06c`); open: app-lib's Development gate on the webhook (74) and `payment-test`'s policy, which refuses the webhook's `process/next` (section 81) | small | yes |
+| 82 | [The front door refreshes the PDP's caches](#82-the-front-door-refreshes-the-pdps-caches) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 76): step 4b, `POST authorization/api/localtest/refresh` after every provisioning and deprovisioning; a stale decision after an app switch went from 57 s to none; pinned `sha-487a06c` and verified on the pin (the decision follows at the first probe) | small | yes |
+| 83 | [altinn-auth vendor sync for the PDP's platform access token](#83-altinn-auth-vendor-sync-for-the-pdps-platform-access-token) | synced and verified with dev images (2026-12-28): Authorization, Authentication, Access Management and Resource Registry at `d4b0d58`; pinned `sha-487a06c` (2026-12-28): the suites as before, the PDP's `PlatformAccessToken` to Storage seen on the pin |
+| 84 | [Aspire: an app is healthy only once it is provisioned](#84-aspire-an-app-is-healthy-only-once-it-is-provisioned) | built and verified on a running AppHost (2026-12-28, branch `aspire-waitfor`); the front door's test-user cache dropped on every provisioning (branch `testuser-cache`); the platform proxy re-reads the app list before refusing an unknown app (branch `proxy-applist`); all three pinned `sha-487a06c` and verified on the pin (2026-12-28) |
 
 ## 8. Inspection GUI
 
@@ -1189,15 +1189,33 @@ this app". Follows tasks 72 (the runner) and 77 (fakes).
   `GoldenComparisonTests`), `bump-tag.sh` moves it with the containers' `sha-` tags, and both packages' tests require
   the same tag as the stack's. `app test` pulls it on first use; `--runner-image` and `--dev-runner` stay as
   overrides. Until the workflow has built it, the pinned tag has none: the pull fails (ghcr answers 403 for a missing
-  package) and `app test` says the pin may predate the runner and names both overrides. **At pin time**: run the
-  images workflow for the commit, make the new ghcr package `localtest-browser-tests` public like the others, then
-  `bump-tag.sh`.
+  package) and `app test` says the pin may predate the runner and names both overrides. ~~At pin time: run the
+  images workflow for the commit, make the new ghcr package public, then `bump-tag.sh`~~ **Done (2026-12-28, pin
+  `sha-487a06c`)**: the images workflow on `487a06cd` (run 52377317351) built `localtest-browser-tests` for amd64 and
+  arm64 with the rest, the first build in CI and on amd64, no job failed or re-run. The package needed no click: an
+  anonymous registry token and manifest request answered 200 for it at `sha-487a06c`, as for the 22 others (it took
+  the repository's visibility). Verified on the pin below.
 - ~~The image is 2.67 GB~~: 687 MB on arm64 (`node:24-bookworm-slim`, Chromium's headless shell and Playwright's
   packages for it less the X server and the CJK and Thai fonts, the runner compiled to JavaScript, production
   dependencies only). Verified with a local build on the stack: the example's five tests (4 passed, `undeclared-employer`
   failed as intended) with the app as a process and in a container, `component-library` 3 of 3, `payment-test` 3 of 3
   with the receipt PDF text checks (one earlier run of it failed a fill step once: `NiceClassification` got
   `25Klær`, the next field's text; passed on the rerun). Not verified: the amd64 build.
+- **Verified on the pin `sha-487a06c` (2026-12-28)**, studioctl of the pin commit, default stack, no `--runner-image`
+  or `--dev-runner`, `--ignore-https-errors` (this sandbox's proxy), the apps at monorepo `c4e645bea2` as the browser
+  tests README describes: the first `app test` pulled
+  `ghcr.io/ivarne-agent/localtest-research/localtest-browser-tests:sha-487a06c` (687 MB, arm64) by itself. The fakes
+  example (`fakes/example/tests`, mounted below `/tests`): 4 passed, `undeclared-employer` failed as intended, exit 1,
+  3 groups, with the app as a process (90 s with the pull and the app's build) and in a container (`--mode container
+  --image-tag` of the host's publish output, `--skip-build`, 50 s). `component-library` 3 of 3. `payment-test` 3 runs
+  as asked: 3 of 3, **2 of 3**, 3 of 3; three more: 2 of 3, 3 of 3, 3 of 3. Both failures are `cancelled-then-paid`'s
+  step 3 (`action` `pay`), not the fill step seen once before (`25Klær`, not seen in these six runs): the driver's
+  `pay` (`ts/src/drivers/v9.ts`) calls `page.goto(<Task_2 URL>)` when the page is not on the Nets fake yet, while the
+  frontend, already on the instance after the submit, sends the browser to the fake's hosted payment page itself;
+  Playwright then fails the `goto` ("Navigation … is interrupted by another navigation to
+  …/localtest/api/nets/hostedpaymentpage/?pid=…", once `net::ERR_ABORTED`). A runner race, not the stack's: the
+  `goto` could tolerate an interruption that lands on the provider (its loop already waits for `onProvider()`).
+  Open; a fix changes the runner image (next pin). Evidence: `/home/agent/code/.handover/pin-487a06c/5c-*`.
 - **The proxy's CA in the runner's Chromium**: behind a TLS-intercepting proxy `--ignore-https-errors` is needed for
   app-dist's frontend; the stack's way (`STUDIO_CA_BUNDLE` imported into Chromium's NSS store, as pdf3 does) needs
   `certutil` in the image.
@@ -1260,6 +1278,9 @@ configuration and adds the secrets directory's JSON files to it only outside Dev
 - Evidence: `/home/agent/code/.handover/paycode-authzrefresh/a-*` (the throwaway diff in
   `a-verification-only-altinn-studio.diff`).
 
+**With the pin `sha-487a06c` (2026-12-28).** Runner code, in no image; on main with the pin commit, whose studioctl
+`CI=true go test ./...` and Aspire tests (300) pass. Not re-run on the pinned stack beyond `payment-test` (section 80).
+
 **Not verified:** a v8 app with a payment task on the stack (no such app outside the private ones; the v8 path is the
 variables, shown valid above); the Aspire package on the stack (its code is the same golden bytes and variables,
 unit-tested); a container run on the stack (the file is in the mounted secrets directory, as for the workflow
@@ -1319,7 +1340,10 @@ Also: 1 s after `stop` alone the decision was `NotApplicable` (the deprovisionin
 Management's own caches (none showed: the decision followed at once); task 76's three-minute stale answer, never
 reproduced, whose candidates (the 10- and 5-minute PDP caches) the refresh now clears.
 
-**Open.** The front door image carries it from the next images run and pin; until then `--dev-localtest`.
+**Pinned (2026-12-28, `sha-487a06c`) and verified on the pin**: `repro.sh` with the published front door (studioctl of
+the pin commit, default stack, no `--dev-` flag), two runs: `fix-with` → `fix-without` `NotApplicable` at the first
+probe (0.0 and 0.1 s after `run` returned), `fix-without` → `fix-with` `Permit` at the first probe (0.1 s in both).
+Evidence: `/home/agent/code/.handover/pin-487a06c/5a-repro*.txt`.
 
 ## 83. altinn-auth vendor sync for the PDP's platform access token
 
@@ -1341,7 +1365,19 @@ and today's Storage answers 200. With the Storage pull request applied to the ve
 main): authorization 39, root 29, front door 86 plus the known `FRONTEND_DIST` failure; without credentials the
 endpoint answers 401.
 
-**Not run:** minimal mode, the access-management-ui group, the pinned check (after the next images run).
+**Pinned (2026-12-28, `sha-487a06c`).** The images workflow built the four changed Dockerfiles on amd64 and arm64
+without a failure. `tools/bump-tag.sh sha-487a06c` (23 images: the 22 containers and `tools.browserTests`; the golden
+diff only the tags). Pinned check (verify-after-sync 5.2, studioctl of the pin commit, no `--dev-` flag, after `env
+reset`; the default stack's 14 containers up in 34 s with the pulls), the authorization suite first: authorization 39,
+root 29, front door 86 (the known `FRONTEND_DIST` FAIL), authentication 43, register 18, events 37, platform-proxy 22,
+`smoke/nets.sh` 22, resource-registry 43, notifications 64, profile 52. Minimal mode: root 26 (4 skips), front door 103
+(the known FAIL), register 7 (10 skips), `smoke/nets.sh` 22, the telemetry files of `localtest`, `storage` and
+`workflow-engine`. Every count equal to the baseline, no other failure. The PDP's request to Storage, captured in the Authorization container's network namespace while the authorization
+suite ran: both `GET …/process/authinfo` carry a `PlatformAccessToken` (issuer `platform`, `urn:altinn:app`
+`authorization`, audience `platform.altinn.no`; answered `404` for the suite's unknown instance and `200`). Evidence:
+`/home/agent/code/.handover/pin-487a06c/5d-capture.txt`, `default-*`.
+
+**Not run:** the access-management-ui group.
 
 **Open.** Storage's side arrives with a Storage sync once Altinn/altinn-storage#1253 is merged.
 
@@ -1440,4 +1476,24 @@ app 0.3 to 0.5 s before `succeeded` (the app's own first calls forced the read);
 and the app's `401` until step 1 has written the users (expected). Suites on that stack: platform proxy 22, root 29 (1
 skip), front door 86 and the known `FRONTEND_DIST` FAIL. Minimal mode not rerun (no proxy container there; nothing
 changed for it). Evidence: `/home/agent/code/.handover/proxy-applist/`.
+
+**Pinned (2026-12-28, `sha-487a06c`) and verified on the pin** (the front door's cache and the proxy's app list are in
+the images; the package's health check is runner code). Studioctl of the pin commit, no `--dev-` flag, the scripts of
+`proxy-applist` (copied to the evidence):
+
+- Sign-in and first instantiation after `succeeded`, default stack, 6 runs: by the listing, 250 tries started after
+  it showed `succeeded` (40 to 42 per run), none failed; the first such try `204`/`201` in every run. The proxy learned
+  the app 0.30 to 0.65 s before `succeeded`, no refusal in its log, no `403`. Minimal mode, 1 run: 52 tries, none
+  failed. (Run 6 and the minimal run each have one try whose start the host's clock puts 34 and 153 ms after `at`
+  that failed `404`/`404`; its own listing read before it showed no app, so it ran before `succeeded`.)
+- Registering by hand and calling the proxy route right after the `PUT` (`direct.sh`): `200` in 30 of 30.
+- The experiment AppHost `AppHostWaitFor` on the pin (the package reads the same manifest; Aspire 17.0.2, Podman),
+  3 runs (new containers, then reused): the app's first `Healthy` snapshot 12, 7 and 5 ms after the provisioning's
+  `succeeded`, never before (`null`, `Unhealthy`, then `Healthy`); the `WaitFor` probe started 16 to 34 ms after
+  `succeeded` and its first instantiation was `201`, 60 of 60 tries `204`/`201` in each run. In the runs on reused
+  containers the `WaitForStart` probe got `503` "Component not answering" before the provisioning: the reused front
+  door still held the previous AppHost's route (the package's README: nothing is deregistered when the app stops).
+- Aspire tests 300, front door tests 312, studioctl `CI=true go test ./...` all ok.
+
+Evidence: `/home/agent/code/.handover/pin-487a06c/5b-*`, `5e-aspire-*`.
 

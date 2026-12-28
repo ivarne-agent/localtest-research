@@ -318,7 +318,7 @@ ls "$STUDIOCTL_HOME/data/infra/localtest-v2/telemetry" 2>&1   # No such file or 
 
 Also useful in minimal mode: `localtest/smoke-test.sh` (one check per emulated service and the platform proxy's emulated route; 103 `ok` since the service owner checks (task 71, 2026-12-26; 100 with the route alone, 95 before), and the one known
 `FAIL`, 6.1, on 2026-10-27) and
-`components/register/smoke-test.sh http://local.altinn.cloud:8000` (the emulated Register: 7 `ok` and 10 `skip`, task 79's three checks among the skips, since they need the real Register's localtest API; pin `sha-537b7af`, 2026-12-27).
+`components/register/smoke-test.sh http://local.altinn.cloud:8000` (the emulated Register: 7 `ok` and 10 `skip`, task 79's three checks among the skips, since they need the real Register's localtest API; pin `sha-537b7af`, 2026-12-27, and the same on `sha-487a06c`, 2026-12-28).
 
 ### 4.2 The default stack and the root smoke test
 
@@ -356,7 +356,7 @@ if memory is short. `--with everything --with monitoring` was 27 containers with
 
 | Group (`env up -r localtest-v2 …`) | Suites, from `$L`                                                                                                                                                                                                                                                      | Last recorded result                                                                                                                                                                                   |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| none (default)                     | `components/{authentication,authorization,events,notifications,platform-proxy,profile,resource-registry}/smoke-test.sh` (platform-proxy's starts a second proxy container and a capture server on the host for its last checks; needs podman and python3), `components/register/smoke-test.sh http://local.altinn.cloud:8000`, `components/dialogporten-adapter/smoke-test.sh --off`, `components/shared/smoke-test.sh` | authentication 43 (2026-12-25, the ID-porten exchange fix; 41 with `dialogporten` before it), authorization 39 (2026-12-06, with the instance check through `process/authinfo`), events 37 (2026-12-25), platform-proxy 22 (task 71, 2026-12-26: the service owner read from the stack, an app event accepted, the problem for another org), notifications 64, profile 52, resource registry 43, register 18 (2026-12-27, pin `sha-537b7af`: task 79's three checks; 15 before), adapter `--off` 7, shared "all ok" |
+| none (default)                     | `components/{authentication,authorization,events,notifications,platform-proxy,profile,resource-registry}/smoke-test.sh` (platform-proxy's starts a second proxy container and a capture server on the host for its last checks; needs podman and python3), `components/register/smoke-test.sh http://local.altinn.cloud:8000`, `components/dialogporten-adapter/smoke-test.sh --off`, `components/shared/smoke-test.sh` | authentication 43 (2026-12-25, the ID-porten exchange fix; 41 with `dialogporten` before it), authorization 39 (2026-12-06, with the instance check through `process/authinfo`), events 37 (2026-12-25), platform-proxy 22 (task 71, 2026-12-26: the service owner read from the stack, an app event accepted, the problem for another org), notifications 64, profile 52, resource registry 43, register 18 (2026-12-27, pin `sha-537b7af`: task 79's three checks; 15 before); every one of these counts again on the pin `sha-487a06c` (2026-12-28, the altinn-auth sync of task 83), adapter `--off` 7, shared "all ok" |
 | `--with dialogporten`              | `components/dialogporten-adapter/smoke-test.sh` **before** `components/dialogporten/smoke-test.sh` (6.7)                                                                                                                                                               | adapter 39, dialogporten 60                                                                                                                                                                            |
 | `--with correspondence`            | `components/correspondence/smoke-test.sh` (`CORRESPONDENCE_RESTART=1` adds the restart)                                                                                                                                                                                | 79 (task 65, 2026-10-29: `--with correspondence` alone, 17 containers)                                                                                                                                 |
 | `--with receipt`                   | `components/receipt/smoke-test.sh`                                                                                                                                                                                                                                     | 27                                                                                                                                                                                                     |
@@ -540,14 +540,18 @@ Once the sync is merged, start [`images.yml`](../../.github/workflows/images.yml
 ```sh
 gh run list -R ivarne-agent/localtest-research -w images -L 3
 gh run watch <run id> -R ivarne-agent/localtest-research       # must end "completed success"
-"$L/tools/bump-tag.sh" sha-<commit>                              # "Pinned 22 images to sha-…"
+"$L/tools/bump-tag.sh" sha-<commit>                              # "Pinned 23 images to sha-…" (22 containers and tools.browserTests)
 cd "$CLI" && STUDIOCTL_UPDATE_GOLDEN=1 go test ./internal/cmd/env/localtestv2/ && git -C "$WT" diff --stat
 ```
 
 **Expected:** the golden diff changes only the image tags; then 2.2 and 2.4 pass, and levels 4.1 and 4.2 (and the
 groups of 4.3 whose images changed) pass on the pinned images **without** any `--dev-` flag, after a fresh
 `go run ./cmd/dev dist` and `self install` (the manifest is embedded in studioctl). Earlier records of this step:
-"Pinned check" in tasks 55 and 56, in the git history of `TODO.md`.
+"Pinned check" in tasks 55 and 56, in the git history of `TODO.md`; the latest, `sha-487a06c` (2026-12-28), in task 83.
+Since the runner image joined the workflow (task 80), also check that `studioctl app test` pulls the pinned
+`localtest-browser-tests` with no `--runner-image` or `--dev-runner`, and that every package, a new one included, is
+pullable without credentials (an anonymous token from `https://ghcr.io/token?scope=repository:<package>:pull` and a
+manifest request with it answer 200).
 
 ## 6. Known failures and false alarms
 
