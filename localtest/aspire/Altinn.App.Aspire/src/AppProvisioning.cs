@@ -160,7 +160,14 @@ internal sealed class AppProvisioning
                 );
                 logger.LogProvisioningRejected(app, detail, errors);
                 console.LogProvisioningRejected(app, detail, errors);
-                _ = Task.Run(() => StopRejectedAsync(services, resource, console), CancellationToken.None);
+                // Resolved now: the services may be a scope that ends with this call (a health check run's), and the stop
+                // outlives it.
+                var commands = services.GetRequiredService<ResourceCommandService>();
+                var notifications = services.GetRequiredService<ResourceNotificationService>();
+                _ = Task.Run(
+                    () => StopRejectedAsync(commands, notifications, resource, console),
+                    CancellationToken.None
+                );
             }
             else if (answer.Succeeded)
             {
@@ -213,16 +220,19 @@ internal sealed class AppProvisioning
     /// Stops the app after a rejected provisioning with Aspire's own stop command and shows it as failed to start once it
     /// has stopped. Runs beside the ready event that provisioned it; a failure is logged.
     /// </summary>
-    private async Task StopRejectedAsync(IServiceProvider services, IResource resource, ILogger console)
+    private async Task StopRejectedAsync(
+        ResourceCommandService commands,
+        ResourceNotificationService notifications,
+        IResource resource,
+        ILogger console
+    )
     {
         try
         {
-            await services
-                .GetRequiredService<ResourceCommandService>()
+            await commands
                 .ExecuteCommandAsync(resource, KnownResourceCommands.StopCommand, CancellationToken.None)
                 .ConfigureAwait(false);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var notifications = services.GetRequiredService<ResourceNotificationService>();
             await notifications
                 .WaitForResourceAsync(resource.Name, KnownResourceStates.TerminalStates, timeout.Token)
                 .ConfigureAwait(false);
