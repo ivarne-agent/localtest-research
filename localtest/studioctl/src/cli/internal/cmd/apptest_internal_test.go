@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"regexp"
@@ -9,7 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	containermock "altinn.studio/devenv/pkg/container/mock"
+	containertypes "altinn.studio/devenv/pkg/container/types"
 	"altinn.studio/studioctl/internal/apptest"
+	"altinn.studio/studioctl/internal/config"
+	"altinn.studio/studioctl/internal/localtestv2/manifest"
 	"altinn.studio/studioctl/internal/ui"
 )
 
@@ -99,5 +104,83 @@ func TestAppTestSummary(t *testing.T) {
 		"/r",
 	); err != nil {
 		t.Fatalf("all passed: %v", err)
+	}
+}
+
+func TestAppTestRunsOncePerAppAtATime(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	c := &AppCommand{cfg: &config.Config{Home: t.TempDir()}}
+	first, err := c.lockAppTest(ctx, "ttd/app-a")
+	if err != nil {
+		t.Fatalf("first run: %v", err)
+	}
+	if _, secondErr := c.lockAppTest(ctx, "ttd/app-a"); !errors.Is(secondErr, errAppTestRunning) ||
+		!strings.Contains(secondErr.Error(), "ttd/app-a") {
+		t.Fatalf("second run of the app: error = %v, want %v", secondErr, errAppTestRunning)
+	}
+	other, err := c.lockAppTest(ctx, "ttd/app-b")
+	if err != nil {
+		t.Fatalf("a run of another app: %v", err)
+	}
+	if closeErr := errors.Join(first.Close(), other.Close()); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	again, err := c.lockAppTest(ctx, "ttd/app-a")
+	if err != nil {
+		t.Fatalf("a run after the first ended: %v", err)
+	}
+	if closeErr := again.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+}
+
+var errTestManifestUnknown = errors.New("manifest unknown")
+
+func TestAppTestUsesThePinnedRunnerImage(t *testing.T) {
+	t.Parallel()
+
+	pinned := manifest.MustDefault().Tools.BrowserTests.Image()
+	c := &AppCommand{out: ui.NewOutput(io.Discard, io.Discard, false)}
+
+	present := containermock.New()
+	image, err := c.runnerImage(context.Background(), present, appTestFlags{})
+	if err != nil || image != pinned {
+		t.Fatalf("runnerImage() = %q, %v, want %q", image, err, pinned)
+	}
+	for _, call := range present.Calls {
+		if call.Method == "ImagePull" {
+			t.Fatalf("pulled %v although the image is present", call.Args)
+		}
+	}
+
+	missing := containermock.New()
+	missing.ImageInspectFunc = func(context.Context, string) (containertypes.ImageInfo, error) {
+		return containertypes.ImageInfo{}, containertypes.ErrImageNotFound
+	}
+	var pulled []string
+	missing.ImagePullFunc = func(_ context.Context, image string) error {
+		pulled = append(pulled, image)
+		return errTestManifestUnknown
+	}
+	_, err = c.runnerImage(context.Background(), missing, appTestFlags{})
+	if !errors.Is(err, errNoRunnerImage) || !slices.Equal(pulled, []string{pinned}) {
+		t.Fatalf("runnerImage() error = %v, pulled %v", err, pulled)
+	}
+	for _, want := range []string{pinned, "manifest unknown", "--dev-runner", "--runner-image"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q: %v", want, err)
+		}
+	}
+
+	pulled = nil
+	missing.ImagePullFunc = func(_ context.Context, image string) error {
+		pulled = append(pulled, image)
+		return nil
+	}
+	image, err = c.runnerImage(context.Background(), missing, appTestFlags{runnerImage: "localhost/runner:dev"})
+	if err != nil || image != "localhost/runner:dev" || !slices.Equal(pulled, []string{"localhost/runner:dev"}) {
+		t.Fatalf("--runner-image: %q, %v, pulled %v", image, err, pulled)
 	}
 }

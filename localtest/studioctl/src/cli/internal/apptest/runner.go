@@ -85,6 +85,12 @@ func ContainerName(appID string) string {
 	return containerPrefix + strings.ReplaceAll(appID, "/", "-")
 }
 
+// LockFile is the file a run of app test holds locked for its whole length, below studioctl's home: one run per app at
+// a time, since its runner's container name and alias are the app's (different apps run side by side).
+func LockFile(home, appID string) string {
+	return filepath.Join(home, "app-test", strings.ReplaceAll(appID, "/", "-")+".lock")
+}
+
 // Alias is the runner's alias on the stack's network for an app.
 func Alias(appID string) string {
 	return aliasPrefix + strings.ReplaceAll(appID, "/", "-")

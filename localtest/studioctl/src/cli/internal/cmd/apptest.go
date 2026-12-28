@@ -20,6 +20,7 @@ import (
 	"altinn.studio/studioctl/internal/cmd/env/stack"
 	repocontext "altinn.studio/studioctl/internal/context"
 	"altinn.studio/studioctl/internal/localtestv2"
+	"altinn.studio/studioctl/internal/localtestv2/manifest"
 	"altinn.studio/studioctl/internal/osutil"
 	"altinn.studio/studioctl/internal/studioctlserver"
 	"altinn.studio/studioctl/internal/ui"
@@ -42,6 +43,7 @@ var (
 	errRunnerExited       = errors.New("the browser-test runner exited")
 	errRunnerNotReady     = errors.New("the browser-test runner's fakes did not start listening")
 	errFlagAfterPath      = errors.New("options go before the test paths")
+	errAppTestRunning     = errors.New("another studioctl app test of this app is running")
 )
 
 type appTestFlags struct {
@@ -81,7 +83,7 @@ func (c *AppCommand) appTestUsage() string {
 		"  --startup-timeout DURATION",
 		fmt.Sprintf("                       Wait duration for app startup (default %s)", defaultAppStartupTimeout),
 		"  --results DIR         Reports, traces and screenshots (default: <app>/"+apptest.DefaultResultsDir+"); emptied first",
-		"  --runner-image IMAGE  The browser-test runner image to use",
+		"  --runner-image IMAGE  The browser-test runner image to use (default: the one this studioctl pins)",
 		"  --dev-runner PATH     Build the runner image from PATH (localtest/browser-tests) as "+apptest.DevImage,
 		"  --timeout SECONDS     The runner's wait per step (default: the runner's, 30)",
 		"  --ignore-https-errors Accept any certificate in the runner's browser (behind a TLS-intercepting proxy)",
@@ -169,6 +171,20 @@ func (c *AppCommand) runTest(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	// One run per app; then the app must not run already (its environment cannot be set). In this order, so a second
+	// run of the app hears of the first, not of the app the first started.
+	lock, err := c.lockAppTest(ctx, run.target.AppID)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if closeErr := lock.Close(); closeErr != nil {
+			c.out.Verbosef("release the app test lock: %v", closeErr)
+		}
+	}()
+	if refuseErr := c.refuseRunningApp(ctx, run.target.AppID, run.target.Detection.AppRoot); refuseErr != nil {
+		return refuseErr
+	}
 	groups := apptest.GroupTests(tests)
 	if prepareErr := apptest.PrepareResults(run.resultsDir); prepareErr != nil {
 		return prepareErr //nolint:wrapcheck // PrepareResults says which folder and why.
@@ -195,7 +211,7 @@ func (c *AppCommand) runTest(ctx context.Context, args []string) error {
 }
 
 // prepareAppTest resolves the app, the stack and the tests, and refuses what cannot run: no stack, tests of another
-// app, an app that runs already (its environment cannot be set).
+// app.
 func (c *AppCommand) prepareAppTest(ctx context.Context, flags appTestFlags) (appTestRun, []apptest.Test, error) {
 	target, err := c.service.ResolveRunTarget(ctx, flags.appPath)
 	if err != nil {
@@ -232,9 +248,6 @@ func (c *AppCommand) prepareAppTest(ctx context.Context, flags appTestFlags) (ap
 			target.AppID,
 			strings.Join(foreign, "; "),
 		)
-	}
-	if refuseErr := c.refuseRunningApp(ctx, target.AppID, appRoot); refuseErr != nil {
-		return appTestRun{}, nil, refuseErr
 	}
 	client, err := c.containerClient(ctx)
 	if err != nil {
@@ -276,6 +289,24 @@ func (c *AppCommand) prepareAppTest(ctx context.Context, flags appTestFlags) (ap
 	}, tests, nil
 }
 
+// lockAppTest takes the app's app test lock, or refuses a second run of the app: both would run their runner under the
+// same container name and network alias, browser-tests-<org>-<app>, and the second would replace the first's.
+func (c *AppCommand) lockAppTest(ctx context.Context, appID string) (*osutil.FileLock, error) {
+	path := apptest.LockFile(c.cfg.Home, appID)
+	lock, err := osutil.TryAcquireFileLock(ctx, path)
+	if errors.Is(err, osutil.ErrFileLocked) {
+		return nil, fmt.Errorf(
+			"%w (%s): wait for it to end, or stop it with Ctrl-C in its terminal; other apps can be tested meanwhile",
+			errAppTestRunning,
+			appID,
+		)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lock %s: %w", path, err)
+	}
+	return lock, nil
+}
+
 // refuseRunningApp refuses an app that runs already: its environment cannot be set for the tests' fakes.
 func (c *AppCommand) refuseRunningApp(ctx context.Context, appID, appRoot string) error {
 	if err := c.server.ensure(ctx); err != nil {
@@ -300,7 +331,9 @@ func (c *AppCommand) refuseRunningApp(ctx context.Context, appID, appRoot string
 	return nil
 }
 
-// runnerImage is the browser-test runner image: built from --dev-runner, or --runner-image (pulled when missing).
+// runnerImage is the browser-test runner image: built from --dev-runner, --runner-image, or else the image the
+// manifest pins (tools.browserTests); either of the last two is pulled when missing, the pin on first use (env up never
+// pulls it).
 func (c *AppCommand) runnerImage(
 	ctx context.Context,
 	client containerruntime.ContainerClient,
@@ -320,23 +353,48 @@ func (c *AppCommand) runnerImage(
 		c.out.Verbosef("Built %s in %s", apptest.DevImage, time.Since(started).Round(time.Second))
 		return apptest.DevImage, nil
 	case flags.runnerImage != "":
-		if _, err := client.ImageInspect(ctx, flags.runnerImage); err != nil {
-			if !errors.Is(err, containertypes.ErrImageNotFound) {
-				return "", fmt.Errorf("inspect the browser-test runner image: %w", err)
-			}
-			printRunStatusf(c.out, "Pulling the browser-test runner %s", flags.runnerImage)
-			if err := client.ImagePull(ctx, flags.runnerImage); err != nil {
-				return "", fmt.Errorf("pull the browser-test runner image: %w", err)
-			}
+		if err := c.ensureRunnerImage(ctx, client, flags.runnerImage); err != nil {
+			return "", err
 		}
 		return flags.runnerImage, nil
 	default:
-		return "", fmt.Errorf(
-			"%w is published yet: build one with --dev-runner <localtest/browser-tests of the research repository>, "+
-				"or name one with --runner-image",
-			errNoRunnerImage,
-		)
+		m, err := manifest.Default()
+		if err != nil {
+			return "", fmt.Errorf("read the localtest-v2 manifest: %w", err)
+		}
+		image := m.Tools.BrowserTests.Image()
+		if err := c.ensureRunnerImage(ctx, client, image); err != nil {
+			return "", fmt.Errorf(
+				"%w: %w\nThis studioctl pins the runner %s; a pin made before the images workflow built the runner "+
+					"has none in the registry. Build one with --dev-runner <localtest/browser-tests of the research "+
+					"repository>, or name one with --runner-image",
+				errNoRunnerImage,
+				err,
+				image,
+			)
+		}
+		return image, nil
 	}
+}
+
+// ensureRunnerImage pulls the runner image unless the container runtime has it.
+func (c *AppCommand) ensureRunnerImage(
+	ctx context.Context,
+	client containerruntime.ContainerClient,
+	image string,
+) error {
+	_, err := client.ImageInspect(ctx, image)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, containertypes.ErrImageNotFound) {
+		return fmt.Errorf("inspect the browser-test runner image %s: %w", image, err)
+	}
+	printRunStatusf(c.out, "Pulling the browser-test runner %s", image)
+	if err := client.ImagePull(ctx, image); err != nil {
+		return fmt.Errorf("pull the browser-test runner image %s: %w", image, err)
+	}
+	return nil
 }
 
 // runTestGroup runs one group: the runner container with the group's fakes, the app with their variables, the tests,
