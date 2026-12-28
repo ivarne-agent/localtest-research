@@ -7,7 +7,8 @@
   client at the front door's fake by configuration ([`../localtest/README.md`](../localtest/README.md#nets-easy), task 74
   in [`../../TODO.md`](../../TODO.md)).
 - Localtest modifications this file accounts for: the fake's second copy of the Payment API at the front door's root
-  (`/v1/payments`, the org `v1` reserved), and the runners' `NetsPaymentSettings__*` variables on every app.
+  (`/v1/payments`, the org `v1` reserved), the runners' `NetsPaymentSettings__*` variables on every app, and (task 81)
+  the `v8 compatibility:` `ASPNETCORE_AppCodes__PaymentsCallback__0__*` variables on every v8 app.
 
 What app-lib would need so that the fake is pure configuration, and so that a payment test needs no fake at all.
 
@@ -23,6 +24,13 @@ What app-lib would need so that the fake is pure configuration, and so that a pa
       the `payment.checkout.completed` webhook only outside Development. A setting (`NetsPaymentSettings:WebhooksEnabled`,
       default true) that the stack could set lets a Development run exercise the webhook path the fake already
       delivers (goal 4). Small. Removes nothing here; makes the webhook listener testable locally.
+
+- [ ] **app-lib 8 reads the provisioned app codes in Development too** (app-lib-dotnet, a v8 backport).
+      `WebHostBuilderExtensions.AddRuntimeConfigFiles` returns early in Development, so a v8 app run by studioctl or
+      the Aspire package never reads the `app-codes.json` both runners provision, and the runners also give the
+      `PaymentsCallback` code as `ASPNETCORE_`-prefixed variables (task 81). Reading the directory when
+      `AppSettings:RuntimeSecretsDirectory` is set explicitly, whatever the environment, would remove them (goal 4).
+      Small; v8 is in maintenance, so it may never be worth a release: the variables are marked for removal with v8.
 
 ## Phase 2: structural changes
 
@@ -46,5 +54,5 @@ What app-lib would need so that the fake is pure configuration, and so that a pa
 - The runners' `NetsPaymentSettings__BaseUrl` and `__SecretApiKey` (studioctl `stackFakes`, Aspire
   `AppEnvironment.StackFakes`): configuration, which is the end state.
 
-Coverage: one localtest modification (the root routes and the reserved org), one item; the runners' variables and the
-fake stay local.
+Coverage: two localtest modifications, one item each: the root routes and the reserved org, and the v8 app codes
+variables (task 81); the runners' Nets variables, the development app codes file and the fake stay local.
