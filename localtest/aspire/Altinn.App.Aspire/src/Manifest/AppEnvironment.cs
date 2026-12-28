@@ -145,6 +145,13 @@ internal static class AppEnvironment
         // v8 compatibility: app-lib 8 reads its Maskinporten client from AppSettings:RuntimeSecretsDirectory, not from
         // the three secrets variables above.
         DefaultText("AppSettings__RuntimeSecretsDirectory", secretsDirectory);
+        // v8 compatibility: app-lib 8 reads that directory's app codes file only outside Development, so the payment
+        // provider's callback code (the file's) is also given as ASPNETCORE_-prefixed variables, which rank below every
+        // appsettings file: a code the app or the shell sets wins (AppSecrets.V8PaymentsCallbackDefaults).
+        foreach (var (key, value) in AppSecrets.V8PaymentsCallbackDefaults())
+        {
+            DefaultText(key, value);
+        }
         if (signing is not null)
         {
             // v8 compatibility: the certificate app-lib 8 signs its platform access tokens with.

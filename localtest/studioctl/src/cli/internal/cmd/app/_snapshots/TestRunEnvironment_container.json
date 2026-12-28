@@ -1,5 +1,9 @@
 {
   "ALTINN_KEYS_DIRECTORY": "/mnt/keys",
+  "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+  "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+  "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+  "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
   "ASPNETCORE_ENVIRONMENT": "Development",
   "AppSettings__OpenIdWellKnownEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/openid/",
   "AppSettings__RuntimeCookieName": "AltinnStudioRuntime",

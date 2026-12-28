@@ -2,6 +2,10 @@
   "cases": [
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AppSettings__OpenIdWellKnownEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/openid/",
         "AppSettings__RuntimeCookieName": "AltinnStudioRuntime",
@@ -48,6 +52,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -99,6 +107,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Staging",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -171,6 +183,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Staging",
         "AccessTokenSettings__AccessTokenSigningKeysFolder": "/mine/",
         "AppSettings__AppFrontendAssetBaseUrl": "http://localhost:8080/",
@@ -239,6 +255,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -290,6 +310,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -342,6 +366,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -397,6 +425,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -453,6 +485,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -511,6 +547,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -567,6 +607,10 @@
     {
       "environment": {
         "ALTINN_KEYS_DIRECTORY": "/mnt/keys",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -619,6 +663,10 @@
     {
       "environment": {
         "ALTINN_KEYS_DIRECTORY": "/mnt/keys",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",
@@ -675,6 +723,10 @@
     {
       "environment": {
         "ALTINN_KEYS_DIRECTORY": "/mnt/keys",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AppSettings__OpenIdWellKnownEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/openid/",
         "AppSettings__RuntimeCookieName": "AltinnStudioRuntime",
@@ -721,6 +773,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AppSettings__AppFrontendAssetBaseUrl": "http://localhost:8080/",
         "AppSettings__OpenIdWellKnownEndpoint": "http://local.altinn.cloud:8000/authentication/api/v1/openid/",
@@ -768,6 +824,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -824,6 +884,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -881,6 +945,10 @@
     },
     {
       "environment": {
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Staging",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/home/dev/.altinn-studio/localtest-v2/certs/localtest-accesstoken.pfx",
@@ -955,6 +1023,10 @@
     {
       "environment": {
         "ALTINN_KEYS_DIRECTORY": "/mnt/keys",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__Id": "local-dev",
+        "ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt": "2020-01-01T00:00:00Z",
         "ASPNETCORE_ENVIRONMENT": "Development",
         "AccessTokenSettings__AccessTokenSigningCertificateFileName": "localtest-accesstoken.pfx",
         "AccessTokenSettings__AccessTokenSigningCertificateFullPath": "/certs/localtest-accesstoken.pfx",

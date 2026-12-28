@@ -8,10 +8,19 @@ import (
 	"altinn.studio/studioctl/internal/appsecrets"
 )
 
-// wantAppCodesJSON is the file exactly as studioctl provisions it: the operator's shape, with only the
-// workflow engine's callback codes, since that is the only callback an app both mints and verifies locally.
+// wantAppCodesJSON is the file exactly as studioctl provisions it: the operator's shape, with the workflow
+// engine's callback code, which the app both mints and verifies, and the payment provider's, which the app hands the
+// provider and verifies on its webhook (the stack's Nets fake sends it back).
 const wantAppCodesJSON = `{
   "AppCodes": {
+    "PaymentsCallback": [
+      {
+        "Code": "LOCAL-DEV-ONLY-payments-callback-secret",
+        "ExpiresAt": "2999-01-01T00:00:00Z",
+        "Id": "local-dev",
+        "IssuedAt": "2020-01-01T00:00:00Z"
+      }
+    ],
     "WorkflowEngineCallback": [
       {
         "Code": "LOCAL-DEV-ONLY-workflow-engine-callback-secret",
@@ -129,5 +138,27 @@ func TestWriteDevelopmentAppCodes_LeavesAStoredMaskinportenClientAlone(t *testin
 	}
 	if loaded.ClientID != "client-7" {
 		t.Fatalf("ClientID = %q, want client-7", loaded.ClientID)
+	}
+}
+
+// An app-lib 8 app gets the file's PaymentsCallback code as ASPNETCORE_-prefixed variables (it reads no provisioned
+// file in Development), field for field the code the file holds.
+func TestV8PaymentsCallbackDefaults_AreTheFilesCode(t *testing.T) {
+	t.Parallel()
+
+	got := appsecrets.V8PaymentsCallbackDefaults()
+	want := map[string]string{
+		"ASPNETCORE_AppCodes__PaymentsCallback__0__Id":        "local-dev",
+		"ASPNETCORE_AppCodes__PaymentsCallback__0__Code":      "LOCAL-DEV-ONLY-payments-callback-secret",
+		"ASPNETCORE_AppCodes__PaymentsCallback__0__IssuedAt":  "2020-01-01T00:00:00Z",
+		"ASPNETCORE_AppCodes__PaymentsCallback__0__ExpiresAt": "2999-01-01T00:00:00Z",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d variables, want %d: %v", len(got), len(want), got)
+	}
+	for key, value := range want {
+		if got[key] != value {
+			t.Errorf("%s = %q, want %q", key, got[key], value)
+		}
 	}
 }

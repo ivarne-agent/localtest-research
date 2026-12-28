@@ -18,6 +18,15 @@ const (
 	// HMAC-SHA256, so the app libraries refuse anything shorter than 32 bytes.
 	devWorkflowEngineCallbackCode = "LOCAL-DEV-ONLY-workflow-engine-callback-secret"
 
+	// devPaymentsCallbackID identifies the development code for the payment provider's callbacks.
+	devPaymentsCallbackID = "local-dev"
+
+	// devPaymentsCallbackCode is the shared secret of the payment provider's webhooks: app-lib derives the
+	// Authorization value of the Nets Easy webhooks it registers from it (a SHA-256 hex string) and validates the
+	// incoming webhooks against it. Locally the provider is the front door's Nets fake, which sends back exactly the
+	// value the app registered, so any fixed code works.
+	devPaymentsCallbackCode = "LOCAL-DEV-ONLY-payments-callback-secret"
+
 	// devIssuedAt and devExpiresAt bracket every local run: the code is valid from before any of them and
 	// until long after, because nothing rotates it locally.
 	devIssuedAt  = "2020-01-01T00:00:00Z"
@@ -35,7 +44,9 @@ type appCode struct {
 }
 
 // appCodeKinds holds the codes by callback. The operator omits a kind it has issued no codes for, and so does
-// studioctl: only the workflow engine's callback is minted and verified by the app alone.
+// studioctl: the workflow engine's callback, which the app mints and verifies alone, and the payment provider's,
+// whose secret the app hands the provider with each payment and verifies on the webhook (the stack's Nets fake sends
+// it back). The notification service's callback has no local counterpart that would send it, so it has none.
 //
 //nolint:tagliatelle // JSON names match the file the operator provisions in a cluster.
 type appCodeKinds struct {
@@ -62,8 +73,12 @@ func AppCodesPath(dir string) string {
 //
 // Workflow engine callbacks are authenticated with an app-minted JWT signed by a WorkflowEngineCallback app
 // code. The app both mints and verifies the token, so this value never has to match anything else, and a
-// fixed one is enough for a local run. In the cloud the operator provisions and rotates the codes into this
-// same file, which is why studioctl writes the file rather than handing the app a configuration value.
+// fixed one is enough for a local run. Payment webhooks are authenticated with a secret derived from a
+// PaymentsCallback code, which the app gives the payment provider when it registers the webhook and checks when
+// the webhook arrives; without one app-lib answers the webhook 500 ("AppCodes:PaymentsCallback is not
+// configured"). In the cloud the operator provisions and rotates the codes of every kind into this same file,
+// which is why studioctl writes the file rather than handing the app a configuration value. A v9 app reads the
+// codes from this file only; app-lib 8 reads it outside Development only (V8PaymentsCallbackDefaults).
 //
 // The write is skipped when the file already holds exactly this content, so that an app polling it is not
 // woken by every run. Otherwise it is atomic and readable by the owner only, like the Maskinporten client
@@ -101,7 +116,14 @@ func developmentAppCodes() appCodesFile {
 	return appCodesFile{
 		AppCodes: appCodeKinds{
 			NotificationCallback: nil,
-			PaymentsCallback:     nil,
+			PaymentsCallback: []appCode{
+				{
+					Code:      devPaymentsCallbackCode,
+					ExpiresAt: devExpiresAt,
+					ID:        devPaymentsCallbackID,
+					IssuedAt:  devIssuedAt,
+				},
+			},
 			WorkflowEngineCallback: []appCode{
 				{
 					Code:      devWorkflowEngineCallbackCode,
@@ -111,5 +133,30 @@ func developmentAppCodes() appCodesFile {
 				},
 			},
 		},
+	}
+}
+
+// v8compatibilityDefaultsPrefix is the prefix ASP.NET Core reads environment variables with into its host
+// configuration, which a WebApplicationBuilder places first in the app's configuration: below appsettings.json,
+// appsettings.{Environment}.json and the unprefixed environment variables, so each of those wins over it.
+const v8compatibilityDefaultsPrefix = "ASPNETCORE_"
+
+// V8PaymentsCallbackDefaults is the development PaymentsCallback code as environment variables for an app-lib 8
+// app, by name.
+//
+// v8 compatibility: app-lib 8 binds AppCodes from its configuration and adds the provisioned files of
+// AppSettings:RuntimeSecretsDirectory to it only outside Development (WebHostBuilderExtensions.AddRuntimeConfigFiles),
+// so a v8 app in Development, the runners' default, never reads the app codes file and answers every payment webhook
+// 500. The same code (the file's) reaches it as ASPNETCORE_-prefixed variables, the lowest-ranking configuration
+// source an app has, so a code the app sets itself (appsettings.json, appsettings.Development.json, a variable in the
+// shell) wins over this one, whatever the environment's name. A v9 app reads the codes from the file only.
+func V8PaymentsCallbackDefaults() map[string]string {
+	code := developmentAppCodes().AppCodes.PaymentsCallback[0]
+	prefix := v8compatibilityDefaultsPrefix + "AppCodes__PaymentsCallback__0__"
+	return map[string]string{
+		prefix + "Id":        code.ID,
+		prefix + "Code":      code.Code,
+		prefix + "IssuedAt":  code.IssuedAt,
+		prefix + "ExpiresAt": code.ExpiresAt,
 	}
 }

@@ -195,6 +195,12 @@ func (e appEnv) addV8Defaults(secretsDir string, stack *stackRun) {
 	// under the same file name. Pointing it at the same directory gives a v8 app the client a v9 app reads, the
 	// developer's or, against localtest-v2, the local one.
 	e.setDefault("AppSettings__RuntimeSecretsDirectory", secretsDir)
+	// v8 compatibility: app-lib 8 reads that directory's app codes file only outside Development, so the payment
+	// provider's callback code (the file's) is also given as ASPNETCORE_-prefixed variables, which rank below every
+	// appsettings file: a code the app or the shell sets wins (appsecrets.V8PaymentsCallbackDefaults).
+	for key, value := range appsecrets.V8PaymentsCallbackDefaults() {
+		e.setDefault(key, value)
+	}
 	if stack == nil {
 		return
 	}
