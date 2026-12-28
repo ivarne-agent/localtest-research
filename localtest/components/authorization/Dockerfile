@@ -11,7 +11,7 @@
 
 # --- containers/Dockerfile.aspnet-builder (bake target aspnet-builder)
 # Chiseled has no SDK image; use the matching Ubuntu release for builds.
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS aspnet-builder
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:e180aaae898a345ae78ff75c972c67f5ab4ea94c20587f57f0ac11aa8a04b08a AS aspnet-builder
 WORKDIR /src
 # localtest: upstream copies the repository's src/ to /src. Here the sources keep the component layout under /src
 # (vendor/ next to the overrides, which decide "vendored" by that path), and only vendor/src goes in. The two
@@ -25,7 +25,7 @@ ENV DirectoryBuildPropsPath=/src/localtest.build.props \
 
 # --- containers/Dockerfile.aspnet-runtime (bake target aspnet-runtime)
 # Prepare files outside the runtime: chiseled has no shell or package manager.
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS setup
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:e180aaae898a345ae78ff75c972c67f5ab4ea94c20587f57f0ac11aa8a04b08a AS setup
 RUN mkdir -p /rootfs/usr/lib /rootfs/etc /rootfs/tmp/logtelemetry \
     && cp -L /usr/lib/*/libgssapi_krb5.so.2 /usr/lib/*/libkrb5.so.3 \
         /usr/lib/*/libk5crypto.so.3 /usr/lib/*/libcom_err.so.2 \
@@ -43,7 +43,7 @@ RUN mkdir -p /rootfs/policy-store && chown 1000:3000 /rootfs/policy-store \
 
 # The extra variant includes timezone data and ICU. Keep Kerberos support from
 # the matching Ubuntu SDK and preserve the existing dotnet UID/GID.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:34effe1dcde0312696c4d45bcb8782f8b3f8dbc7b05510e4c80b3d7ba23252b6 AS aspnet-runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:d423e62cc92855b5bfcd0ddde7d03d11731d5e689ec82f7e93a1756302a400a8 AS aspnet-runtime
 COPY --from=setup /rootfs/ /
 WORKDIR /app
 USER dotnet
@@ -58,7 +58,7 @@ ENV PGGSSENCMODE=disable
 # --- src/apps/Altinn.Authorization/containers/Dockerfile.api
 FROM aspnet-builder AS build
 # localtest: the host project sits under vendor/ (see the builder stage).
-RUN dotnet publish /src/vendor/src/apps/Altinn.Authorization/src/Altinn.Authorization -c Release -o /app
+RUN dotnet publish /src/vendor/src/apps/Altinn.Authorization/src/Altinn.Authorization -f net10.0 -c Release -o /app
 
 FROM aspnet-runtime AS final
 COPY --from=build /app .
