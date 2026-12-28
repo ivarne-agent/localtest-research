@@ -51,6 +51,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 80 | [`studioctl app test`: the browser tests in the runner's container](#80-studioctl-app-test-the-browser-tests-in-the-runners-container) | in progress (2026-12-27, branch `app-test`; the owner: "I think I would favor a solution where the test runner hosts the fake apis on the container network", "Not requireing node for apps would be nice"): built and verified on the stack, process and container apps; the runner image slimmed (687 MB) and pinned as `tools.browserTests` (branch `runner-image`, 2026-12-28), published at the next images run; Aspire documented, not built | medium | yes |
 | 81 | [A development `PaymentsCallback` code for apps](#81-a-development-paymentscallback-code-for-apps) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 74, the owner's decision: provision a development code in both runners): runner code, no image; open: app-lib's Development gate on the webhook (74) and `payment-test`'s policy, which refuses the webhook's `process/next` (section 81) | small | yes |
 | 82 | [The front door refreshes the PDP's caches](#82-the-front-door-refreshes-the-pdps-caches) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 76): step 4b, `POST authorization/api/localtest/refresh` after every provisioning and deprovisioning; a stale decision after an app switch went from 57 s to none; changes the front door's image (next pin) | small | yes |
+| 83 | [altinn-auth vendor sync for the PDP's platform access token](#83-altinn-auth-vendor-sync-for-the-pdps-platform-access-token) | synced and verified with dev images (2026-12-28): Authorization, Authentication, Access Management and Resource Registry at `d4b0d58`; not pinned yet |
 
 ## 8. Inspection GUI
 
@@ -1319,3 +1320,26 @@ reproduced, whose candidates (the 10- and 5-minute PDP caches) the refresh now c
 
 **Open.** The front door image carries it from the next images run and pin; until then `--dev-localtest`.
 
+## 83. altinn-auth vendor sync for the PDP's platform access token
+
+The owner asked for a test of Altinn/altinn-storage#1253 (Storage requires a platform access token from Authorization
+on `process/authinfo`) against the merged Authorization change. That change is Altinn/altinn-auth#5325 (merged
+2026-12-17 as `d4b0d58`; #5224, which the Storage pull request named, was closed unmerged), so the altinn-auth group
+was synced to it.
+
+**Done (2026-12-28).** `vendor-sync.py sync altinn-auth --to d4b0d58`: Authorization, Authentication, Access
+Management and Resource Registry move together from `189fab6`, 33 upstream commits, no conflicts in the site files.
+The four Dockerfiles take upstream's new base-image digests and name the framework on publish (`-f net10.0`, since
+upstream now sets `TargetFrameworks`); Authentication's vendor also carries `src/Stylecop.json` and
+`src/Altinn.ruleset`, which its build now needs. `vendor-sync.py check altinn-auth`: ok for all four.
+
+**Verified with locally built images on the default stack:** root 29, authorization 39, authentication 43,
+resource-registry 43, events 37, notifications 64, profile 52, platform-proxy 22, register 18, shared 13, all without
+failures. The PDP's call to Storage carries a `PlatformAccessToken` header (issuer `platform`, app `authorization`),
+and today's Storage answers 200. With the Storage pull request applied to the vendored Storage (test only, not on
+main): authorization 39, root 29, front door 86 plus the known `FRONTEND_DIST` failure; without credentials the
+endpoint answers 401.
+
+**Not run:** minimal mode, the access-management-ui group, the pinned check (after the next images run).
+
+**Open.** Storage's side arrives with a Storage sync once Altinn/altinn-storage#1253 is merged.
