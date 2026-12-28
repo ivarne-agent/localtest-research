@@ -379,11 +379,12 @@ out after 30 s until 2026-12-27). Any other URL is called as given.
 
 What an app on the stack sees of the webhooks today (verified 2026-12-27, below): under `Development` nothing (no hook
 registered; the app learns the outcome when the browser comes back, and a payer who never returns leaves the instance
-on the payment task although the fake says `paid`). Its listener itself works once two more things are in place, which
-the runners do not provide: an `AppCodes:PaymentsCallback` code in the provisioned `app-codes.json` (studioctl writes
-only `WorkflowEngineCallback`; without it the listener answers `500` "AppCodes:PaymentsCallback is not configured",
-and app-lib reads the codes from that file only, not from other configuration), and outside `Development` the hook
-registration, which the app cannot reach on this HTTP stack: in `Production` app-lib requires HTTPS for Authentication's
+on the payment task although the fake says `paid`). Its listener itself works once two more things are in place: an
+`AppCodes:PaymentsCallback` code, which both runners provide since task 81 (in the provisioned `app-codes.json`, a v9
+app's only source, and for app-lib 8 also as `ASPNETCORE_`-prefixed variables an app's own code wins over;
+[CONVENTIONS](../CONVENTIONS.md#what-the-app-runner-pushes); without it the listener answered `500`
+"AppCodes:PaymentsCallback is not configured"), and outside `Development` the hook registration, which the app cannot
+reach on this HTTP stack: in `Production` app-lib requires HTTPS for Authentication's
 OpenID document (`RequireHttps = !IsDevelopment()`) and refuses every signed-in request.
 
 **Left out**, because app-lib does not call it: charges (`POST v1/payments/{id}/charges`; app-lib asks for `charge:

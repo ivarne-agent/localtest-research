@@ -514,6 +514,18 @@ The platform values both setups get:
 - the secrets contract `RUNTIME_APP_SECRETS_DIR`, `RUNTIME_APP_SECRETS_MASKINPORTEN_FILENAME`,
   `RUNTIME_APP_SECRETS_APPCODES_FILENAME` for a v8 app (a v9 app reads the runtime directory's
   `provisioned-secrets/`), and the local Maskinporten client written into that directory against localtest-v2;
+- **the development app codes** in that directory's `app-codes.json`, before every run, v8 and v9, process and
+  container (golden `internal/appsecrets/testdata/app-codes.golden.json`, which the Aspire package's file equals byte
+  for byte): a `WorkflowEngineCallback` code, and since task 81 a `PaymentsCallback` code, the shared secret app-lib
+  hands Nets Easy with each payment's webhook and checks when the webhook arrives (the stack's Nets fake sends it
+  back; without it the listener answers `500` "AppCodes:PaymentsCallback is not configured"), as the operator
+  provisions both in a cluster. A v9 app reads the codes from this file only, so an app's own appsettings cannot set
+  them. `v8 compatibility:` app-lib 8 adds the file to its configuration only outside Development, so a v8 app also
+  gets the `PaymentsCallback` code as `ASPNETCORE_AppCodes__PaymentsCallback__0__{Id,Code,IssuedAt,ExpiresAt}`:
+  ASP.NET Core reads `ASPNETCORE_`-prefixed variables into the host configuration, the lowest-ranking source of the
+  app's configuration, so a code the app sets in an appsettings file, or the shell sets, wins in every environment
+  name (studioctl's `appsecrets.V8PaymentsCallbackDefaults`, Aspire's `AppSecrets.V8PaymentsCallbackDefaults`; golden
+  `cases`). Outside Development a v8 app reads the file too, which ranks above its appsettings files, as in a cluster;
 - **a container run** (`studioctl run --mode container`, against localtest-v2 at the default origin only; golden cases
   `container`, `container-arbeidsflate`, `container-localtest-v2*`): Kestrel on `http://0.0.0.0:5005`, the secrets
   directory read-only at `/mnt/app-secrets`, the runtime directory at `/mnt/altinn-runtime`, the keys directory at

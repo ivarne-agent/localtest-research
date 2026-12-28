@@ -461,7 +461,10 @@ stop removed the four containers.
   and the keys folder as a traversal from the physical app root for app-lib 8's AccessTokenClient 1.1.5), the secrets
   directory `<data>/apps/<org>/<app>/runtime/provisioned-secrets` (also as `AppSettings__RuntimeSecretsDirectory`, which
   app-lib 8 reads its Maskinporten client from, `v8 compatibility:`) with the development app codes written before the AppHost starts (byte
-  for byte studioctl's) and the local Maskinporten client written when the app resource starts, once the public port is
+  for byte studioctl's: the workflow engine's and, task 81, the payment provider's callback code, which the Nets fake's
+  webhooks carry; `v8 compatibility:` app-lib 8 reads that file only outside Development, so a v8 app also gets the
+  payment code as `ASPNETCORE_AppCodes__PaymentsCallback__0__*`, which rank below its appsettings files, so a code of
+  the app's own wins; `PaymentsCallbackCodeTests`) and the local Maskinporten client written when the app resource starts, once the public port is
   known (`LocalMaskinportenClient`, byte for byte studioctl's for the same origin, org and key: authority
   `<origin>/localtest/api/maskinporten/`, client id `<org>-localtest`, a 2048-bit RSA key generated once per app and
   kept, nothing that expires; a file of the developer's in the directory is left alone and used, since the stack's
