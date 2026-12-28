@@ -48,7 +48,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 78 | [The app frontend for v9 apps built from source](#78-the-app-frontend-for-v9-apps-built-from-source) | done (2026-12-27, branch `frontend-url`): both runners give a v9 app without the Altinn.App package the manifest's `appFrontend` on app-dist (runner code, on main with the pin commit `sha-537b7af`; no image involved); open for the owner in section 78 | small | yes |
 | 77 | [Fakes of external services in the browser tests](#77-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 77): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
 | 79 | [Errors in testData.json fail the registration](#79-errors-in-testdatajson-fail-the-registration) | built and verified on the stack (2026-12-27, the owner: "Errors in testData.json should make the app registration fail and the app should stop with an obvious error"; branch `testdata-errors`); pinned `sha-537b7af` (Register, front door, Access Management) and verified on the pin: Access Management's rejection, minimal mode, container mode; the owner's decisions in section 79 | medium | yes |
-| 80 | [`studioctl app test`: the browser tests in the runner's container](#80-studioctl-app-test-the-browser-tests-in-the-runners-container) | in progress (2026-12-27, branch `app-test`; the owner: "I think I would favor a solution where the test runner hosts the fake apis on the container network", "Not requireing node for apps would be nice"): built and verified on the stack, process and container apps; no published runner image yet; Aspire documented, not built | medium | yes |
+| 80 | [`studioctl app test`: the browser tests in the runner's container](#80-studioctl-app-test-the-browser-tests-in-the-runners-container) | in progress (2026-12-27, branch `app-test`; the owner: "I think I would favor a solution where the test runner hosts the fake apis on the container network", "Not requireing node for apps would be nice"): built and verified on the stack, process and container apps; the runner image slimmed (687 MB) and pinned as `tools.browserTests` (branch `runner-image`, 2026-12-28), published at the next images run; Aspire documented, not built | medium | yes |
 
 ## 8. Inspection GUI
 
@@ -1176,18 +1176,26 @@ this app". Follows tasks 72 (the runner) and 77 (fakes).
 
 **Open.**
 
-- **No published runner image.** `--dev-runner <localtest/browser-tests>` builds `localtest-v2-dev-browser-tests`, or
-  `--runner-image` names one. To publish: a matrix entry in `.github/workflows/images.yml`
-  (`{ name: browser-tests, context: localtest/browser-tests, file: localtest/browser-tests/Dockerfile }`, multi-arch
-  like the rest; the Playwright base is multi-arch), then a pin that `env up` never pulls: a manifest key of its own
-  (say `tools.browserTests: { registry, tag }`) beside `appFrontend`, read by studioctl's and the Aspire package's
-  loaders (both refuse unknown keys today, so both loaders, their tests and the parity golden change together), with
-  `bump-tag.sh` moving it with the other pins; `app test` then pulls it on first use, as `run --pull` does.
-- **The image is 2.67 GB** (Playwright's image with three browsers). A base with Chromium alone (`node:22-slim` plus
-  `playwright install --with-deps chromium`) would be roughly a third; not tried.
+- ~~No published runner image~~ **Published image, pending the first workflow run** (2026-12-28, branch
+  `runner-image`): a matrix entry in `.github/workflows/images.yml` (`localtest-browser-tests`, amd64 and arm64), and
+  the pin `tools.browserTests` in the manifest, which no group selects, so `env up` never pulls it; studioctl's and the
+  Aspire package's loaders read and check it alike, the snapshot lists it under `tools` (compared by the package's
+  `GoldenComparisonTests`), `bump-tag.sh` moves it with the containers' `sha-` tags, and both packages' tests require
+  the same tag as the stack's. `app test` pulls it on first use; `--runner-image` and `--dev-runner` stay as
+  overrides. Until the workflow has built it, the pinned tag has none: the pull fails (ghcr answers 403 for a missing
+  package) and `app test` says the pin may predate the runner and names both overrides. **At pin time**: run the
+  images workflow for the commit, make the new ghcr package `localtest-browser-tests` public like the others, then
+  `bump-tag.sh`.
+- ~~The image is 2.67 GB~~: 687 MB on arm64 (`node:24-bookworm-slim`, Chromium's headless shell and Playwright's
+  packages for it less the X server and the CJK and Thai fonts, the runner compiled to JavaScript, production
+  dependencies only). Verified with a local build on the stack: the example's five tests (4 passed, `undeclared-employer`
+  failed as intended) with the app as a process and in a container, `component-library` 3 of 3, `payment-test` 3 of 3
+  with the receipt PDF text checks (one earlier run of it failed a fill step once: `NiceClassification` got
+  `25Klær`, the next field's text; passed on the rerun). Not verified: the amd64 build.
 - **The proxy's CA in the runner's Chromium**: behind a TLS-intercepting proxy `--ignore-https-errors` is needed for
   app-dist's frontend; the stack's way (`STUDIO_CA_BUNDLE` imported into Chromium's NSS store, as pdf3 does) needs
   `certutil` in the image.
 - **Aspire**: the equivalent resource is described in the browser tests README ("Aspire"); not built.
-- Two concurrent `app test` runs of one app share the container name and alias (the second replaces the first's
-  runner); different apps do not clash.
+- ~~Two concurrent `app test` runs of one app share the container name and alias~~: a second run of an app is
+  refused while one runs (a lock file per app below studioctl's home); verified with a second run refused and another
+  app's run beside the first. Two studioctl homes on one container engine are not covered (one stack per engine).

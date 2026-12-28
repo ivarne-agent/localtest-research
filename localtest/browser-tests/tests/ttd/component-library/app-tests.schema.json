@@ -339,6 +339,130 @@
       ],
       "type": "object"
     },
+    "fake": {
+      "additionalProperties": false,
+      "description": "Adds or replaces routes of a declared fake from this step on; null removes a route.",
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "name": {
+          "$ref": "#/$defs/fakeName"
+        },
+        "routes": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/fakeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/fakeRouteKey"
+          },
+          "type": "object"
+        },
+        "type": {
+          "const": "fake"
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "routes"
+      ],
+      "type": "object"
+    },
+    "fakeDeclaration": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/comment"
+        },
+        "env": {
+          "description": "The app's configuration key that holds the service's base URL, as an environment variable (`Section__Key`, for example `SkattClient__BaseUrl`). The app is started with it set to the fake's address, `http://<host>:<port>/`.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "type": "string"
+        },
+        "routes": {
+          "$ref": "#/$defs/fakeRoutes"
+        }
+      },
+      "required": [
+        "env"
+      ],
+      "type": "object"
+    },
+    "fakeName": {
+      "description": "A fake's name: lower-case letters, digits and -. It names the fake in `fake` steps and in the list of undeclared requests.",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "type": "string"
+    },
+    "fakeResponse": {
+      "additionalProperties": false,
+      "description": "What the fake answers: a static file (relative to the test file, content type from its extension) or inline JSON, or neither (an empty body).",
+      "not": {
+        "required": [
+          "json",
+          "file"
+        ]
+      },
+      "properties": {
+        "contentType": {
+          "description": "Overrides the content type from the file's extension (or application/json for json).",
+          "type": "string"
+        },
+        "file": {
+          "description": "The body: a file, relative to the test file's folder.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "json": {
+          "description": "The body, as JSON."
+        },
+        "status": {
+          "description": "Default 200.",
+          "maximum": 599,
+          "minimum": 100,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "fakeRouteKey": {
+      "pattern": "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /\\S*$",
+      "type": "string"
+    },
+    "fakeRoutes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/fakeResponse"
+      },
+      "description": "Route → response. The key is a method, one space and the request's path, such as `GET /api/v1/person/*` (`*` any characters but /, `**` any characters). Matched against the percent-decoded path without the query; an exact path wins over a pattern, then the pattern with more literal characters, then the route set last.",
+      "propertyNames": {
+        "$ref": "#/$defs/fakeRouteKey"
+      },
+      "type": "object"
+    },
+    "fakes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/fakeDeclaration"
+      },
+      "description": "Fakes of the external HTTP services the app calls, by name. The runner serves each at an address of its own (`http://<host>:<port>/`) and the app is started with each fake's `env` set to it. A request to a fake that no route answers fails the test. See semantics.md, \"Fakes\".",
+      "propertyNames": {
+        "$ref": "#/$defs/fakeName"
+      },
+      "type": "object"
+    },
     "fileItem": {
       "oneOf": [
         {
@@ -1440,6 +1564,18 @@
           "then": {
             "$ref": "#/$defs/click"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "fake"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/fake"
+          }
         }
       ],
       "properties": {
@@ -1451,7 +1587,8 @@
             "action",
             "expect",
             "fill",
-            "click"
+            "click",
+            "fake"
           ],
           "type": "string"
         }
@@ -1651,6 +1788,9 @@
     },
     "description": {
       "type": "string"
+    },
+    "fakes": {
+      "$ref": "#/$defs/fakes"
     },
     "name": {
       "description": "What the test shows, in one sentence.",
