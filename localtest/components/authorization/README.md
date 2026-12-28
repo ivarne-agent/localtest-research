@@ -130,9 +130,10 @@ test apps' policies and the Studio template uses `string-equal-ignore-case`, so 
   (JWT validation for `parties`, `roles`), `/storage/api/v1/` (instance authinfo).
 - Register: v1 parties for the subject and resource party lookups.
 - Profile (the profile component): `internal/user` for the user profile.
-- Caching: production PDP caches (user profile, party lookups) last 1 minute, including a "user not found" profile, so
-  users and parties added by `PUT register/api/localtest/apps/{org}/{app}` are seen after a minute;
-  `POST authorization/api/localtest/refresh` clears them all at once.
+- Caching: production PDP caches (user profile, roles and packages) last 1 minute, including a "user not found"
+  profile, and party lookups (`RegisterService`) a hard-coded 10 minutes; `POST authorization/api/localtest/refresh`
+  clears them all at once, and the front door calls it at the end of every provisioning and deprovisioning (step 4b,
+  task 82), so users and parties added or removed by an app's registration apply to the next decision.
 - Storage: `GET storage/api/v1/instances/{partyId}/{guid}/process/authinfo` without a user token.
 - Access Management: the production PIP and authorized-parties endpoints; its delegation-change lookups are cached here
   for five minutes per subject, party and app (not instance), so drop the caches with `POST

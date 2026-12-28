@@ -571,9 +571,9 @@ healthy after 3m0s: http://arbeidsflate-bff:80/api/readiness`; the next `env up`
 6. **User 1337 unknown, or the seed's parties missing, while an app is registered**: a registered app's
    `testData.json` replaces the Register's seed (when every registered app posted test data, only theirs is loaded),
    so the suites' users (1337, 1003, …) do not exist. `"$S" stop` the app (studioctl-server registers a running app
-   again, so a `DELETE` by hand does not stick), then
-   `curl -X POST http://local.altinn.cloud:8000/authorization/api/localtest/refresh` for the PDP's one-minute party
-   cache. In minimal mode with an app registered, `localtest/smoke-test.sh` fails six such checks (task 55).
+   again, so a `DELETE` by hand does not stick); the deprovisioning refreshes Access Management and then the PDP's
+   caches (step 4b, task 82), so the seed's users are back for the next decision. Before task 82 it needed
+   `curl -X POST http://local.altinn.cloud:8000/authorization/api/localtest/refresh` for the PDP's caches. In minimal mode with an app registered, `localtest/smoke-test.sh` fails six such checks (task 55).
 7. **Order of the Dialogporten-related suites**: the adapter's suite straight after Dialogporten's answered 404 once
    (Dialogporten's last step deletes every dialog); Events straight after the adapter fails "stored once". Order:
    Events, the adapter, Dialogporten. Events also failed "third event registered" once on a freshly started stack and
