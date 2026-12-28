@@ -9,7 +9,7 @@
   in the fake clientset; a new API in `internal/proxy/route.go` changes which app endpoints go through the proxy; a
   change to how `identity` reads a service account must be followed by the fake and the front door's
   `PlatformProxyRoute`; run `go-test.sh` and move the base image digests when upstream's move.
-- Localtest modifications: no directive sites in `vendor/` (Go has no `#if`). Two build-time patches in `patches/`, each
+- Localtest modifications: no directive sites in `vendor/` (Go has no `#if`). Three build-time patches in `patches/`, each
   moving a piece of upstream's code unchanged into a file built with `//go:build !localtest`; their localtest
   counterparts in `fakes/cmd/platform-proxy/` (`//go:build localtest`); the `localtest:` deviations in `Dockerfile`.
 
@@ -66,8 +66,12 @@ behaviour.
 
 ## Stays local
 
+- Patch `0003-identifier-seam.patch`: `start` passes `identifier(apps, keys)` instead of `apps` to `proxy.New`; the
+  `!localtest` file returns `apps`. Only the localtest fake needs it (below): in a cluster the app's service account
+  exists before its pod starts, so upstream has no window to close. Task 84.
 - `fakes/cmd/platform-proxy/kubernetes_localtest.go`: the objects come from this stack's front door
-  (`GET localtest/api/apps`, every second) and the stack's mounted certificate; the app chart's service account name
+  (`GET localtest/api/apps`, every second, and once more before a caller with an unknown service account is refused,
+  patch 0003's `identifier`) and the stack's mounted certificate; the app chart's service account name
   (`<org>-<app>-deployment`) is mirrored in the front door's `PlatformProxyRoute`, which stands where Linkerd does and
   sets `l5d-client-id` from each registered app's own route. An upstream local source would read its own input.
 - `fakes/cmd/platform-proxy/kubernetes_localtest_test.go`: the fake's tests.
@@ -87,5 +91,5 @@ behaviour.
   upstream's proxy to get app information in some form ("The proxy system will likely be extended to have app
   information in some capacity. Not sure exactly how yet.", 2026-12-25), so the local design stays minimal until then.
 
-Coverage: 2 patches (both phase 2 items), 3 fake files (2 in items, 1 stays local), the Dockerfile's deviations (stay
+Coverage: 3 patches (0001 and 0002 phase 2 items, 0003 stays local), 3 fake files (2 in items, 1 stays local), the Dockerfile's deviations (stay
 local), 1 upstream behaviour without a site (the health check, phase 1).

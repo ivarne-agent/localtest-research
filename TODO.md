@@ -52,7 +52,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 81 | [A development `PaymentsCallback` code for apps](#81-a-development-paymentscallback-code-for-apps) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 74, the owner's decision: provision a development code in both runners): runner code, no image; open: app-lib's Development gate on the webhook (74) and `payment-test`'s policy, which refuses the webhook's `process/next` (section 81) | small | yes |
 | 82 | [The front door refreshes the PDP's caches](#82-the-front-door-refreshes-the-pdps-caches) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 76): step 4b, `POST authorization/api/localtest/refresh` after every provisioning and deprovisioning; a stale decision after an app switch went from 57 s to none; changes the front door's image (next pin) | small | yes |
 | 83 | [altinn-auth vendor sync for the PDP's platform access token](#83-altinn-auth-vendor-sync-for-the-pdps-platform-access-token) | synced and verified with dev images (2026-12-28): Authorization, Authentication, Access Management and Resource Registry at `d4b0d58`; not pinned yet |
-| 84 | [Aspire: an app is healthy only once it is provisioned](#84-aspire-an-app-is-healthy-only-once-it-is-provisioned) | built and verified on a running AppHost (2026-12-28, branch `aspire-waitfor`); the front door's test-user cache dropped on every provisioning (branch `testuser-cache`); open: the platform proxy's 1 s app list (a rare `403` just after provisioning) |
+| 84 | [Aspire: an app is healthy only once it is provisioned](#84-aspire-an-app-is-healthy-only-once-it-is-provisioned) | built and verified on a running AppHost (2026-12-28, branch `aspire-waitfor`); the front door's test-user cache dropped on every provisioning (branch `testuser-cache`); the platform proxy re-reads the app list before refusing an unknown app (branch `proxy-applist`) |
 
 ## 8. Inspection GUI
 
@@ -1406,11 +1406,38 @@ every run, 60 of 60 tries, while the `WaitForStart` probe had last read the list
 on the default stack (`--dev-localtest`): root 29 (1 skip), front door 86 and the known `FRONTEND_DIST` FAIL; minimal
 mode (`--minimal --dev-localtest`): root 26 (4 skips). Evidence: `/home/agent/code/.handover/testuser-cache/`.
 
-**Open: the platform proxy's 1 s app list.** With sign-in working during the provisioning, 2 of the 8 runs above showed
-one `403` from the app on the first try after `succeeded`: the platform proxy refused the app's `authorization/api/v1/parties`
-("The platform proxy forwards only requests from apps it can identify", `unknown_service_account`). Its fake clientset
-lists the front door's apps every second (`components/platform-proxy/fakes/cmd/platform-proxy/kubernetes_localtest.go`,
-`localSyncInterval`), and registration to `succeeded` took 0.6 to 0.9 s, so the proxy learned the app 103 and 218 ms
-after `succeeded` in those runs (its log). Not a front door cache, and a fix needs the proxy's image: for example the
-fake re-lists before refusing an unknown service account, or the provisioning waits until the proxy identifies the app.
+**Done: the platform proxy's 1 s app list** (branch `proxy-applist`, 2026-12-28). With sign-in working during the
+provisioning, 2 of the 8 runs above showed one `403` from the app on the first try after `succeeded`: the platform proxy
+refused the app's `register/api/v1/parties/partylist` ("The platform proxy forwards only requests from apps it can
+identify", `unknown_service_account`), because its fake clientset read the front door's apps only every second
+(`localSyncInterval`) and learned the app 103 and 218 ms after `succeeded`. Now the localtest build's `identifier` (new
+patch `0003-identifier-seam.patch`: `start` passes `identifier(apps, keys)` to `proxy.New`, the `!localtest` file returns
+`apps`) asks upstream's `identity.Apps` and, only for an unknown service account, waits for a read of the front door's
+list that started after the request came, then for the informers to hold the account and its key Secret, and asks again;
+an account the fresh list lacks is refused as before. One read runs at a time (the periodic one included), waiting
+callers share it, and a forced read starts at most every 100 ms, so unlisted callers cost the front door at most ten
+extra reads a second. Chosen over holding the front door's `succeeded` until the proxy knows the app: that would tie
+both runners' provisioning to one component's cache and a new way to ask it, and minimal mode has no proxy (the front
+door emulates its route, which follows the registrations directly). Deprovisioning unchanged: the route answers `404`
+as soon as the `DELETE` returns (5 of 5), so a removed app's calls never reach the proxy, which drops the account at its
+next periodic read (0.4 s after the `DELETE` returned in the one timed case; at most 1 s). Five new fake tests (an app
+registered since the last read identified on its first request with its key from one read; an unlisted caller refused
+after one read, other outcomes read nothing; 100 concurrent callers, half new app half unlisted, all right with at most
+2 reads, and unlisted callers for 300 ms within one read per spacing; a read that started before the request does not
+decide it; the periodic and forced syncs under `-race`); each mutation (no forced read, joining any read in flight, no
+spacing) fails at least one, while the wait for the key Secret's informer is not caught (timing). `go-test.sh` both
+builds; `vendor-sync.py check platform-proxy` ok, 3 patches apply.
+
+Measured on the default stack (studioctl `--dev-localtest`, the probe and app as above, the app stopped before each run):
+main's proxy (`sha-537b7af`), 8 runs: no failure after `succeeded` (25 to 41 tries each), but the proxy learned the app
+only 0.2 to 2.8 s before `succeeded` and refused the app in 6 runs while it was still provisioning (11 tries, the
+app's `partylist` call `403` in its log), so whether the window outlasts `succeeded` depends on the provisioning's
+length (2 of 8 earlier today, 0 of 8 now); registering an app by hand and calling its route right after the `PUT`:
+`403` 26 of 30. The branch's proxy (`--dev-platform-proxy`), 10 runs: no non-`201` after `succeeded` (42 or 43 tries
+each, 424), no `403` during the provisioning either, no non-2xx platform call in the app's log; the proxy learned the
+app 0.3 to 0.5 s before `succeeded` (the app's own first calls forced the read); by hand `200` 30 of 30, the first call
+12 ms median against 1 ms. Remaining window after `succeeded`: none observed; before it, sign-in `404` "No test user"
+and the app's `401` until step 1 has written the users (expected). Suites on that stack: platform proxy 22, root 29 (1
+skip), front door 86 and the known `FRONTEND_DIST` FAIL. Minimal mode not rerun (no proxy container there; nothing
+changed for it). Evidence: `/home/agent/code/.handover/proxy-applist/`.
 
