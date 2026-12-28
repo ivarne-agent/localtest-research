@@ -57,7 +57,6 @@ internal sealed class AppProvisioning
     /// <summary>Forgets the last outcome, when the app starts again.</summary>
     public void Reset() => Status = ProvisioningStatus.NotRun;
 
-    /// <summary>Registers the app (route and provisioning); never throws but for cancellation.</summary>
     /// <summary>
     /// Provisions the app unless it is provisioned, rejected or deregistered by the <c>deprovision</c> command since it
     /// started; the status either way. One call at a time with the <c>provision</c> and <c>deprovision</c> commands.
@@ -96,6 +95,7 @@ internal sealed class AppProvisioning
             cancellationToken
         );
 
+    /// <summary>Registers the app (route and provisioning); never throws but for cancellation.</summary>
     public Task<ProvisioningStatus> ProvisionAsync(
         IServiceProvider services,
         IResource resource,
