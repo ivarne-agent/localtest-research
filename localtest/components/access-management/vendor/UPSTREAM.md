@@ -4,8 +4,8 @@
 {
   "repository": "Altinn/altinn-auth",
   "branch": "main",
-  "commit": "189fab6d7cc7b01a9f329494e8c824bec110933b",
-  "date": "2026-12-04",
+  "commit": "d4b0d58088644b507e7ad7ce12d71b57e7290002",
+  "date": "2026-12-17",
   "paths": [
     ".editorconfig",
     "containers/Dockerfile.aspnet-builder",
@@ -48,12 +48,8 @@
       "ours": "Dockerfile"
     }
   ],
-  "watch": [
-    "src/apps/Altinn.AccessManagement/docker-bake.hcl"
-  ],
-  "projects": [
-    "src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement"
-  ],
+  "watch": ["src/apps/Altinn.AccessManagement/docker-bake.hcl"],
+  "projects": ["src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement"],
   "follow": [],
   "reminders": []
 }
@@ -62,7 +58,7 @@
 <!-- vendor-sync:begin pin -->
 
 - Repository: https://github.com/Altinn/altinn-auth
-- Commit: [`189fab6d7cc7b01a9f329494e8c824bec110933b`](https://github.com/Altinn/altinn-auth/tree/189fab6d7cc7b01a9f329494e8c824bec110933b) (main, 2026-12-04)
+- Commit: [`d4b0d58088644b507e7ad7ce12d71b57e7290002`](https://github.com/Altinn/altinn-auth/tree/d4b0d58088644b507e7ad7ce12d71b57e7290002) (main, 2026-12-17)
 
 <!-- vendor-sync:end pin -->
 - Copied paths, relative layout preserved:
@@ -88,10 +84,10 @@
 | ---------------------------------------------------------------------------------------------------------------- | ------- | ----------- | -------------------------------------------------------------------------------------------- |
 | `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Api.ServiceOwner/Controllers/RequestController.cs` | 444-452 | replacement | `DetailsLink = $"http://am.ui.{_generalSettings....`                                         |
 | `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Core/Services/ConsentService.cs`                   | 862-867 | replacement | `return $"http://am.ui.{_generalSettings.Hostname}/accessmanagement/ui/consent/request?i...` |
-| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Integration/Clients/ResourceRegistryClient.cs`     | 25-30   | replacement | `private readonly HttpClient _httpClient;`                                                   |
-| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Integration/Clients/ResourceRegistryClient.cs`     | 42-51   | replacement | `public ResourceRegistryClient(IOptions<PlatformSettings> settings, ...`                     |
-| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement/AccessManagementHost.cs`                           | 72-75   | addition    | `Altinn.AccessManagement.Localtest.LocaltestAccessManagementExtensions....`                  |
-| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement/AccessManagementHost.cs`                           | 144-146 | addition    | `Altinn.AccessManagement.Localtest.LocaltestAccessManagementExtensions....`                  |
+| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Integration/Clients/ResourceRegistryClient.cs`     | 27-32   | replacement | `private readonly HttpClient _httpClient;`                                                   |
+| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement.Integration/Clients/ResourceRegistryClient.cs`     | 44-53   | replacement | `public ResourceRegistryClient(IOptions<PlatformSettings> settings, ...`                     |
+| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement/AccessManagementHost.cs`                           | 74-77   | addition    | `Altinn.AccessManagement.Localtest.LocaltestAccessManagementExtensions....`                  |
+| `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement/AccessManagementHost.cs`                           | 146-148 | addition    | `Altinn.AccessManagement.Localtest.LocaltestAccessManagementExtensions....`                  |
 | `src/apps/Altinn.AccessManagement/src/Altinn.AccessManagement/Program.cs`                                        | 19-35   | replacement | `await Init();`                                                                              |
 
 <!-- vendor-sync:end sites -->

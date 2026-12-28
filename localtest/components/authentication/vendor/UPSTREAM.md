@@ -4,16 +4,18 @@
 {
   "repository": "Altinn/altinn-auth",
   "branch": "main",
-  "commit": "189fab6d7cc7b01a9f329494e8c824bec110933b",
-  "date": "2026-12-04",
+  "commit": "d4b0d58088644b507e7ad7ce12d71b57e7290002",
+  "date": "2026-12-17",
   "paths": [
     ".editorconfig",
     "containers/Dockerfile.aspnet-builder",
     "containers/Dockerfile.aspnet-runtime",
     "global.json",
+    "src/Altinn.ruleset",
     "src/Directory.Build.props",
     "src/Directory.Build.targets",
     "src/Directory.Packages.props",
+    "src/Stylecop.json",
     "src/apps/Altinn.Authentication",
     "src/apps/Directory.Build.props",
     "src/apps/Directory.Build.targets",
@@ -52,7 +54,7 @@
 <!-- vendor-sync:begin pin -->
 
 - Repository: https://github.com/Altinn/altinn-auth
-- Commit: [`189fab6d7cc7b01a9f329494e8c824bec110933b`](https://github.com/Altinn/altinn-auth/tree/189fab6d7cc7b01a9f329494e8c824bec110933b) (main, 2026-12-04)
+- Commit: [`d4b0d58088644b507e7ad7ce12d71b57e7290002`](https://github.com/Altinn/altinn-auth/tree/d4b0d58088644b507e7ad7ce12d71b57e7290002) (main, 2026-12-17)
 
 <!-- vendor-sync:end pin -->
 - Copied paths, relative layout preserved: `src/apps/Altinn.Authentication/`, `src/pkgs/JWTCookieAuthentication/`
@@ -73,8 +75,8 @@
 | `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/Controllers/AuthenticationController.cs` | 434-442   | replacement | `string trustedWellKnown = Localtest.Maskinporten.LocaltestMaskinportenIssuers....`         |
 | `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/Controllers/AuthenticationController.cs` | 460-464   | replacement | `if (IsValidIssuer(issOriginal, trustedWellKnown, trustedWellKnown))`                       |
 | `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/Controllers/AuthenticationController.cs` | 491-496   | replacement | `if (OrgIsDigDirAndTestIsTrue(org, test \|\| (originalPrincipal.FindFirstValue(...`         |
-| `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/Controllers/AuthenticationController.cs` | 1073-1086 | replacement | `if (!string.Equals(target.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)` |
-| `src/pkgs/JWTCookieAuthentication/src/Altinn.Common.Authentication/JwtCookie/JwtCookieHandler.cs`           | 278-283   | replacement | `new HttpDocumentRetriever { RequireHttps = Options.RequireHttpsMetadata });`               |
+| `src/apps/Altinn.Authentication/src/Altinn.Platform.Authentication/Controllers/AuthenticationController.cs` | 1053-1066 | replacement | `if (!string.Equals(target.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)` |
+| `src/pkgs/JWTCookieAuthentication/src/Altinn.Common.Authentication/JwtCookie/JwtCookieHandler.cs`           | 281-286   | replacement | `new HttpDocumentRetriever { RequireHttps = Options.RequireHttpsMetadata });`               |
 
 <!-- vendor-sync:end sites -->
 

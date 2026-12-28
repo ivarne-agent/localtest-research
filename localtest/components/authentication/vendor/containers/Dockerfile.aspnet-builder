@@ -1,4 +1,4 @@
 # Chiseled has no SDK image; use the matching Ubuntu release for builds.
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:e180aaae898a345ae78ff75c972c67f5ab4ea94c20587f57f0ac11aa8a04b08a AS build
 WORKDIR /src
 COPY src/ .

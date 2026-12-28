@@ -4,8 +4,8 @@
 {
   "repository": "Altinn/altinn-auth",
   "branch": "main",
-  "commit": "189fab6d7cc7b01a9f329494e8c824bec110933b",
-  "date": "2026-12-04",
+  "commit": "d4b0d58088644b507e7ad7ce12d71b57e7290002",
+  "date": "2026-12-17",
   "paths": [
     ".editorconfig",
     "containers/Dockerfile.aspnet-builder",
@@ -46,12 +46,8 @@
       "ours": "Dockerfile"
     }
   ],
-  "watch": [
-    "src/apps/Altinn.Authorization/docker-bake.hcl"
-  ],
-  "projects": [
-    "src/apps/Altinn.Authorization/src/Altinn.Authorization"
-  ],
+  "watch": ["src/apps/Altinn.Authorization/docker-bake.hcl"],
+  "projects": ["src/apps/Altinn.Authorization/src/Altinn.Authorization"],
   "follow": [],
   "reminders": []
 }
@@ -60,7 +56,7 @@
 <!-- vendor-sync:begin pin -->
 
 - Repository: https://github.com/Altinn/altinn-auth
-- Commit: [`189fab6d7cc7b01a9f329494e8c824bec110933b`](https://github.com/Altinn/altinn-auth/tree/189fab6d7cc7b01a9f329494e8c824bec110933b) (main, 2026-12-04)
+- Commit: [`d4b0d58088644b507e7ad7ce12d71b57e7290002`](https://github.com/Altinn/altinn-auth/tree/d4b0d58088644b507e7ad7ce12d71b57e7290002) (main, 2026-12-17)
 
 <!-- vendor-sync:end pin -->
 - Copied paths, relative layout preserved:

@@ -1,4 +1,6 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -50,6 +52,7 @@ namespace Altinn.AccessManagement.Integration.Clients
             _httpClient = httpClientFactory.CreateClient(nameof(ResourceRegistryClient));
 #endif
             PlatformSettings platformSettings = settings.Value;
+            ArgumentNullException.ThrowIfNull(platformSettings.ApiResourceRegistryEndpoint);
             _httpClient.BaseAddress = new Uri(platformSettings.ApiResourceRegistryEndpoint);
             _httpClient.Timeout = new TimeSpan(0, 0, 30);
             _httpClient.DefaultRequestHeaders.Clear();
@@ -60,7 +63,7 @@ namespace Altinn.AccessManagement.Integration.Clients
         }
 
         /// <inheritdoc/>
-        public async Task<ServiceResource> GetResource(string resourceId, CancellationToken cancellationToken = default)
+        public async Task<ServiceResource?> GetResource(string resourceId, CancellationToken cancellationToken = default)
         {
             string endpointUrl = $"v1/resource/{Uri.EscapeDataString(resourceId)}";
 
@@ -75,7 +78,7 @@ namespace Altinn.AccessManagement.Integration.Clients
         }
 
         /// <inheritdoc/>
-        public async Task<List<ServiceResource>> GetResources(CancellationToken cancellationToken = default, string? searchParams = null)
+        public async Task<List<ServiceResource>?> GetResources(CancellationToken cancellationToken = default, string? searchParams = null)
         {
             string endpointUrl = "v1/resource/search";
 
@@ -96,7 +99,7 @@ namespace Altinn.AccessManagement.Integration.Clients
         }
 
         /// <inheritdoc/>
-        public async Task<List<ServiceResource>> GetResourceList(CancellationToken cancellationToken = default)
+        public async Task<List<ServiceResource>?> GetResourceList(CancellationToken cancellationToken = default)
         {
             string endpointUrl = $"v1/resource/resourcelist";
 
@@ -121,7 +124,7 @@ namespace Altinn.AccessManagement.Integration.Clients
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 string content = await response.Content.ReadAsStringAsync(cancellationToken);
-                PaginatedResult<SubjectResources> result = JsonSerializer.Deserialize<PaginatedResult<SubjectResources>>(content, options);
+                PaginatedResult<SubjectResources>? result = JsonSerializer.Deserialize<PaginatedResult<SubjectResources>>(content, options);
 
                 if (result != null && result.Items != null)
                 {
@@ -138,8 +141,8 @@ namespace Altinn.AccessManagement.Integration.Clients
         /// <inheritdoc/>
         public async Task<ConsentTemplate> GetConsentTemplate(string templateId, int? version, CancellationToken cancellationToken = default)
         {
-            List<ConsentTemplate> templates = await GetConsentTemplates();
-            ConsentTemplate consentTemplate = templates.FirstOrDefault(t => t.Id.Equals(templateId, StringComparison.OrdinalIgnoreCase));
+            List<ConsentTemplate>? templates = await GetConsentTemplates();
+            ConsentTemplate? consentTemplate = templates?.FirstOrDefault(t => t.Id.Equals(templateId, StringComparison.OrdinalIgnoreCase));
             if (consentTemplate == null)
             {
                 throw new KeyNotFoundException($"Consent template with id {templateId} and version {version} not found.");
@@ -149,7 +152,7 @@ namespace Altinn.AccessManagement.Integration.Clients
         }
 
         /// <inheritdoc/>
-        public async Task<List<RightDto>> GetPolicyRightsV2(string resource, string languageCode = "nb", CancellationToken cancellationToken = default)
+        public async Task<List<RightDto>?> GetPolicyRightsV2(string resource, string languageCode = "nb", CancellationToken cancellationToken = default)
         {
             try
             {
@@ -174,13 +177,13 @@ namespace Altinn.AccessManagement.Integration.Clients
             }
         }
 
-        private async Task<List<ConsentTemplate>> GetConsentTemplates()
+        private async Task<List<ConsentTemplate>?> GetConsentTemplates()
         {
             // Temp location. Will be moved to CDN
             string url = "https://raw.githubusercontent.com/Altinn/altinn-studio-docs/master/content/authorization/architecture/resourceregistry/consent_templates.json";
             string cacheKey = "ConsentTemplates";
 
-            if (_memoryCache.TryGetValue(cacheKey, out List<ConsentTemplate> cachedTemplates))
+            if (_memoryCache.TryGetValue(cacheKey, out List<ConsentTemplate>? cachedTemplates))
             {
                 return cachedTemplates;
             }
@@ -190,7 +193,7 @@ namespace Altinn.AccessManagement.Integration.Clients
                 HttpResponseMessage response = await _httpClient.GetAsync(url);
                 response.EnsureSuccessStatusCode();
                 string consentTemplatesString = await response.Content.ReadAsStringAsync();
-                List<ConsentTemplate> consentTemplates = JsonSerializer.Deserialize<List<ConsentTemplate>>(consentTemplatesString, _serializerOptions);
+                List<ConsentTemplate>? consentTemplates = JsonSerializer.Deserialize<List<ConsentTemplate>>(consentTemplatesString, _serializerOptions);
 
                 // Cache sliding for 4 hours
                 var cacheEntryOptions = new MemoryCacheEntryOptions().SetSlidingExpiration(TimeSpan.FromHours(4));

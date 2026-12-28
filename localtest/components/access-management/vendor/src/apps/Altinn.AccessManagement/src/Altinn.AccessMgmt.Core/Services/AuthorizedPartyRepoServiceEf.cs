@@ -144,7 +144,6 @@ public class AuthorizedPartyRepoServiceEf(AppDbContext db, ConnectionQuery conne
             {
                 ToIds = [toId],
                 FromIds = filters?.PartyFilter?.Keys.ToList(),
-                PackageIds = null,
                 EnrichEntities = false,
                 IncludeSubConnections = true,
                 IncludeKeyRole = filters?.IncludePartiesViaKeyRoles == AuthorizedPartiesIncludeFilter.True ? true : false,
@@ -173,6 +172,24 @@ public class AuthorizedPartyRepoServiceEf(AppDbContext db, ConnectionQuery conne
             .AsNoTracking()
             .Where(d => ids.Contains(d.Id) && d.From.ToId == viaPartyId)
             .Select(d => d.Id)
+            .ToListAsync(ct);
+
+        return result.ToHashSet();
+    }
+
+    /// <inheritdoc />
+    public async Task<HashSet<Guid>> GetAssignmentIdsToParty(IEnumerable<Guid> assignmentIds, Guid toId, CancellationToken ct = default)
+    {
+        var ids = assignmentIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var result = await db.Assignments
+            .AsNoTracking()
+            .Where(a => ids.Contains(a.Id) && a.ToId == toId)
+            .Select(a => a.Id)
             .ToListAsync(ct);
 
         return result.ToHashSet();
