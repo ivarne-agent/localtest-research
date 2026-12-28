@@ -49,6 +49,8 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 77 | [Fakes of external services in the browser tests](#77-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 77): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
 | 79 | [Errors in testData.json fail the registration](#79-errors-in-testdatajson-fail-the-registration) | built and verified on the stack (2026-12-27, the owner: "Errors in testData.json should make the app registration fail and the app should stop with an obvious error"; branch `testdata-errors`); pinned `sha-537b7af` (Register, front door, Access Management) and verified on the pin: Access Management's rejection, minimal mode, container mode; the owner's decisions in section 79 | medium | yes |
 | 80 | [`studioctl app test`: the browser tests in the runner's container](#80-studioctl-app-test-the-browser-tests-in-the-runners-container) | in progress (2026-12-27, branch `app-test`; the owner: "I think I would favor a solution where the test runner hosts the fake apis on the container network", "Not requireing node for apps would be nice"): built and verified on the stack, process and container apps; the runner image slimmed (687 MB) and pinned as `tools.browserTests` (branch `runner-image`, 2026-12-28), published at the next images run; Aspire documented, not built | medium | yes |
+| 81 | [A development `PaymentsCallback` code for apps](#81-a-development-paymentscallback-code-for-apps) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 74, the owner's decision: provision a development code in both runners): runner code, no image; open: app-lib's Development gate on the webhook (74) and `payment-test`'s policy, which refuses the webhook's `process/next` (section 81) | small | yes |
+| 82 | [The front door refreshes the PDP's caches](#82-the-front-door-refreshes-the-pdps-caches) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 76): step 4b, `POST authorization/api/localtest/refresh` after every provisioning and deprovisioning; a stale decision after an app switch went from 57 s to none; changes the front door's image (next pin) | small | yes |
 
 ## 8. Inspection GUI
 
@@ -684,6 +686,8 @@ has no Nets checks, `smoke/nets.sh` is them.
   service owner got `403` from the PDP (not traced: `payment-test`'s policy or the stack's service-owner token).
   Owner's decisions: provision a development `PaymentsCallback` code in both runners (as for the workflow engine);
   whether app-lib's webhook registration gets an explicit setting instead of `IsDevelopment()` (goal 4).
+- **The `PaymentsCallback` code: done in task 81** (2026-12-28): both runners provision it; with app-lib's gate patched
+  out by hand a webhook reached `payment-test` and validated, and the next gap is the app's policy (section 81).
 - The owner's decisions: every app gets the Nets settings (not only one with a payment task); the root `/v1/payments`
   until app-lib joins its paths relatively (or a `nets.` subdomain instead); the webhook's `IsDevelopment()` gate.
 
@@ -1199,3 +1203,119 @@ this app". Follows tasks 72 (the runner) and 77 (fakes).
 - ~~Two concurrent `app test` runs of one app share the container name and alias~~: a second run of an app is
   refused while one runs (a lock file per app below studioctl's home); verified with a second run refused and another
   app's run beside the first. Two studioctl homes on one container engine are not covered (one stack per engine).
+
+## 81. A development `PaymentsCallback` code for apps
+
+Follow-up of task 74's pinned check (2026-12-27): the Nets fake delivered its webhook to the app, which answered `500`
+"AppCodes:PaymentsCallback is not configured". The owner's decision: the runners give apps a development value.
+
+**What app-lib reads** (altinn-studio `c4e645bea2`, app-lib-dotnet `v8.12.15`): `AppCodesSettings.PaymentsCallback`, a
+list of `{Id, Code, IssuedAt, ExpiresAt}`; `NetsWebhookSecretProvider` derives the webhook's `Authorization` from the
+code (SHA-256, hex) when it registers the hook and validates the incoming one against every code. The platform injects
+it as the operator's `app-codes.json` in the app's secrets mount (`src/Runtime/operator/.../appcodesync`, all three
+kinds). app-lib 9 (main and the released `9.0.0-preview.20`) binds `AppCodes` from that file only
+(`BindProvisionedSecret`), so an app's own appsettings cannot set it. app-lib 8 binds the `AppCodes` section of its
+configuration and adds the secrets directory's JSON files to it only outside Development
+(`WebHostBuilderExtensions.AddRuntimeConfigFiles`), above its appsettings files.
+
+**Built (branch `paycode-authzrefresh`).**
+
+- Both runners write a `PaymentsCallback` code (`local-dev`, `LOCAL-DEV-ONLY-payments-callback-secret`, valid
+  2020-2999) into the development `app-codes.json` beside the workflow engine's, before every run, v8 and v9, process
+  and container (studioctl `appsecrets.WriteDevelopmentAppCodes`, its golden file regenerated; Aspire
+  `AppSecrets.DevelopmentAppCodes`, byte-equal by the existing test). Not in the manifest: the app codes are the
+  appsecrets golden file both runners are held to, as for the workflow engine's code.
+- `v8 compatibility:` a v8 app also gets the code as `ASPNETCORE_AppCodes__PaymentsCallback__0__{Id,Code,IssuedAt,ExpiresAt}`
+  (studioctl `appsecrets.V8PaymentsCallbackDefaults` in `addV8Defaults`, Aspire `AppSecrets.V8PaymentsCallbackDefaults`
+  in `AppEnvironment.Build`; the golden `cases` and the snapshots regenerated, every v8 case with the four variables).
+  ASP.NET Core reads `ASPNETCORE_`-prefixed variables into the host configuration, the lowest-ranking source of the
+  app's configuration, so **an app's own code wins**: in `appsettings.json`, `appsettings.{Environment}.json`, an
+  unprefixed variable or the shell (checked in a real `WebApplication.CreateBuilder` in Development, Staging and
+  Production, `PaymentsCallbackCodeTests`). Outside Development a v8 app reads the file as well, which ranks above its
+  appsettings, as in a cluster. A v9 app gets no variable (it would not read one).
+- Tests: Go `TestV8PaymentsCallbackDefaults_AreTheFilesCode`, `TestTheV8PaymentsCallbackCodeIsADefaultTheShellOverrides`;
+  Aspire `PaymentsCallbackCodeTests` (8). Docs: `CONVENTIONS.md` ("What the app runner pushes"), the front door README
+  (Nets), the package README, studioctl's changelog, `upstreaming/app-lib-payments.md` (app-lib 8 reading the file in
+  Development would remove the variables).
+
+**Verified on the stack (2026-12-28, studioctl of the branch, pinned images `sha-537b7af`, default stack).**
+
+- **v8** (the Aspire sample, app-lib 8.12.15, Development): a payment created at the fake with a hook on an instance's
+  `nets-webhook-listener` and the code's derived secret, marked paid: the app logged "Received valid Nets webhook
+  callback" (the same hook with a wrong secret: `401`). It then answered `500`
+  "Payment process task configuration is not valid: PaymentDataType is missing": the sample has no payment task.
+- **v9** (`payment-test` of monorepo `c4e645bea2`, the two changes the browser tests README names): the browser test
+  `paid.json` passes, but **no webhook**: app-lib registers none in Development (the fake's `webhookDeliveries` empty).
+  With the gate removed by hand in a throwaway checkout (`if (!_env.IsDevelopment())`, verification only): the webhook
+  reached the app at once, the secret validated, the app set its `paymentInformation` to `Paid` (read back: `Paid`,
+  Nets' payment id), then its `process/next` with action `confirm` as the service owner got `403` from the PDP and the
+  listener answered **`500`** ("Failed to advance process … Status code: 403"); the test still passed (the browser's
+  return advanced the process). **The next gap is `payment-test`'s policy**: the service owner has `write`, not
+  `confirm`, on `Task_2` (rule 3 names REGNA and DAGL only), and app-lib's webhook handler confirms as the service
+  owner; production would refuse it the same way. With a rule giving `[ORG]` `confirm` added by hand (verification
+  only), all three payment tests passed and every webhook was answered **`200`**, the webhook's `process/next` `200`
+  ("Authorization result: True"), so the webhook, not the browser, ended the payment task.
+- Evidence: `/home/agent/code/.handover/paycode-authzrefresh/a-*` (the throwaway diff in
+  `a-verification-only-altinn-studio.diff`).
+
+**Not verified:** a v8 app with a payment task on the stack (no such app outside the private ones; the v8 path is the
+variables, shown valid above); the Aspire package on the stack (its code is the same golden bytes and variables,
+unit-tested); a container run on the stack (the file is in the mounted secrets directory, as for the workflow
+engine's code; the snapshots cover the variables); an app started by `dotnet run` that reads `studioctl app env`
+(app-lib 8 maps `ASPNETCORE_AppCodes__…` to `ASPNETCORE_AppCodes:…` there, so it gets no code that way).
+
+**Open for the owner.**
+
+- app-lib's `IsDevelopment()` gate on the webhook registration (task 74; `upstreaming/app-lib-payments.md` proposes
+  `NetsPaymentSettings:WebhooksEnabled`): until then no app registers a webhook on the stack, so the code is used only
+  outside Development.
+- The webhook's `process/next` as the service owner needs `confirm` on the payment task in the app's policy:
+  `payment-test`'s (and the Studio template's, not checked) lacks it. Upstream: the policy template or app-lib's
+  handler (an app-lib action the service owner is granted).
+- `NotificationCallback` (notification conditions) gets no development code; no local counterpart calls it yet.
+
+## 82. The front door refreshes the PDP's caches
+
+Follow-up of task 76's pinned check: stale "not allowed" decisions after an app's test data changed; Authorization
+caches party lookups (`RegisterService`, a hard-coded 10 minutes), delegation changes (`DecisionController`, 5
+minutes) and profiles, roles and packages, main units and key roles (one minute, the fake's minimum); the front door
+never called `authorization/api/localtest/refresh`.
+
+**What the endpoint clears** (`components/authorization/fakes/Controllers/LocaltestDecisionController.cs`,
+unchanged): `MemoryCache.Compact(1.0)` on the host's one `IMemoryCache`. Every cache named above, and the policy and
+resource-registry caches, are entries of that cache with priority `High` (`RegisterService`, `DecisionController`,
+`AccessManagementWrapper`, `ContextHandler`, `PolicyRetrievalPoint`, `ResourceRegistryWrapper`); `Compact` removes
+every entry but `NeverRemove`, which nothing uses. So it covers them all and needed no change; no Authorization file
+changed (the component's README line on caching only).
+
+**Built (branch `paycode-authzrefresh`).** Step 4b of the front door's provisioning, `IProvisioningTarget.RefreshAuthorization`:
+after Access Management's refresh (the PDP reads roles and packages from it), also at the end of a deprovisioning and
+of a rejection's rollback. Any answer but success fails the provisioning as the platform's failure (`failed`, `502`,
+retried on the next registration; the exception carries no status code, so a `400`/`422` is not read as a rejection);
+a failed deprovisioning still removes the route. Minimal mode skips it (the emulated PDP reads the store on every
+decision). Five front door tests (a `500`, `400` and `422` refresh fail and a retry succeeds; a PDP without an address;
+a failed refresh on deprovisioning); the existing call lists extended. Both runners provision through the front door,
+so Aspire gets it too. Docs: root README (step 4b, the caches table, the Aspire suites), the front door README,
+`verify-after-sync.md` 6.6, the Authorization README.
+
+**Verified on the stack (2026-12-28).** Reproduction (`repro.sh` in the evidence): the Aspire sample as two fixtures,
+user 20001 with `DAGL` on 520100 (`fix-with`) and without it (`fix-without`); a decision for `instantiate` on 520100
+right after `fix-with` started, then `stop`, `run` of `fix-without`, probes every 2 s, and back.
+
+| Front door | `fix-with` → `fix-without` (Permit → NotApplicable) | `fix-without` → `fix-with` (NotApplicable → Permit) |
+| --- | --- | --- |
+| pinned `sha-537b7af` | still `Permit` 57.6 s after `fix-without` was provisioned (62 s after the caching decision) | still `NotApplicable` 57.1 s after `fix-with` was provisioned |
+| the branch (`--dev-localtest`) | `NotApplicable` at the first probe (0.1 s) | `Permit` at the first probe (0.0 s) |
+
+Also: 1 s after `stop` alone the decision was `NotApplicable` (the deprovisioning's refresh). Suites on that stack
+(`--dev-localtest`, the rest pinned): authorization 39 (1 skip), root 29 (1 skip), front door 86 + the known
+`FRONTEND_DIST` FAIL, `smoke/nets.sh` 22; minimal mode with `--dev-localtest`: root 26 (4 skips), the sample provisioned
+`succeeded`. Unit tests: front door 307 (302 + 5). Evidence: `/home/agent/code/.handover/paycode-authzrefresh/b-*`,
+`default-*`, `minimal-*`.
+
+**Not verified:** a failed refresh on the stack (unit-tested); the Aspire package's stack (same front door); Access
+Management's own caches (none showed: the decision followed at once); task 76's three-minute stale answer, never
+reproduced, whose candidates (the 10- and 5-minute PDP caches) the refresh now clears.
+
+**Open.** The front door image carries it from the next images run and pin; until then `--dev-localtest`.
+
