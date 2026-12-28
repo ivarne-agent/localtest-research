@@ -157,7 +157,7 @@
     "platform_storage_admin": "golden-platform_storage_admin"
   },
   "tools": {
-    "browserTests": "ghcr.io/ivarne-agent/localtest-research/localtest-browser-tests:sha-537b7af"
+    "browserTests": "ghcr.io/ivarne-agent/localtest-research/localtest-browser-tests:sha-487a06c"
   },
   "reconcile": {
     "container": "localtest-v2-postgres",
@@ -187,13 +187,13 @@
         "driver": "bridge"
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-postgres",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -267,13 +267,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-register",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -327,13 +327,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-profile",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -394,13 +394,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-authentication",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -460,13 +460,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-authorization",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -530,13 +530,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-storage",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -603,13 +603,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-events",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -671,13 +671,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-resource-registry",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -745,13 +745,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-notifications",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -815,13 +815,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-localtest",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -891,13 +891,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-platform-proxy",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -1082,13 +1082,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-access-management",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -3782,13 +3782,13 @@
         "driver": "bridge"
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-postgres",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -3871,13 +3871,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-storage",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -3951,13 +3951,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-localtest",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4212,13 +4212,13 @@
         "driver": "bridge"
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-postgres",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-postgres:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4292,13 +4292,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-register",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-register:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4352,13 +4352,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-profile",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-profile:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4419,13 +4419,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-authentication",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authentication:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4485,13 +4485,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-authorization",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-authorization:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4555,13 +4555,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-storage",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-storage:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4628,13 +4628,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-events",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-events:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4696,13 +4696,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-resource-registry",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-resource-registry:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4770,13 +4770,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-notifications",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-notifications:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4840,13 +4840,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-localtest",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-localtest:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -4916,13 +4916,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-platform-proxy",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-platform-proxy:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
@@ -5107,13 +5107,13 @@
         "readinessProbe": true
       },
       {
-        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-537b7af",
-        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-537b7af",
+        "id": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-487a06c",
+        "ref": "ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-487a06c",
         "pullPolicy": "ifNotPresent"
       },
       {
         "id": "container:localtest-v2-access-management",
-        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-537b7af",
+        "image": "image:pulled:ghcr.io/ivarne-agent/localtest-research/localtest-access-management:sha-487a06c",
         "networks": [
           "network:localtest-v2_network"
         ],
