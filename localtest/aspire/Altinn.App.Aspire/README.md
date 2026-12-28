@@ -554,10 +554,10 @@ the intervals in lines 19 to 20 and 222 to 226, the ready event once per start o
 event's subscribers). With `ProvisionWhenReady = false` the check only reports the `provision` command's outcome (healthy
 until a call fails, then degraded; unhealthy after a rejection), as before.
 
-Not covered by any of this: the front door caches the Register's test users for 5 s (`localtest/IdPorten/TestUsers.cs`),
-so a sign-in asked within 5 s before the provisioning posted the test data answers `404` ("No test user") until that
-cache expires (3.2 to 3.3 s after the app was healthy in the runs above, 5 s at most), and the app answers the call without a token `401`
-([TODO](../../../TODO.md)). A **rejection** (`422`: the app's own artefacts,
+The front door's own test-user cache (`localtest/IdPorten/TestUsers.cs`, 5 s) once made a sign-in asked just before the
+provisioning posted the test data answer `404` ("No test user") for 3.2 to 3.3 s after the app was healthy, and the
+app then answered `401`; the front door now drops that cache on every write to the Register's test data, so the app's
+users sign in as soon as it is healthy ([TODO](../../../TODO.md), task 84). A **rejection** (`422`: the app's own artefacts,
 such as test data with errors, make the provisioning impossible; task 79, the owner's decision of 2026-12-27: "Errors in
 testData.json should make the app registration fail and the app should stop with an obvious error") is logged as an
 error with every error on its own line, in the app's console log and on the AppHost's console; `altinn.provisioning`
@@ -761,7 +761,8 @@ created Redis container).
   dashboard); its test user's instantiation answered 401 until 2.4 s after that; a seed user's answered 403 while the
   v9 app's policy was not yet pushed. Corrected 2026-12-28 (branch `aspire-waitfor`, three runs): `WaitFor(app)` did
   cover it, since Aspire waits for the ready event's subscribers too; the dashboard's green and the 401 (the front door's
-  test-user cache, [Registration](#registration)) did not.
+  test-user cache, [Registration](#registration)) did not. Both are fixed: green only once provisioned, and the front door
+  drops its test-user cache on every write to the Register's test data.
 - **Stopping**: the AppHost ignores SIGINT when it was started as a shell's background job (the job ignores SIGINT,
   and the process keeps that); start it with the default handler (for example through `python3 -c 'import os, signal,
   sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(...)'` under `setsid`) or send SIGTERM. Then the

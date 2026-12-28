@@ -52,7 +52,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 81 | [A development `PaymentsCallback` code for apps](#81-a-development-paymentscallback-code-for-apps) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 74, the owner's decision: provision a development code in both runners): runner code, no image; open: app-lib's Development gate on the webhook (74) and `payment-test`'s policy, which refuses the webhook's `process/next` (section 81) | small | yes |
 | 82 | [The front door refreshes the PDP's caches](#82-the-front-door-refreshes-the-pdps-caches) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 76): step 4b, `POST authorization/api/localtest/refresh` after every provisioning and deprovisioning; a stale decision after an app switch went from 57 s to none; changes the front door's image (next pin) | small | yes |
 | 83 | [altinn-auth vendor sync for the PDP's platform access token](#83-altinn-auth-vendor-sync-for-the-pdps-platform-access-token) | synced and verified with dev images (2026-12-28): Authorization, Authentication, Access Management and Resource Registry at `d4b0d58`; not pinned yet |
-| 84 | [Aspire: an app is healthy only once it is provisioned](#84-aspire-an-app-is-healthy-only-once-it-is-provisioned) | built and verified on a running AppHost (2026-12-28, branch `aspire-waitfor`, not pushed); open: the front door's 5 s test-user cache (401 after provisioning) |
+| 84 | [Aspire: an app is healthy only once it is provisioned](#84-aspire-an-app-is-healthy-only-once-it-is-provisioned) | built and verified on a running AppHost (2026-12-28, branch `aspire-waitfor`); the front door's test-user cache dropped on every provisioning (branch `testuser-cache`); open: the platform proxy's 1 s app list (a rare `403` just after provisioning) |
 
 ## 8. Inspection GUI
 
@@ -1376,11 +1376,41 @@ national identity number never healthy, stopped, `FailedToStart`, its dependent 
 that the health check's services are a scope that ends with the round, so the stop after a rejection failed
 (`ObjectDisposedException`); fixed by resolving the services before the stop starts.
 
-**Open: the 401 after provisioning.** The front door caches the Register's test users for 5 s
-(`localtest/localtest/IdPorten/TestUsers.cs`, `CacheFor`). A sign-in asked within 5 s before step 1 posted the app's test
-users keeps answering `404` "No test user with userId …" until the cache expires, and the app answers the instantiation
-without a token `401` (no `WWW-Authenticate`): observed 3.2 and 3.3 s after the provisioning in two runs where a probe
-asked during it, and none when nothing asked before (run 1). Task 82's PDP cache refresh does not touch this cache, so
-it does not close it. Fix: the front door drops its test-user cache when a provisioning or deprovisioning writes the
-Register (step 1), or does not serve a cached list for a user id it does not hold.
+**Done: the 401 after provisioning** (branch `testuser-cache`, 2026-12-28). The front door cached the Register's test
+users for 5 s (`localtest/localtest/IdPorten/TestUsers.cs`), so a sign-in asked within 5 s before step 1 posted the
+app's test users answered `404` "No test user with userId …" until the cache expired, and the app answered the
+instantiation without a token `401`. Now the provisioner tells its host after every write to the Register's test data
+(step 1, a deprovisioning's removal, a rejection's rollback; also when the write failed, since it may have landed):
+`LocaltestProvisionerOptions.TestDataChanged`, which the front door sets to `TestUsers.Invalidate`. The cache keeps a
+generation counter: `Invalidate` increments it, a fetch records the generation it started in, and a cached list is
+served only while its generation is current, so a fetch that started before the write and ends after the invalidation
+stores a list nobody is served (no lock between the provisioning and the sign-in). The callback rather than an
+invalidation at the end of `AppProvisioning`: it holds for any target, also minimal mode with the Register not emulated,
+and the cache is never older than the last write. Minimal mode with the emulated Register reads the store uncached and
+needed nothing. No other front door cache holds provisioned data (the routes are the source of truth; the service-owner
+list is the CDN's; the authorization codes, tokens and the emulated Register's failed-lookup counter are not caches of
+it). Five front door tests (312): read once within 5 s, `Invalidate` re-reads, the race (a read held in the Register
+while the provisioning invalidates: neither it nor a read waiting behind it serves the old list), provisioning and
+deprovisioning through the API, a rejection's rollback after a read during the provisioning; the race test fails with
+an invalidation that only clears the field, the others without the invalidation.
+
+Measured on the default stack (studioctl, `--dev-localtest`, the v8 sample `ttd/testapp`, user 20001), a probe signing
+in and instantiating about every 0.13 s while `studioctl run -d` registers the app, each try also reading the listing
+first, so "after `succeeded`" needs no clock. Main's front door, 7 runs with the app deregistered before each: tries
+started after the listing showed `succeeded` and still failing with `404`/`401` in 4 runs (12, 5, 2, 6 tries; the last
+failure up to 1.3 s after `succeeded`, the first success up to 1.4 s after; three more runs with the app kept
+registered: 0, 4 and 14 tries, up to 1.6 s). The branch, 8 runs: no sign-in failure after `succeeded` (31 to 43 tries
+each); minimal mode, 1 run: none (53 tries). Under the experiment AppHost (`AppHostWaitFor`, the branch's front door
+image tagged as a `sha-` pin, 3 runs, new containers then reused): the `WaitFor` probe's first instantiation `201` in
+every run, 60 of 60 tries, while the `WaitForStart` probe had last read the list (user unknown) 2.0 to 2.9 s before `succeeded` each time, so main's cache would have hidden the user for another 2.1 to 3.0 s. Suites
+on the default stack (`--dev-localtest`): root 29 (1 skip), front door 86 and the known `FRONTEND_DIST` FAIL; minimal
+mode (`--minimal --dev-localtest`): root 26 (4 skips). Evidence: `/home/agent/code/.handover/testuser-cache/`.
+
+**Open: the platform proxy's 1 s app list.** With sign-in working during the provisioning, 2 of the 8 runs above showed
+one `403` from the app on the first try after `succeeded`: the platform proxy refused the app's `authorization/api/v1/parties`
+("The platform proxy forwards only requests from apps it can identify", `unknown_service_account`). Its fake clientset
+lists the front door's apps every second (`components/platform-proxy/fakes/cmd/platform-proxy/kubernetes_localtest.go`,
+`localSyncInterval`), and registration to `succeeded` took 0.6 to 0.9 s, so the proxy learned the app 103 and 218 ms
+after `succeeded` in those runs (its log). Not a front door cache, and a fix needs the proxy's image: for example the
+fake re-lists before refusing an unknown service account, or the provisioning waits until the proxy identifies the app.
 

@@ -200,7 +200,7 @@ Both tokens carry `iss`, a pairwise `sub`, `pid` (or `urn:altinn:userid` for a s
 national identity number), `acr` (level table in `IdPorten/AuthLevels.cs`, kept in step with Authentication's
 `OidcProviders:idporten:AuthLevels`), `amr: ["TestID"]`, `actual_iss`, `jti`, `iat`, `nbf`, `exp`. JWTs are written
 by hand (`Tokens/SigningKey.cs`): the IdentityModel token libraries are not verified for Native AOT. Test users
-come from the register's `register/api/localtest/test-users`, read by service name (`http://register/…`), not through the front door.
+come from the register's `register/api/localtest/test-users`, read by service name (`http://register/…`), not through the front door. The list is cached for 5 s (`IdPorten/TestUsers.cs`), and every write of the provisioning to the Register's test data (step 1, a deprovisioning, a rejection's rollback) drops it, so a read that started before the write is never served after it (task 84); minimal mode reads the emulated store uncached.
 
 ## Maskinporten
 

@@ -501,9 +501,9 @@ README's "Run under Podman". Earlier, on Aspire 13.6 with the sample (task 27b):
 dialogporten 60, authorization 31, `localtest/smoke-test.sh` 80 of 81.
 
 An app resource turns healthy only once the front door has provisioned it (2026-12-28, the package README's
-"Registration"): `WaitFor(app)` or `WaitForResourceHealthyAsync` is enough before a test that instantiates. A sign-in
-can still answer `404` for up to 5 s after that if something asked for the test users just before the provisioning (the
-front door's test-user cache, `localtest/IdPorten/TestUsers.cs`).
+"Registration"): `WaitFor(app)` or `WaitForResourceHealthyAsync` is enough before a test that instantiates. The
+front door drops its cached test-user list whenever a provisioning writes the Register's test data, so the app's users
+sign in at once (task 84).
 
 Stop with SIGINT to the process group, which the AppHost honours only if it was not started as a shell's background
 job (such a job ignores SIGINT; reset the handler or use SIGTERM, package README). The persistent containers stay, so

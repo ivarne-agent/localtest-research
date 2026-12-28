@@ -143,9 +143,9 @@ test's fakes need other variables ([The app](spec/semantics.md#the-app)). An app
 is refused, because its environment cannot be set: stop it (`studioctl stop -p <checkout>`) or pass `--app-running`.
 
 After `studioctl run` (the runner's, or yours with `--app-running`) the tests need no wait of their own: it returns only once the front door lists the app as
-provisioned (`GET localtest/api/apps`). An Aspire app resource turns healthy first and is provisioned on that event, so
-a job that starts the tests when the resource is healthy waits for the `altinn.provisioning` property, or for that
-listing, too (a few seconds; until then sign-in of the app's own test users answers `404`). When an instantiation is
+provisioned (`GET localtest/api/apps`). An Aspire app resource turns healthy only once it is provisioned, so a job
+that starts the tests when the resource is healthy needs no wait either; the front door drops its cached test-user list
+on every provisioning, so the app's own test users sign in at once (task 84). When an instantiation is
 refused (`403`), the failing step says what the stack knows (`src/diagnose.ts`): the app's provisioning state and
 warnings, the Register's warnings and conflicts for the app's test data, and the PDP's decision for `instantiate` from
 `authorization/api/localtest/decision`. A `403` that stays is not a race (task 76).
