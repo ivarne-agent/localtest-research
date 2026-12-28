@@ -75,7 +75,7 @@ when an app is registered with it. The runners start the app with the environmen
 `PUT localtest/api/apps/{org}/{app}` with the app's address (`http://host.docker.internal:<port>`, or
 `http://<org>-<app>:5005` for a `studioctl run --mode container` app on the stack's network): studioctl-server's
 discovery for every app it finds (a `studioctl run` and an app started from an IDE alike; again when the app comes back
-on another port; `DELETE` when it is gone), the Aspire package on the app's ready event (and the dashboard's
+on another port; `DELETE` when it is gone), the Aspire package from the app's provisioning health check once the app answers (and the dashboard's
 `provision` / `deprovision` commands), `run-app.sh` by hand. `studioctl run` waits until `GET localtest/api/apps` lists
 the app as provisioned. The localtest app routes `/{org}/{app}/` to the app, reads its artefacts from the app's own API
 and runs, calling the platform by service name

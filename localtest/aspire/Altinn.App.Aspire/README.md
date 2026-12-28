@@ -104,7 +104,7 @@ workflow run's artifact into a local folder source.
 | `AltinnLocaltestOptions.PublicHost`, `.PublicPort` | The public origin's host and port ([The public origin](#the-public-origin)); null is the manifest's (`local.altinn.cloud`, 8000), `PublicPort = 0` a port Aspire allocates |
 | `AddAltinnApp(localtest, projectPath, name = "app", configure = null)` | Adds an app project by its `.csproj`'s path, relative to the AppHost (Aspire 17's `AddDotnetProject`, which builds it when the AppHost starts; returns `IResourceBuilder<DotnetProjectResource>`): [The app](#the-app) |
 | `AltinnAppOptions.OpenTelemetry` | Default `true`: `AppSettings__UseOpenTelemetry=true`, so the app's telemetry reaches the dashboard |
-| `AltinnAppOptions.ProvisionWhenReady` | Default `true`: register the app when it is healthy; `false` leaves it to the `provision` command |
+| `AltinnAppOptions.ProvisionWhenReady` | Default `true`: register the app once its health path answers, and keep it unhealthy until it is provisioned ([Registration](#registration)); `false`: the package never registers it by itself, the app is healthy when its health path answers, and the `provision` command registers it |
 | `AltinnAppOptions.RuntimeVersion` | Default `null`: the app's setup from its files, as `studioctl run` decides it; `9` is `studioctl run --runtime-version 9`, for an app whose files don't show its library version: [The app's setup](#the-apps-setup) |
 | `AddAltinnLocaltestMinimal(name = "altinn-localtest-minimal", configure = null)` | [Minimal mode](#minimal-mode): four containers, the rest emulated, nothing persisted. Its builder takes `AddAltinnApp` and `WithFrontendDevServer`, no group method |
 | `AltinnLocaltestOptions.ServiceOwner` | The one service owner the stack serves, as a runtime cluster does (studioctl's `env up --service-owner`); null is the manifest's `ttd`. Fills `{{serviceOwner}}` for the platform proxy and the front door; `AddAltinnApp` refuses an app of another org with the option for its org; 1 to 40 lower-case letters and digits |
@@ -524,20 +524,47 @@ the package's decision for every app of studioctl-server's `testdata/local-run-a
 
 ## Registration
 
-When the app resource is healthy (`ResourceReadyEvent`) the package calls the front door as studioctl-server's
+Once the app answers its health path the package calls the front door as studioctl-server's
 discovery does: `PUT http://local.altinn.cloud:8000/localtest/api/apps/{org}/{app}` with
 `{ "url": "http://host.docker.internal:<port>" }`. The localtest container routes `/{org}/{app}/` to the app and
 provisions it from the app's own API (test users, metadata, texts, policy, the Resource Registry, Access Management,
 Dialogporten when its adapter runs; [`localtest/localtest/README.md`](../../localtest/README.md#registering-an-app-localtestapiapps-anonymous)).
-The answer is logged on the AppHost's console and in the app's log; a refusal (`502` with the failing step) or an
-unreachable front door turns the app's `app_provisioning` check **degraded** (the dashboard's warning; the app keeps
-running) and the property `altinn.provisioning` holds the last outcome. A **rejection** (`422`: the app's own artefacts,
+The answer is logged on the AppHost's console and in the app's log, and the property `altinn.provisioning` holds the
+last outcome.
+
+**Healthy means provisioned** (2026-12-28, branch `aspire-waitfor`, the owner: "the app should not show as green until
+its testData has been deployed"). The app's `app_provisioning` health check does the registration: while the app's
+other check (its HTTP health path) has not passed in Aspire's last run, as the resource's published health reports show
+it, the check is unhealthy ("not provisioned yet") and calls nothing; once it has, the check makes the `PUT` and waits
+for the answer: healthy when it succeeded, so the resource turns `Healthy` (green), `WaitFor(app)` and
+`ResourceNotificationService.WaitForResourceHealthyAsync` release and `ResourceReadyEvent` fires only when the app is
+provisioned. A refusal (`502` with the failing step) or an unreachable front door keeps the app **unhealthy** with the
+front door's answer, and each next check (Aspire runs them 1, 2, … 5 s apart while a resource is not healthy) tries the
+`PUT` again. After the `deprovision` command the check is **degraded** at its next run (Aspire checks a healthy
+resource every 30 s) and does not register the app again until the `provision` command or a restart; a restart starts
+over (not provisioned yet). The cost: one of Aspire's unhealthy intervals between the HTTP check passing and the `PUT`,
+because both checks run in the same round and the provisioning check sees the HTTP result of the round before.
+Measured with `samples/app/AppHostWaitFor` (the v8 sample, default stack, reused containers, three runs): the HTTP check
+passed, the `PUT` started 2.0 s later, and the app was healthy 0.7 to 0.8 s after that, when the provisioning had
+succeeded; before the change the app was healthy at once and provisioned 0.8 to 0.9 s later (4.7 s on new containers),
+so `WaitFor(app)` now releases about 2 s later (1 to 5 s, after however many failed rounds the app needed to answer).
+Aspire 17.0.2's sources behind it: `ResourceHealthCheckService` (`src/Aspire.Hosting/Health/ResourceHealthCheckService.cs`,
+the intervals in lines 19 to 20 and 222 to 226, the ready event once per start on the first healthy round in lines 175 to
+181) and `ResourceNotificationService.WaitUntilHealthyAsync` (`WaitFor` waits for `Healthy` and then for the ready
+event's subscribers). With `ProvisionWhenReady = false` the check only reports the `provision` command's outcome (healthy
+until a call fails, then degraded; unhealthy after a rejection), as before.
+
+Not covered by any of this: the front door caches the Register's test users for 5 s (`localtest/IdPorten/TestUsers.cs`),
+so a sign-in asked within 5 s before the provisioning posted the test data answers `404` ("No test user") until that
+cache expires (3.2 to 3.3 s after the app was healthy in the runs above, 5 s at most), and the app answers the call without a token `401`
+([TODO](../../../TODO.md)). A **rejection** (`422`: the app's own artefacts,
 such as test data with errors, make the provisioning impossible; task 79, the owner's decision of 2026-12-27: "Errors in
 testData.json should make the app registration fail and the app should stop with an obvious error") is logged as an
 error with every error on its own line, in the app's console log and on the AppHost's console; `altinn.provisioning`
 holds the errors (the provisioning check turns unhealthy too, which a stopped resource no longer shows), and the package stops the app with Aspire's own stop command and
-then shows it as `FailedToStart` (the error style), so a resource that `WaitFor`s the app fails too, as it would for an
-app that failed to start. Fix the file and start the app again from the dashboard. Nothing is deregistered when the app stops: the
+then shows it as `FailedToStart` (the error style). The app is never healthy on the way, so a resource that `WaitFor`s
+it does not start (with Aspire's default `WaitBehavior.WaitOnResourceUnavailable` it keeps waiting until the app is
+started again and provisioned; with `WaitBehavior.StopOnResourceUnavailable` it fails). Fix the file and start the app again from the dashboard. Nothing is deregistered when the app stops: the
 front door keeps the route, and the next start registers it again. The front door strips `Secure` from an app's
 cookies, as under studioctl, so app-lib's `keepAlive` cookie works over http.
 
@@ -616,7 +643,10 @@ health, port, env key, volume id or volume path, no `default` group, trailing da
 8000 published, persistence, parent and health checks, the extra hosts, the mounts, images and the `Tag` option, the
 waits, the probe script), `AppTests` (the app's environment, endpoint, waits, commands, the metadata error, the port
 guard, the reset's commands), `FrontDoorRegistrationTests` (the `PUT` and `DELETE` against an in-process fake front
-door, a `502` and an unreachable front door as a degraded app, the dev-server route), `GroupMethodsTests` (the typed
+door, a `502` and an unreachable front door as a failed provisioning, the dev-server route, and the provisioning health
+check: unhealthy and silent until the app answers, provisioning once it does, unhealthy and retried after a `502`,
+unhealthy and not retried after a rejection, degraded after `deprovision`, and the ungated check without
+`ProvisionWhenReady`), `GroupMethodsTests` (the typed
 group methods against the manifest's groups; through reflection, that the only public methods taking minimal mode's
 builder are `AddAltinnApp` and `WithFrontendDevServer`) and `MinimalModeTests` (the minimal sample's model: the four
 containers, session lifetime, the tmpfs mounts, the emulated set, the in-memory routes, both apps, no reset command,
@@ -725,11 +755,13 @@ created Redis container).
   folders), the OTLP API key (one per environment, so the first run in the other environment recreates the
   containers) and Aspire's own Development OTLP settings (1 s batch delays, `always_on`, exemplars, unredacted URL
   queries); both apps provisioned and the root suite 29 in each.
-- **An app is healthy before it is provisioned** (task 76): the provisioning runs on the app's ready event, so for the
+- **An app was healthy before it was provisioned** (task 76; changed 2026-12-28, see [Registration](#registration)): the provisioning ran on the app's ready event, so for the
   `PUT`'s length the app resource is `Healthy` and not yet routed or provisioned. Measured: the v8 sample healthy and
   registered at 01:13:54.8, provisioned at 01:13:58.0 (3.2 s, visible as the front door's `PUT` span in the
   dashboard); its test user's instantiation answered 401 until 2.4 s after that; a seed user's answered 403 while the
-  v9 app's policy was not yet pushed. `WaitFor(app)` alone does not cover the window.
+  v9 app's policy was not yet pushed. Corrected 2026-12-28 (branch `aspire-waitfor`, three runs): `WaitFor(app)` did
+  cover it, since Aspire waits for the ready event's subscribers too; the dashboard's green and the 401 (the front door's
+  test-user cache, [Registration](#registration)) did not.
 - **Stopping**: the AppHost ignores SIGINT when it was started as a shell's background job (the job ignores SIGINT,
   and the process keeps that); start it with the default handler (for example through `python3 -c 'import os, signal,
   sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(...)'` under `setsid`) or send SIGTERM. Then the

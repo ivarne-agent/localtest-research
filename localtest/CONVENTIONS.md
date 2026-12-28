@@ -642,7 +642,7 @@ Then the runner registers the app with the front door (`PUT localtest/api/apps/{
 `studioctl run` and an app started from an IDE alike, again when the app restarts or the front door no longer lists it,
 and `studioctl run` waits until `GET localtest/api/apps` lists the app as provisioned at that address, in either mode
 (a `rejected` provisioning ends the run at once with its errors, the app stopped);
-`AddAltinnApp` does it on the app's ready event (a rejection stops the app, shown as failed to start). The provisioning steps are in
+`AddAltinnApp` does it from the app's provisioning health check once the app answers, so the app is healthy only once it is provisioned (a rejection stops the app, shown as failed to start). The provisioning steps are in
 [`README.md`](README.md#what-the-app-runner-pushes). Per app are the port, the registration (route and test users), the
 secrets directory `apps/<org>/<app>/secrets` and the `provision`/`deprovision` commands; the rest of the environment is
 the same for every app, and several apps run against one stack ([Several

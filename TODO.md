@@ -52,6 +52,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 81 | [A development `PaymentsCallback` code for apps](#81-a-development-paymentscallback-code-for-apps) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 74, the owner's decision: provision a development code in both runners): runner code, no image; open: app-lib's Development gate on the webhook (74) and `payment-test`'s policy, which refuses the webhook's `process/next` (section 81) | small | yes |
 | 82 | [The front door refreshes the PDP's caches](#82-the-front-door-refreshes-the-pdps-caches) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 76): step 4b, `POST authorization/api/localtest/refresh` after every provisioning and deprovisioning; a stale decision after an app switch went from 57 s to none; changes the front door's image (next pin) | small | yes |
 | 83 | [altinn-auth vendor sync for the PDP's platform access token](#83-altinn-auth-vendor-sync-for-the-pdps-platform-access-token) | synced and verified with dev images (2026-12-28): Authorization, Authentication, Access Management and Resource Registry at `d4b0d58`; not pinned yet |
+| 84 | [Aspire: an app is healthy only once it is provisioned](#84-aspire-an-app-is-healthy-only-once-it-is-provisioned) | built and verified on a running AppHost (2026-12-28, branch `aspire-waitfor`, not pushed); open: the front door's 5 s test-user cache (401 after provisioning) |
 
 ## 8. Inspection GUI
 
@@ -1343,3 +1344,43 @@ endpoint answers 401.
 **Not run:** minimal mode, the access-management-ui group, the pinned check (after the next images run).
 
 **Open.** Storage's side arrives with a Storage sync once Altinn/altinn-storage#1253 is merged.
+
+## 84. Aspire: an app is healthy only once it is provisioned
+
+Branch `aspire-waitfor` (2026-12-28). The owner: "If a simple and robust solution can be found, the app should not
+show as green until its testData has been deployed." Evidence in `.handover/aspire-waitfor/` (outside the repository),
+the experiment AppHost in `localtest/aspire/samples/app/AppHostWaitFor/` (the default stack, the v8 sample, a probe
+that `WaitFor`s the app and one that `WaitForStart`s it, a timeline of every snapshot of the app).
+
+**What Aspire 17.0.2 does** (source at `microsoft/aspire` `v17.0.2`, commit `5c94a63`, the package's NuGet commit):
+`WaitFor` and `ResourceNotificationService.WaitForResourceHealthyAsync` wait for `Healthy` and then for the
+`ResourceReadyEvent` subscribers to finish (`ResourceNotificationService.cs` `WaitUntilHealthyAsync`,
+`WaitForResourceHealthyAsync`); the ready event fires once per start, on the first healthy round
+(`Health/ResourceHealthCheckService.cs` 175 to 181), and the snapshot gets it only after its subscribers are done (255
+to 290). Health checks run 1, 2, … 5 s apart while a running resource is not healthy and 30 s apart once it is (19 to
+20, 222 to 226), and every round's per-check reports are published to `WatchAsync` subscribers (196 to 206), ready or
+not. So, observed in three runs before the change: `WaitFor(app)` already released only after the provisioning (task
+76's "WaitFor alone does not cover the window" was wrong), but the app showed `Healthy` (green) for the provisioning's
+length (0.8 to 0.9 s, 4.7 s on new containers, 9 s with an experiment-only 8 s delay).
+
+**Done:** the app's `app_provisioning` check provisions it once the app's HTTP check has passed in the round before (read
+from the resource's published health reports), waits for the `PUT`, and is healthy only when it succeeded; unhealthy
+and retried each round after a platform failure; unhealthy and never retried after a rejection (the app is stopped and
+`FailedToStart`, as before, and never green); degraded after `deprovision`, without registering again until `provision`
+or a restart. No ready-event subscriber any more; `ProvisionWhenReady = false` keeps the old ungated check and leaves
+the registration to the `provision` command. Cost: one unhealthy interval, 2.0 s in each of three runs (1 to 5 s). Six
+new tests (285). Verified on a running AppHost: three runs, the resource's first `Healthy` snapshot and the
+`WaitFor` probe's start within 10 to 20 ms of the provisioning's `succeeded`; a copy of the sample with an invalid
+national identity number never healthy, stopped, `FailedToStart`, its dependent never started; `deprovision`,
+`provision` and `restart` through the Aspire CLI (green again only after the restart's provisioning). A first run found
+that the health check's services are a scope that ends with the round, so the stop after a rejection failed
+(`ObjectDisposedException`); fixed by resolving the services before the stop starts.
+
+**Open: the 401 after provisioning.** The front door caches the Register's test users for 5 s
+(`localtest/localtest/IdPorten/TestUsers.cs`, `CacheFor`). A sign-in asked within 5 s before step 1 posted the app's test
+users keeps answering `404` "No test user with userId …" until the cache expires, and the app answers the instantiation
+without a token `401` (no `WWW-Authenticate`): observed 3.2 and 3.3 s after the provisioning in two runs where a probe
+asked during it, and none when nothing asked before (run 1). Task 82's PDP cache refresh does not touch this cache, so
+it does not close it. Fix: the front door drops its test-user cache when a provisioning or deprovisioning writes the
+Register (step 1), or does not serve a cached list for a user id it does not hold.
+

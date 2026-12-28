@@ -500,8 +500,10 @@ per-environment OTLP key and Aspire's Development OTLP settings; root 29 in each
 README's "Run under Podman". Earlier, on Aspire 13.6 with the sample (task 27b): root 26, authentication 34,
 dialogporten 60, authorization 31, `localtest/smoke-test.sh` 80 of 81.
 
-An app resource turns healthy before the front door has provisioned it (3.2 s for the v8 sample, task 76): wait for
-the app's `altinn.provisioning` property or `GET localtest/api/apps` before a test that instantiates.
+An app resource turns healthy only once the front door has provisioned it (2026-12-28, the package README's
+"Registration"): `WaitFor(app)` or `WaitForResourceHealthyAsync` is enough before a test that instantiates. A sign-in
+can still answer `404` for up to 5 s after that if something asked for the test users just before the provisioning (the
+front door's test-user cache, `localtest/IdPorten/TestUsers.cs`).
 
 Stop with SIGINT to the process group, which the AppHost honours only if it was not started as a shell's background
 job (such a job ignores SIGINT; reset the handler or use SIGTERM, package README). The persistent containers stay, so
