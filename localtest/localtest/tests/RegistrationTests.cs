@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Localtest.Tests;
 
@@ -55,6 +56,9 @@ public sealed class RegistrationTests : IAsyncLifetime
 
     // What the fake PDP answers to its cache refresh, when set.
     private int? _authorizationRefreshStatus;
+
+    // Runs while the fake Access Management handles its refresh (between step 1 and the end of the provisioning).
+    private Func<Task>? _duringAccessManagementRefresh;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -118,9 +122,17 @@ public sealed class RegistrationTests : IAsyncLifetime
                 return _authorizationRefreshStatus is null ? Task.CompletedTask : context.Response.WriteAsync("""{"title":"refresh failed"}""");
             }
 
-            if (path == "/accessmanagement/api/localtest/refresh" && _refreshAnswer.Length > 0)
+            if (path == "/register/api/localtest/test-users")
             {
-                return Json(context, _refreshAnswer);
+                // As the Register: the app's user 1234 while its test data is registered.
+                return Json(context, _registered.ContainsKey("/register/api/localtest/apps/ttd/fake-app")
+                    ? """[{"userId":1234,"partyId":51234,"partyUuid":"00000000-0000-0000-0000-000000001234","ssn":"01899699552","displayName":"Ola","parties":[]}]"""
+                    : "[]");
+            }
+
+            if (path == "/accessmanagement/api/localtest/refresh")
+            {
+                return RefreshAccessManagement(context);
             }
 
             return Task.CompletedTask;
@@ -142,6 +154,14 @@ public sealed class RegistrationTests : IAsyncLifetime
         }
 
         return services;
+    }
+
+    private async Task RefreshAccessManagement(HttpContext context)
+    {
+        if (_duringAccessManagementRefresh is { } during)
+            await during();
+        if (_refreshAnswer.Length > 0)
+            await Json(context, _refreshAnswer);
     }
 
     private static Task Json(HttpContext context, string body)
@@ -240,6 +260,48 @@ public sealed class RegistrationTests : IAsyncLifetime
         var listed = await Body(await client.GetAsync("/localtest/api/apps", Ct));
         Assert.Equal(1, listed.GetArrayLength());
         Assert.Equal("succeeded", listed[0].GetProperty("provisioning").GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task TheSignInsTestUsersFollowEveryProvisioningAtOnce()
+    {
+        // Task 84: the front door caches the Register's test users for 5 s; a list read just before a provisioning wrote
+        // the app's users hid them from the sign-in after the app was reported provisioned (404, then the app's 401).
+        await using var frontDoor = new FrontDoor(Platform());
+        using var client = frontDoor.Client();
+        var testUsers = frontDoor.Services.GetRequiredService<Localtest.IdPorten.TestUsers>();
+        Assert.Empty(await testUsers.GetAll(Ct));
+
+        using var provisioned = await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin);
+        Assert.Equal(HttpStatusCode.OK, provisioned.StatusCode);
+        Assert.Equal(1234, Assert.Single(await testUsers.GetAll(Ct)).UserId);
+
+        using var deleted = await client.DeleteAsync("/localtest/api/apps/ttd/fake-app", Ct);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Empty(await testUsers.GetAll(Ct));
+    }
+
+    [Fact]
+    public async Task ARejectionsRollbackDropsTheSignInsTestUsersToo()
+    {
+        _testData = """{"persons":[{"ssn":"01899699552","userId":1234,"partyId":51234,"firstName":"Ola","partyRoles":{"51234":[{"type":"altinn","value":"PRIVX"}]}}],"orgs":[]}""";
+        _refreshAnswer = """{"unknownRoleCodes":["PRIVX"]}""";
+        await using var frontDoor = new FrontDoor(Platform());
+        using var client = frontDoor.Client();
+        var testUsers = frontDoor.Services.GetRequiredService<Localtest.IdPorten.TestUsers>();
+        // Read during the provisioning, after step 1: the list with the app's user is cached when the rollback removes it.
+        var duringProvisioning = Array.Empty<Localtest.IdPorten.TestUser>();
+        _duringAccessManagementRefresh = async () =>
+        {
+            _duringAccessManagementRefresh = null;
+            duringProvisioning = await testUsers.GetAll(Ct);
+        };
+
+        using var response = await Put(client, "/localtest/api/apps/ttd/fake-app", _app.Origin);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal(1234, Assert.Single(duringProvisioning).UserId);
+        Assert.Empty(await testUsers.GetAll(Ct));
     }
 
     [Fact]

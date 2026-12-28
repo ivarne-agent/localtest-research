@@ -19,7 +19,7 @@ public sealed class AppProvisioning : IDisposable
     private readonly SemaphoreSlim _lock = new(1, 1);
 
     /// <param name="inProcess">Where steps 1, 3, 3b, 4 and 4b go in minimal mode (registered by <c>Emulation/</c>); null: over HTTP.</param>
-    public AppProvisioning(IHttpClientFactory httpClientFactory, StudioToken studioToken, IConfiguration configuration, ILogger<AppProvisioning> logger, IProvisioningTarget? inProcess = null)
+    public AppProvisioning(IHttpClientFactory httpClientFactory, StudioToken studioToken, IdPorten.TestUsers testUsers, IConfiguration configuration, ILogger<AppProvisioning> logger, IProvisioningTarget? inProcess = null)
     {
         _appClient = new HttpClient(new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(5) })
         {
@@ -35,6 +35,8 @@ public sealed class AppProvisioning : IDisposable
                 },
                 // Dialogporten runs when its adapter has an address: the adapter is what turns instances into dialogs.
                 DialogportenRunning = () => !string.IsNullOrEmpty(configuration["services:dialogporten-adapter:http:0"]),
+                // The sign-in's cached test-user list would hide the app's users for up to its 5 s after it is provisioned.
+                TestDataChanged = testUsers.Invalidate,
             },
             httpClientFactory.CreateClient(PlatformClientName),
             logger,

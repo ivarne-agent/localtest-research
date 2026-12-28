@@ -53,7 +53,14 @@ public sealed class LocaltestProvisioner
         var studioToken = await GetStudioToken(cancellationToken);
 
         // 1. Register: the app's test users as posted (an empty body: none).
-        await _target.PutTestData(appId, artifacts.TestData, cancellationToken);
+        try
+        {
+            await _target.PutTestData(appId, artifacts.TestData, cancellationToken);
+        }
+        finally
+        {
+            _options.TestDataChanged();
+        }
 
         // 2. Storage: application metadata and texts through the production endpoints, created or replaced.
         await PlatformHttp.CreateOrReplace(
@@ -151,7 +158,7 @@ public sealed class LocaltestProvisioner
     /// </summary>
     public async Task Deprovision(AppId appId, CancellationToken cancellationToken)
     {
-        await _target.RemoveTestData(appId, cancellationToken);
+        await RemoveTestData(appId, cancellationToken);
         await _target.RemovePolicy(appId, cancellationToken);
         await _target.RefreshAccessManagement(cancellationToken);
         await _target.RefreshAuthorization(cancellationToken);
@@ -312,13 +319,25 @@ public sealed class LocaltestProvisioner
     {
         try
         {
-            await _target.RemoveTestData(appId, cancellationToken);
+            await RemoveTestData(appId, cancellationToken);
             await _target.RefreshAccessManagement(cancellationToken);
             await _target.RefreshAuthorization(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "Provisioning {AppId}: taking its test data out of the Register again failed", appId.ToString());
+        }
+    }
+
+    private async Task RemoveTestData(AppId appId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _target.RemoveTestData(appId, cancellationToken);
+        }
+        finally
+        {
+            _options.TestDataChanged();
         }
     }
 
