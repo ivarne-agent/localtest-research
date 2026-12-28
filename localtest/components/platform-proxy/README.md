@@ -54,7 +54,7 @@ knows no orgs). Lifting the one-org limit belongs upstream: a proxy that serves 
 | Path                                                                          | What                                                                                                                                                                                                    |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `vendor/`                                                                     | Upstream's Go module of the proxy (`cmd/`, `internal/`, `go.mod`, `go.sum`, `Dockerfile`, `README.md`) and the shared module `src/common/go`, in the monorepo layout, blob for blob, plus `UPSTREAM.md` |
-| `patches/0001-kubernetes-client-seam.patch`, `0002-plain-http-upstream.patch` | The two localtest changes to upstream's code, applied at build: each moves a piece of upstream's code unchanged into a new file built `//go:build !localtest` (Go's `#if !LOCALTEST`)                   |
+| `patches/0001-kubernetes-client-seam.patch`, `0002-plain-http-upstream.patch`, `0003-identifier-seam.patch` | The three localtest changes to upstream's code, applied at build: each moves a piece of upstream's code unchanged into a new file built `//go:build !localtest` (Go's `#if !LOCALTEST`)                   |
 | `fakes/cmd/platform-proxy/`                                                   | The localtest build's counterparts, `//go:build localtest`: `kubernetes_localtest.go` (a fake clientset), `upstream_localtest.go` (http allowed), and the fake's tests                                  |
 | `Dockerfile`                                                                  | Mirrors upstream's (`golang:1.27.3-trixie` builder, `scratch` runtime); each difference is marked `localtest:`                                                                                          |
 | `go-test.sh`                                                                  | Builds the patched tree in a scratch directory and runs `go vet`, `go build` and upstream's `go test ./...` without and with the tag                                                                    |
@@ -94,6 +94,22 @@ the path apps mount it at in a cluster; read again when it changes), and for eac
 `<org>-<app>` in Helm's annotation and the chart's label) and its subscription key Secret `<org>-<app>` in the proxy's
 namespace with the key `localtest`, which nothing in the stack checks. A deregistered app loses both.
 
+**An app is identified as soon as it is registered** (task 84). The front door reports an app provisioned
+(`succeeded` in `localtest/api/apps`, green under Aspire) before the fake's next periodic read, and in that gap the
+app's first platform call got `403` "forwards only requests from apps it can identify" (`unknown_service_account`). So
+the localtest build's `identifier` (patch 0003) asks upstream's `identity.Apps` first and, only when it knows no service
+account by the caller's name, waits for a read of the front door's list that *started after the request came*, then
+for the informers to see what it added (the account and its key Secret, microseconds), and asks `identity` again; an
+account the fresh list does not hold is refused as upstream refuses it. The reads are shared: one runs at a time (the
+periodic one included), every caller waiting joins it or the next, and a forced read starts at most once per 100 ms
+(`localForcedSyncSpacing`), so callers the front door does not list cost it at most ten extra reads a second, however
+many. Identified callers, other namespaces and other service owners' apps never cause a read. The first call of a new
+app costs one read (12 ms median against 1 ms on the 30 calls measured). Chosen over making the front door wait to
+report `succeeded` until the proxy knows the app: that couples the front door's provisioning (both runners, every
+target) to one component's internal cache, needs a way to ask the proxy, and minimal mode has no proxy; here the fix
+stays in the fake that has the cache. A deregistered app's route answers the front door's `404` at once, so its calls
+never reach the proxy; the proxy drops its account at the next periodic read, at most 1 s after the list drops it.
+
 **Signing.** Upstream's `accesstoken` package signs with the stack's certificate: header `alg` RS256, `kid` the SHA-1
 thumbprint in upper-case hex and `x5t` its base64url (what IdentityModel's `X509SigningCredentials` write, as
 `Altinn.Common.AccessTokenClient` does), claims `iss` the service owner, `urn:altinn:app` the app, `aud`
@@ -107,12 +123,13 @@ any issuer, so production Register and Profile validate it unchanged. The issuer
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Patch 0001        | `run` in `cmd/platform-proxy/main.go` calls `kubernetesClient()`; upstream's `rest.InClusterConfig` and `kubernetes.NewForConfig`, unchanged, move to the new `cmd/platform-proxy/kubernetes.go` (`!localtest`) | The proxy reads its three inputs from the Kubernetes API; the localtest build returns the fake clientset instead. Running a Kubernetes API server for three objects is out of proportion          |
 | Patch 0002        | `parseUpstream` in `cmd/platform-proxy/config.go` accepts `http` when `plainHTTPUpstreamAllowed()`; the new `cmd/platform-proxy/upstream.go` (`!localtest`) says never                                          | The stack's platform, the front door, is plain http. The localtest build allows it only with `PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM=true`, so upstream's `TestParseUpstream` passes with the tag too |
+| Patch 0003        | `start` in `cmd/platform-proxy/main.go` passes `identifier(apps, keys)` to `proxy.New` instead of `apps`; the new `cmd/platform-proxy/identifier.go` (`!localtest`) returns `apps` | The fake reads its app list periodically; the localtest build's `identifier` reads it once more before refusing an unknown service account, so a just-registered app is not refused (above). Stays local: in a cluster the account exists before the pod |
 | `-tags localtest` | The Dockerfile's `go build`                                                                                                                                                                                     | Selects the fakes                                                                                                                                                                                 |
 
 Nothing else of upstream's code is changed: the routing (`internal/proxy/route.go`), the request path and header
 handling (`internal/proxy/proxy.go`), identification (`internal/identity`), token minting (`internal/accesstoken`),
 the subscription keys, the signing certificate's watcher, the health and telemetry code all run as upstream wrote them.
-Both patches are proposed upstream as a "runs without Kubernetes" mode ([`../../upstreaming/platform-proxy.md`](../../upstreaming/platform-proxy.md)).
+Patches 0001 and 0002 are proposed upstream as a "runs without Kubernetes" mode; 0003 stays local ([`../../upstreaming/platform-proxy.md`](../../upstreaming/platform-proxy.md)).
 
 **The image** (each `localtest:` line explains itself): the component folder as the context (`vendor/src/…` in the
 monorepo layout), `docker.io/library/` before the Go image, `SSL_CERT_FILE` for `go mod download` behind the sandbox's
@@ -228,6 +245,7 @@ stack, for its service owner (read from `GET localtest/api/routes`), see its hea
   2.4 ms median (p90 3.0) through the front door and the proxy against 2.1 and 1.9 ms median direct with a token.
 - **Known noise**: one `ERROR "The platform is unreachable" … tls: first record does not look like a TLS handshake` at
   start (Differences 3), and a request within the first second after an app registers gets `403` from the proxy
-  (`unknown_service_account`): the fake lists the front door's apps every second.
+  (`unknown_service_account`): the fake lists the front door's apps every second. (Gone since task 84, 2026-12-28:
+  "An app is identified as soon as it is registered" above.)
 - **Not run**: the stack under Aspire with `.WithPlatformProxy()` (its unit tests and the golden comparison only), a
   pinned image (none exists before the merge), Cypress.

@@ -14,6 +14,10 @@
 //     <org>-<app> in the proxy's namespace (POD_NAMESPACE) with PLATFORM_PROXY_LOCAL_SUBSCRIPTION_KEY (default
 //     localtest), which nothing in the stack checks. An app the front door no longer lists loses both.
 //
+// The front door reports an app provisioned before the next periodic read, so patch 0003's identifier, this build's
+// below, reads the list once more before it refuses a caller identity knows no service account for, and answers from
+// the fresh list (see localIdentifier).
+//
 // The front door sets l5d-client-id to that service account's Linkerd identity on the app's own route,
 // /platform-proxy/<org>/<app>/ (localtest/Proxy/PlatformProxyRoute.cs), and removes any l5d- header the app sent.
 package main
@@ -29,6 +33,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -40,6 +45,7 @@ import (
 	"altinn.studio/common/domain/app"
 	"altinn.studio/platform-proxy/internal/identity"
 	"altinn.studio/platform-proxy/internal/log"
+	"altinn.studio/platform-proxy/internal/proxy"
 	"altinn.studio/platform-proxy/internal/signingsecret"
 	"altinn.studio/platform-proxy/internal/subscriptionkey"
 )
@@ -56,6 +62,12 @@ const (
 	maxServiceAccountName = 63
 	localSyncInterval     = time.Second
 	localRequestTimeout   = 5 * time.Second
+	// localForcedSyncSpacing is the least time between two reads an unknown caller forces, so that callers the front
+	// door does not list cost it at most one extra read of its app list per spacing.
+	localForcedSyncSpacing = 100 * time.Millisecond
+	// localInformerWait bounds the wait for identity's and subscriptionkey's informers to see the objects a read
+	// added to the fake clientset; the fake's watch delivers them in microseconds.
+	localInformerWait = time.Second
 	// Helm's release annotation and the app chart's release label, which identity reads.
 	releaseAnnotation = "meta.helm.sh/release-name"
 	releaseLabel      = "release"
@@ -100,11 +112,73 @@ func kubernetesClient() (kubernetes.Interface, error) {
 		namespace:       namespace,
 		certificateFile: certificateFile,
 		subscriptionKey: key,
+		forcedSpacing:   localForcedSyncSpacing,
 	}
 	// Once before the informers list, so the apps registered before the proxy started are there on its first list.
 	source.sync(context.Background())
-	go source.run(context.Background())
+	go source.run(context.Background(), localSyncInterval)
+	local = source
 	return clientset, nil
+}
+
+// local is the cluster kubernetesClient made, which identifier reads again. The proxy makes one.
+var local *localCluster
+
+// identifier is patch 0003's seam: the localtest build's answer to which app sent a request.
+func identifier(apps *identity.Apps, keys *subscriptionkey.Keys) proxy.Identifier {
+	return &localIdentifier{apps: apps, keys: keys, cluster: local}
+}
+
+// localIdentifier is identity.Apps, except that it does not refuse a caller for an unknown service account on a list
+// older than the request. The front door reports an app provisioned once it is registered, and the fake's periodic read
+// may come up to localSyncInterval later; in that gap the app's first calls got 403 unknown_service_account. So for an
+// unknown service account it waits for a read of the front door's list that started after the request came, then for
+// the informers to see what that read added, and asks identity again. Every other outcome is answered at once, as
+// upstream: identified callers, other namespaces and other service owners' apps never cause a read.
+type localIdentifier struct {
+	apps    *identity.Apps
+	keys    *subscriptionkey.Keys
+	cluster *localCluster
+}
+
+func (l *localIdentifier) Identify(clientID string) identity.Caller {
+	caller := l.apps.Identify(clientID)
+	if caller.Outcome != identity.UnknownServiceAccount || l.cluster == nil {
+		return caller
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), localRequestTimeout+localInformerWait)
+	defer cancel()
+	if err := l.cluster.syncSince(ctx, time.Now()); err != nil {
+		return caller
+	}
+	// The fresh read decides: an account the fake clientset does not hold now is not one the front door lists.
+	accounts := l.cluster.client.CoreV1().ServiceAccounts(identity.AppsNamespace)
+	if _, err := accounts.Get(ctx, caller.ServiceAccount, metav1.GetOptions{}); err != nil {
+		return caller
+	}
+	wait := time.NewTicker(2 * time.Millisecond)
+	defer wait.Stop()
+	deadline := time.After(localInformerWait)
+	for {
+		caller = l.apps.Identify(clientID)
+		if caller.Outcome != identity.UnknownServiceAccount && (caller.Outcome != identity.Identified || l.hasKey(caller)) {
+			return caller
+		}
+		select {
+		case <-wait.C:
+		case <-deadline:
+			return caller
+		}
+	}
+}
+
+// hasKey reports whether subscriptionkey has the identified app's key Secret, which the read wrote with its account.
+func (l *localIdentifier) hasKey(caller identity.Caller) bool {
+	if l.keys == nil {
+		return true
+	}
+	_, err := l.keys.Key(caller.App)
+	return err == nil
 }
 
 func envOr(name, fallback string) string {
@@ -123,22 +197,93 @@ type localCluster struct {
 	namespace       string
 	certificateFile string
 	subscriptionKey string
-	certificate     []byte
-	apps            map[string]bool
-	lastError       string
+	// forcedSpacing is the least time between the starts of two reads that syncSince starts.
+	forcedSpacing time.Duration
+
+	// certificate, apps and lastError belong to the one sync that runs at a time (running).
+	certificate []byte
+	apps        map[string]bool
+	lastError   string
+
+	mu sync.Mutex
+	// running is the sync in progress, nil when none: the periodic one and those unknown callers force take turns.
+	running *localSync
+	// synced is when the last finished sync started; forced is when the last forced one started.
+	synced, forced time.Time
 }
 
-func (c *localCluster) run(ctx context.Context) {
-	ticker := time.NewTicker(localSyncInterval)
+// localSync is one sync in progress: when it started, and closed once it has finished.
+type localSync struct {
+	started time.Time
+	done    chan struct{}
+}
+
+// run syncs every interval, or joins the sync in progress then.
+func (c *localCluster) run(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			c.sync(ctx)
+			c.mu.Lock()
+			run := c.running
+			if run == nil {
+				run = c.startSync()
+			}
+			c.mu.Unlock()
+			<-run.done
 		}
 	}
+}
+
+// syncSince returns once a sync that started at or after since has finished, starting one if none is running and the
+// last forced one started at least forcedSpacing ago. Concurrent callers share the syncs, so at most one runs at a time
+// and the front door gets one extra read per forcedSpacing however many unknown callers wait.
+func (c *localCluster) syncSince(ctx context.Context, since time.Time) error {
+	for {
+		c.mu.Lock()
+		if !c.synced.Before(since) {
+			c.mu.Unlock()
+			return nil
+		}
+		run := c.running
+		if run == nil {
+			if wait := time.Until(c.forced.Add(c.forcedSpacing)); wait > 0 {
+				c.mu.Unlock()
+				select {
+				case <-time.After(wait):
+					continue
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			run = c.startSync()
+			c.forced = run.started
+		}
+		c.mu.Unlock()
+		select {
+		case <-run.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// startSync starts a sync in the background; c.mu is held and no sync runs. The sync does not end with a caller's
+// request: others may wait for it.
+func (c *localCluster) startSync() *localSync {
+	run := &localSync{started: time.Now(), done: make(chan struct{})}
+	c.running = run
+	go func() {
+		c.sync(context.Background())
+		c.mu.Lock()
+		c.synced, c.running = run.started, nil
+		c.mu.Unlock()
+		close(run.done)
+	}()
+	return run
 }
 
 // sync brings the certificate and the apps up to date, and logs a failure once while it lasts.

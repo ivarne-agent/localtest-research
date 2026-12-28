@@ -1,0 +1,43 @@
+localtest: what the proxy asks which app sent a request is a function of its own, identifier, in a new file built
+without the localtest tag, which returns upstream's identity.Apps unchanged (the argument start passed to proxy.New).
+A build with the localtest tag compiles the component's fakes/cmd/platform-proxy/kubernetes_localtest.go instead, whose
+identifier asks identity.Apps too and, before it answers that it knows no service account by the caller's name, reads
+the front door's app list once more (coalesced and spaced), so an app is identified as soon as the front door reports
+it provisioned rather than at the fake's next periodic read. Build tags are Go's #if LOCALTEST.
+Against Altinn/altinn-studio dfec4d2e217249ae2a7a65aadbbc4f1abbb8b88b. The Dockerfile's source stage applies every patch (git apply).
+
+diff --git a/src/Runtime/platform-proxy/cmd/platform-proxy/identifier.go b/src/Runtime/platform-proxy/cmd/platform-proxy/identifier.go
+new file mode 100644
+index 0000000..b12304d
+--- /dev/null
++++ b/src/Runtime/platform-proxy/cmd/platform-proxy/identifier.go
+@@ -0,0 +1,16 @@
++//go:build !localtest
++
++package main
++
++import (
++	"altinn.studio/platform-proxy/internal/identity"
++	"altinn.studio/platform-proxy/internal/proxy"
++	"altinn.studio/platform-proxy/internal/subscriptionkey"
++)
++
++// identifier is what the proxy asks which app sent a request: the apps' service accounts, as identity watches them.
++// A build with the localtest tag reads its source of the service accounts again before it refuses a caller it does
++// not know, so an app is identified as soon as it is registered.
++func identifier(apps *identity.Apps, _ *subscriptionkey.Keys) proxy.Identifier {
++	return apps
++}
+diff --git a/src/Runtime/platform-proxy/cmd/platform-proxy/main.go b/src/Runtime/platform-proxy/cmd/platform-proxy/main.go
+index 8e8f6eb..5774a44 100644
+--- a/src/Runtime/platform-proxy/cmd/platform-proxy/main.go
++++ b/src/Runtime/platform-proxy/cmd/platform-proxy/main.go
+@@ -118,7 +118,7 @@ func start(ctx context.Context, cfg *config, clientset kubernetes.Interface) (*c
+ 		return nil, fmt.Errorf("watch the subscription keys: %w", err)
+ 	}
+ 	upstream := health.NewUpstream(log.NewComponent("health"), cfg.upstream)
+-	platformProxy, err := proxy.New(log.NewComponent("proxy"), cfg.upstream, issuer, apps, keys)
++	platformProxy, err := proxy.New(log.NewComponent("proxy"), cfg.upstream, issuer, identifier(apps, keys), keys)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("create the proxy: %w", err)
+ 	}
