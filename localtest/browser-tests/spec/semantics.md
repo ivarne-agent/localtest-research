@@ -110,7 +110,10 @@ browser to the payment provider, on the stack the front door's Nets Easy fake. T
 `declined` → `#nets-fail`. For `paid` and `cancelled` the step waits until the browser is back on the app; for
 `declined` the payer stays on the provider's page (`#nets-notice` shown, state `failed`), as at Nets, and a later
 `pay` step can still pay. With `expect.process`, a paid payment that leaves the process on the task is followed by the
-payment page's next button. Without `outcome`, `pay` is an ordinary action button.
+payment page's next button. Without `outcome`, `pay` is an ordinary action button. While the browser shows the
+instance the frontend navigates by itself (to the payment task after the submit that moved the process, and from there
+to the provider), so the step does not open the task over it: it waits for the frontend to reach the task or the
+provider, and opens the task only when the browser is elsewhere (or the frontend has not followed within 10 s).
 
 ### expect
 

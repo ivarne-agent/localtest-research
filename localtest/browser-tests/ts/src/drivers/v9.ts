@@ -41,12 +41,26 @@ function valueList(v: Json): string[] {
   return [String(v)];
 }
 
+/** Whether a URL is the app frontend on this instance (`partyId/guid`; v9: in the path, v8: in the hash). */
+export function urlOnInstance(url: string, instanceId: string): boolean {
+  const at = `/instance/${instanceId}`;
+  const i = url.indexOf(at);
+  return i >= 0 && /^(?:[/?#]|$)/.test(url.slice(i + at.length));
+}
+
+/** Whether a URL is the app frontend on this instance's task (any page of it). */
+export function urlOnTask(url: string, instanceId: string, task: string): boolean {
+  return urlOnInstance(url, `${instanceId}/${task}`);
+}
+
 export class V9Driver implements Driver {
   readonly name: string = 'v9 (app-lib 9, current app frontend)';
   readonly page: Page;
   protected readonly opts: DriverOptions;
   private inflight = 0;
   private lastActivity = 0;
+  /** How long the frontend gets to follow the process to a new task by itself before the driver opens the task. */
+  protected static readonly FOLLOW_MS = 10_000;
 
   constructor(page: Page, opts: DriverOptions) {
     this.page = page;
@@ -196,6 +210,18 @@ export class V9Driver implements Driver {
       await ((await edit.count()) ? edit.last() : tr.locator('button').first()).click();
     } else if (row === existing) {
       await this.page.locator(`#add-button-${css(gid)}`).click();
+      this.lastActivity = Date.now();
+      await this.comp(firstChildId).waitFor({ timeout: this.opts.timeoutMs });
+      // The new row shows at once, but the add button's handler awaits the row's save and then focuses the row's first
+      // field. A fill in that window loses its text to that field: Playwright's fill focuses its input and inserts the
+      // text in a second call, into whatever has the focus then (once "25Klær": servicesAndGoods' text appended to
+      // niceClassificationNumber). So the row is filled after the save, once the focus has moved into it (a frontend
+      // that does not move it costs the short wait).
+      await this.waitForSaved();
+      await this.page
+        .waitForFunction((id) => !!document.activeElement?.closest(`[data-componentid="${id}"]`), css(firstChildId), { timeout: 3000 })
+        .catch(() => undefined);
+      return;
     } else {
       throw new Error(`group ${gid} has ${existing} row(s); cannot open row ${row} (rows are filled in order)`);
     }
@@ -237,9 +263,27 @@ export class V9Driver implements Driver {
   }
 
   async pay(instanceId: string, task: string, outcome: 'paid' | 'cancelled' | 'declined'): Promise<string> {
-    const onProvider = () => this.page.url().includes('/localtest/api/nets/hostedpaymentpage');
+    const isProvider = (url: string) => url.includes('/localtest/api/nets/hostedpaymentpage');
+    const onProvider = () => isProvider(this.page.url());
     if (!onProvider()) {
-      await this.page.goto(this.instanceUrl(instanceId, task));
+      // While the frontend shows this instance it navigates by itself: to the new task after the submit that moved the
+      // process (a step ends when the process has moved, which can be before the frontend has followed), and on the
+      // payment task straight on to the provider (the pay action, then window.location.assign). A goto then races that
+      // navigation and fails as interrupted (net::ERR_ABORTED). So the task is opened only when the frontend is not on
+      // the instance, or has not followed to the task within FOLLOW_MS.
+      const url = this.page.url();
+      let open = !urlOnInstance(url, instanceId);
+      if (!open && !urlOnTask(url, instanceId, task)) {
+        const followed = await this.page
+          .waitForURL((u) => isProvider(u.toString()) || urlOnTask(u.toString(), instanceId, task), {
+            timeout: V9Driver.FOLLOW_MS,
+            waitUntil: 'commit',
+          })
+          .then(() => true, () => false);
+        open = !followed;
+      }
+      // 'commit': the frontend's own redirect to the provider comes after the page has loaded, and the loop waits for it.
+      if (open) await this.page.goto(this.instanceUrl(instanceId, task), { waitUntil: 'commit' });
       const deadline = Date.now() + this.opts.timeoutMs;
       while (!onProvider() && Date.now() < deadline) {
         // The frontend starts a new payment by itself; an existing unpaid one shows its pay button.

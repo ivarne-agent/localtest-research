@@ -1216,6 +1216,47 @@ this app". Follows tasks 72 (the runner) and 77 (fakes).
   …/localtest/api/nets/hostedpaymentpage/?pid=…", once `net::ERR_ABORTED`). A runner race, not the stack's: the
   `goto` could tolerate an interruption that lands on the provider (its loop already waits for `onProvider()`).
   Open; a fix changes the runner image (next pin). Evidence: `/home/agent/code/.handover/pin-487a06c/5c-*`.
+  (Correction: the second failure was `paid`'s step 3, not `cancelled-then-paid`'s; both were the first `pay` right
+  after the submit, never the one after a cancelled payment.)
+- **The `pay` race and the `25Klær` fill: fixed (branch `pay-race`, 2026-12-29)**, both in `ts/src/drivers/v9.ts`
+  (the v8 stub inherits both). Both reproduced with the pinned runner under CPU load (four busy loops on the four
+  CPUs): 3 runs, 2 with a `pay` failure ("interrupted by another navigation to …/hostedpaymentpage"), 1 of them also
+  with `NiceClassification` stored as `25Klær` and `GoodsAndServices` stored empty.
+  - *`pay`, as the trace shows it*: the submit's `PUT process/next` took 2.5 s under load; the data step's polling saw
+    the process on `Task_2` before the frontend had its answer, and the step ended. 20 ms later the frontend, still on
+    the instance, fetched Task_2's form and the payment, posted the `pay` action and called
+    `window.location.assign(<hosted payment page>)` (app frontend `PaymentProvider`: an `Uninitialized` payment starts
+    by itself); the driver, not on the provider yet, issued `goto(<Task_2>)` 21 ms after that navigation began. After
+    a cancelled payment there is no race: the payment is `Created` and the frontend shows its pay button and waits.
+    Fix: `pay` opens the task with `goto` only when the browser is not on the instance; on it, it waits (up to 10 s,
+    `FOLLOW_MS`) for the frontend to reach the task or the provider, and opens the task only if it did not follow; a
+    `goto` waits for `commit` only, and the existing loop waits for the provider or presses the pay button. No error is
+    swallowed. Helpers `urlOnInstance`, `urlOnTask` with unit tests (171 tests, was 165).
+  - *`25Klær`*: the group (`services`, `edit.mode: onlyTable`, `editInTable`) shows the new row at once, but the add
+    button's handler awaits the row's save (`useAddRow` → `waitUntilSaved`, which also waits for the save of whatever
+    is typed meanwhile) and then calls `triggerFocus(row)`, which focuses the row's first input. Playwright's `fill`
+    focuses its input and inserts the text in a second protocol call into whatever has the focus then; the trace shows
+    `fill #servicesAndGoods-1` taking 9 ms right after the saves of the add and of "25" returned. So the focus moved
+    back to `niceClassificationNumber-1` between the two calls. Fix: `ensureRow` after an add waits for the saves
+    (`waitForSaved`) and then up to 3 s for the focus to be inside the row's first component.
+  - The other `goto`s: `openInstance` (from `openTask`) runs only when the page is not on the task; it could still
+    race a step that acts on a payment task other than `pay` right after a submit (no test does), and `signIn`'s
+    `goto('about:blank')` one directly after a `pay` (none does). Not changed.
+  - Verified (default stack, pinned images `sha-487a06c`, studioctl of this branch, `app test --runtime-version 9
+    --dev-runner localtest/browser-tests --ignore-https-errors`, the apps at monorepo `c4e645bea2` as the README
+    describes; a wall-clock recorder against the monotonic clock marked VM pauses): `npm test` 171, `tsc` clean.
+    `payment-test` **15 consecutive runs, 3 of 3 each, no pause during any**: 5 idle, 5 under the four busy loops,
+    4 side by side with `component-library` (both apps' tests and builds at once), then 1 idle. Before those, 6 more
+    passing runs (4 idle, 2 under load); the runs a pause cut (11 of them, 10 to 15 min suspends) failed on the
+    proxy's expired token below and are discarded. `component-library` 4 of 4 runs 3 of 3 (side by side). The fakes
+    example once: 4 passed, `undeclared-employer` failed as intended, exit 1, 3 groups. Not verified: a v8 app (the
+    driver is a stub); the runner image in CI (next pin). Evidence: `/home/agent/code/.handover/pay-race/`.
+  - Found on the way, not fixed: **the platform proxy reuses an expired PlatformAccessToken after the VM was
+    suspended.** `accesstoken.Issuer.Token` (vendored `src/Runtime/platform-proxy`) compares `now.Before(renewAt)`
+    with Go's monotonic reading, which does not advance while the machine sleeps; after a pause longer than the token's
+    life every app call through the proxy got `403` (Register: "IDX10223 … token is expired", ValidTo 23:28:44 at
+    23:39:43) until the proxy was restarted. Comparing wall-clock time (`renewAt.Round(0)` / `now.Round(0)`) would fix
+    it; a laptop that sleeps with the stack up hits the same. Upstream item.
 - **The proxy's CA in the runner's Chromium**: behind a TLS-intercepting proxy `--ignore-https-errors` is needed for
   app-dist's frontend; the stack's way (`STUDIO_CA_BUNDLE` imported into Chromium's NSS store, as pdf3 does) needs
   `certutil` in the image.
