@@ -48,7 +48,7 @@ source under `localtest/studioctl/src/cli/` (ordinary commits on top of the base
 | 78 | [The app frontend for v9 apps built from source](#78-the-app-frontend-for-v9-apps-built-from-source) | done (2026-12-27, branch `frontend-url`): both runners give a v9 app without the Altinn.App package the manifest's `appFrontend` on app-dist (runner code, on main with the pin commit `sha-537b7af`; no image involved); open for the owner in section 78 | small | yes |
 | 77 | [Fakes of external services in the browser tests](#77-fakes-of-external-services-in-the-browser-tests) | in progress (2026-12-26, branch `test-fakes`; the owner's design quoted in section 77): the test declares fakes, the runner serves them and starts the app through `studioctl run --env`; runner on the host verified with the app as a process and as a container; the runner image cannot start the app yet | medium | yes |
 | 79 | [Errors in testData.json fail the registration](#79-errors-in-testdatajson-fail-the-registration) | built and verified on the stack (2026-12-27, the owner: "Errors in testData.json should make the app registration fail and the app should stop with an obvious error"; branch `testdata-errors`); pinned `sha-537b7af` (Register, front door, Access Management) and verified on the pin: Access Management's rejection, minimal mode, container mode; the owner's decisions in section 79 | medium | yes |
-| 80 | [`studioctl app test`: the browser tests in the runner's container](#80-studioctl-app-test-the-browser-tests-in-the-runners-container) | in progress (2026-12-27, branch `app-test`; the owner: "I think I would favor a solution where the test runner hosts the fake apis on the container network", "Not requireing node for apps would be nice"): built and verified on the stack, process and container apps; the runner image slimmed (687 MB) and pinned as `tools.browserTests` (branch `runner-image`, 2026-12-28); published and pinned `sha-487a06c` (2026-12-28, the package public), `app test` with no override verified on the pin; open: a navigation race in the runner's `pay` step (section 80); Aspire documented, not built | medium | yes |
+| 80 | [`studioctl app test`: the browser tests in the runner's container](#80-studioctl-app-test-the-browser-tests-in-the-runners-container) | in progress (2026-12-27, branch `app-test`; the owner: "I think I would favor a solution where the test runner hosts the fake apis on the container network", "Not requireing node for apps would be nice"): built and verified on the stack, process and container apps; the runner image slimmed (687 MB) and pinned as `tools.browserTests` (branch `runner-image`, 2026-12-28); published and pinned `sha-487a06c` (2026-12-28, the package public), `app test` with no override verified on the pin; the runner's `pay` race and group-row fill fixed (branch `pay-race`) and pinned `sha-90823ae` (2026-12-29): `payment-test` 10 of 10 runs 3 of 3 with the CI-built runner, 5 of them under CPU load (section 80); Aspire documented, not built | medium | yes |
 | 81 | [A development `PaymentsCallback` code for apps](#81-a-development-paymentscallback-code-for-apps) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 74, the owner's decision: provision a development code in both runners): runner code, no image (on main with the pin `sha-487a06c`); open: app-lib's Development gate on the webhook (74) and `payment-test`'s policy, which refuses the webhook's `process/next` (section 81) | small | yes |
 | 82 | [The front door refreshes the PDP's caches](#82-the-front-door-refreshes-the-pdps-caches) | built and verified on the stack (2026-12-28, branch `paycode-authzrefresh`; follow-up of 76): step 4b, `POST authorization/api/localtest/refresh` after every provisioning and deprovisioning; a stale decision after an app switch went from 57 s to none; pinned `sha-487a06c` and verified on the pin (the decision follows at the first probe) | small | yes |
 | 83 | [altinn-auth vendor sync for the PDP's platform access token](#83-altinn-auth-vendor-sync-for-the-pdps-platform-access-token) | synced and verified with dev images (2026-12-28): Authorization, Authentication, Access Management and Resource Registry at `d4b0d58`; pinned `sha-487a06c` (2026-12-28): the suites as before, the PDP's `PlatformAccessToken` to Storage seen on the pin |
@@ -1250,13 +1250,32 @@ this app". Follows tasks 72 (the runner) and 77 (fakes).
     passing runs (4 idle, 2 under load); the runs a pause cut (11 of them, 10 to 15 min suspends) failed on the
     proxy's expired token below and are discarded. `component-library` 4 of 4 runs 3 of 3 (side by side). The fakes
     example once: 4 passed, `undeclared-employer` failed as intended, exit 1, 3 groups. Not verified: a v8 app (the
-    driver is a stub); the runner image in CI (next pin). Evidence: `/home/agent/code/.handover/pay-race/`.
+    driver is a stub); the runner image in CI (~~next pin~~ done, `sha-90823ae` below). Evidence:
+    `/home/agent/code/.handover/pay-race/`.
   - Found on the way, not fixed: **the platform proxy reuses an expired PlatformAccessToken after the VM was
     suspended.** `accesstoken.Issuer.Token` (vendored `src/Runtime/platform-proxy`) compares `now.Before(renewAt)`
     with Go's monotonic reading, which does not advance while the machine sleeps; after a pause longer than the token's
     life every app call through the proxy got `403` (Register: "IDX10223 … token is expired", ValidTo 23:28:44 at
     23:39:43) until the proxy was restarted. Comparing wall-clock time (`renewAt.Round(0)` / `now.Round(0)`) would fix
     it; a laptop that sleeps with the stack up hits the same. Upstream item.
+- **Pinned `sha-90823ae` (2026-12-29) and verified on the pin**: the runner image with both fixes, built by CI. The
+  images workflow on `90823ae3` (run 52427964994) succeeded with no failed or re-run job (23 images on amd64 and arm64
+  and their manifests, 69 jobs). `tools/bump-tag.sh sha-90823ae` (23 images; the golden diff is only the tags, 105
+  lines as at the last pin); every package answered an anonymous token and manifest request with 200. Since
+  `487a06cd` only `localtest/browser-tests/` (the driver, its tests and docs), TODO and docs changed, so the check was
+  reduced to the pinned stack (studioctl of the pin commit, no `--dev-` flag): default root 29 (1 skip), front door 86
+  and the known `FRONTEND_DIST` FAIL, platform-proxy 22; minimal root 26 (4 skips), all equal to the baseline. With
+  `app test --runtime-version 9 --ignore-https-errors` and **no** `--runner-image` or `--dev-runner`, the apps at
+  monorepo `c4e645bea2` as the browser tests README describes: the first run pulled
+  `ghcr.io/ivarne-agent/localtest-research/localtest-browser-tests:sha-90823ae` by itself. `payment-test` **10
+  consecutive runs, 3 of 3 each**: 5 idle (70 s with the pull, then 47-49 s), then 5 under four busy loops (61-63 s);
+  no wall-clock jump during any run (the recorder against the monotonic clock), so no proxy restart; neither
+  "interrupted by another navigation" nor `25Klær` in any output. `component-library` 2 runs, 3 of 3 each. The fakes
+  example: 4 passed, `undeclared-employer` failed as intended, exit 1, 3 groups, with the app as a process (52 s) and
+  in a container (`--mode container --image-tag` of the host's publish output, `--skip-build`, 50 s). Studioctl
+  `CI=true go test ./...` 37 packages ok, Aspire tests 300, `npm test` 171, `tsc -p .` clean. Not run: the other
+  suites of 5.2 (no component image changed), a v8 app, the amd64 image on a machine (CI built it; this one is
+  arm64). Evidence: `/home/agent/code/.handover/pin-90823ae/`.
 - **The proxy's CA in the runner's Chromium**: behind a TLS-intercepting proxy `--ignore-https-errors` is needed for
   app-dist's frontend; the stack's way (`STUDIO_CA_BUNDLE` imported into Chromium's NSS store, as pdf3 does) needs
   `certutil` in the image.

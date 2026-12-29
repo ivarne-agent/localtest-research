@@ -547,7 +547,9 @@ cd "$CLI" && STUDIOCTL_UPDATE_GOLDEN=1 go test ./internal/cmd/env/localtestv2/ &
 **Expected:** the golden diff changes only the image tags; then 2.2 and 2.4 pass, and levels 4.1 and 4.2 (and the
 groups of 4.3 whose images changed) pass on the pinned images **without** any `--dev-` flag, after a fresh
 `go run ./cmd/dev dist` and `self install` (the manifest is embedded in studioctl). Earlier records of this step:
-"Pinned check" in tasks 55 and 56, in the git history of `TODO.md`; the latest, `sha-487a06c` (2026-12-28), in task 83.
+"Pinned check" in tasks 55 and 56, in the git history of `TODO.md`; `sha-487a06c` (2026-12-28) in task 83; the latest, `sha-90823ae` (2026-12-29, the runner image
+only, so a reduced check: default root, front door and platform-proxy, minimal root, and `app test` with the pinned
+runner), in task 80.
 Since the runner image joined the workflow (task 80), also check that `studioctl app test` pulls the pinned
 `localtest-browser-tests` with no `--runner-image` or `--dev-runner`, and that every package, a new one included, is
 pullable without credentials (an anonymous token from `https://ghcr.io/token?scope=repository:<package>:pull` and a
