@@ -11,7 +11,8 @@
   `PlatformProxyRoute`; run `go-test.sh` and move the base image digests when upstream's move.
 - Localtest modifications: no directive sites in `vendor/` (Go has no `#if`). Three build-time patches in `patches/`, each
   moving a piece of upstream's code unchanged into a file built with `//go:build !localtest`; their localtest
-  counterparts in `fakes/cmd/platform-proxy/` (`//go:build localtest`); the `localtest:` deviations in `Dockerfile`.
+  counterparts in `fakes/cmd/platform-proxy/` (`//go:build localtest`); the `localtest:` deviations in `Dockerfile`. A
+  fourth patch, 0004, is an upstream bug fix carried until the pin passes it (phase 1).
 
 Paths in "Removes" are relative to `../components/platform-proxy/`; file paths in patches are relative to upstream's
 repository root. Task 71 in [`../../TODO.md`](../../TODO.md) (`git log --grep 'task 71'`).
@@ -32,6 +33,22 @@ behaviour.
   - Size: trivial.
   - Removes: nothing today (the manifest could move to `/health/ready`).
   - Upstream: none.
+
+- [ ] **Renew the platform access token on the wall clock (patch 0004).** `Issuer.Token` in
+      `internal/accesstoken/issuer.go` compared `now.Before(renewAt)`, both from `time.Now()`, so on Go's monotonic
+      clock, which stops while the machine sleeps. After a sleep longer than `renewAfter` (2.5 min of the token's 5)
+      the proxy kept sending a token whose `exp` had passed: every app call through it got `403` (Register:
+      "IDX10223 … token is expired", ValidTo 23:28:44 at 23:39:43) until the proxy restarted. Seen on this VM after
+      10-15 min pauses (task 80); a laptop that sleeps with the stack up hits the same. The fix takes `i.now().Round(0)` in `Token`, so renewal is decided on the wall clock, as the
+      platform checks `exp`. The rest of the proxy was checked for the same pattern: the certificate's validity
+      (`validAt`, `SetCredentials`, `Valid`, `signingsecret`'s expiry log) compares with `NotBefore`/`NotAfter` parsed
+      from the certificate, which carry no monotonic reading, so Go already compares those on the wall clock; the
+      health check's 10 s cache and the warning rate limit measure intervals, where the monotonic clock is right.
+  - Why: a stack left up across a sleep refuses every app call until `env down`/`env up` or a proxy restart.
+  - Size: trivial (one line and a unit test).
+  - Removes: patch `0004-wallclock-renewal.patch`.
+  - Upstream: draft branch `fix/platform-proxy-wallclock-renewal` (commit `2083694657` on main `f8179349df`, 2026-12-29),
+    local only, waiting for the owner's approval; no pull request yet. The patch is the same diff.
 
 ## Phase 2: structural changes
 
@@ -91,5 +108,5 @@ behaviour.
   upstream's proxy to get app information in some form ("The proxy system will likely be extended to have app
   information in some capacity. Not sure exactly how yet.", 2026-12-25), so the local design stays minimal until then.
 
-Coverage: 3 patches (0001 and 0002 phase 2 items, 0003 stays local), 3 fake files (2 in items, 1 stays local), the Dockerfile's deviations (stay
+Coverage: 4 patches (0001 and 0002 phase 2 items, 0003 stays local, 0004 a phase 1 item), 3 fake files (2 in items, 1 stays local), the Dockerfile's deviations (stay
 local), 1 upstream behaviour without a site (the health check, phase 1).

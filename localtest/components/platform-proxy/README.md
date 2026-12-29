@@ -55,6 +55,7 @@ knows no orgs). Lifting the one-org limit belongs upstream: a proxy that serves 
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `vendor/`                                                                     | Upstream's Go module of the proxy (`cmd/`, `internal/`, `go.mod`, `go.sum`, `Dockerfile`, `README.md`) and the shared module `src/common/go`, in the monorepo layout, blob for blob, plus `UPSTREAM.md` |
 | `patches/0001-kubernetes-client-seam.patch`, `0002-plain-http-upstream.patch`, `0003-identifier-seam.patch` | The three localtest changes to upstream's code, applied at build: each moves a piece of upstream's code unchanged into a new file built `//go:build !localtest` (Go's `#if !LOCALTEST`)                   |
+| `patches/0004-wallclock-renewal.patch`                                        | An upstream bug fix carried until the pin passes it: the token issuer decides renewal on the wall clock (see "What changed")                                                                             |
 | `fakes/cmd/platform-proxy/`                                                   | The localtest build's counterparts, `//go:build localtest`: `kubernetes_localtest.go` (a fake clientset), `upstream_localtest.go` (http allowed), and the fake's tests                                  |
 | `Dockerfile`                                                                  | Mirrors upstream's (`golang:1.27.3-trixie` builder, `scratch` runtime); each difference is marked `localtest:`                                                                                          |
 | `go-test.sh`                                                                  | Builds the patched tree in a scratch directory and runs `go vet`, `go build` and upstream's `go test ./...` without and with the tag                                                                    |
@@ -124,12 +125,14 @@ any issuer, so production Register and Profile validate it unchanged. The issuer
 | Patch 0001        | `run` in `cmd/platform-proxy/main.go` calls `kubernetesClient()`; upstream's `rest.InClusterConfig` and `kubernetes.NewForConfig`, unchanged, move to the new `cmd/platform-proxy/kubernetes.go` (`!localtest`) | The proxy reads its three inputs from the Kubernetes API; the localtest build returns the fake clientset instead. Running a Kubernetes API server for three objects is out of proportion          |
 | Patch 0002        | `parseUpstream` in `cmd/platform-proxy/config.go` accepts `http` when `plainHTTPUpstreamAllowed()`; the new `cmd/platform-proxy/upstream.go` (`!localtest`) says never                                          | The stack's platform, the front door, is plain http. The localtest build allows it only with `PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM=true`, so upstream's `TestParseUpstream` passes with the tag too |
 | Patch 0003        | `start` in `cmd/platform-proxy/main.go` passes `identifier(apps, keys)` to `proxy.New` instead of `apps`; the new `cmd/platform-proxy/identifier.go` (`!localtest`) returns `apps` | The fake reads its app list periodically; the localtest build's `identifier` reads it once more before refusing an unknown service account, so a just-registered app is not refused (above). Stays local: in a cluster the account exists before the pod |
+| Patch 0004        | `Issuer.Token` in `internal/accesstoken/issuer.go` takes `i.now().Round(0)`, so the token's renewal time and the comparison with it are wall clock times; one unit test in `accesstoken_test.go` | A bug fix, not a seam (task 80, 2026-12-29). Go compares two `time.Now()` readings on the monotonic clock, which stops while the machine sleeps: after a sleep longer than `renewAfter` (2.5 min) the proxy kept sending a token whose `exp` had passed, and every app call through it got `403` (Register: "IDX10223 … token is expired") until the proxy restarted. Prepared upstream as the draft branch `fix/platform-proxy-wallclock-renewal` (no pull request yet); drop the patch when the pin passes it |
 | `-tags localtest` | The Dockerfile's `go build`                                                                                                                                                                                     | Selects the fakes                                                                                                                                                                                 |
 
 Nothing else of upstream's code is changed: the routing (`internal/proxy/route.go`), the request path and header
-handling (`internal/proxy/proxy.go`), identification (`internal/identity`), token minting (`internal/accesstoken`),
-the subscription keys, the signing certificate's watcher, the health and telemetry code all run as upstream wrote them.
-Patches 0001 and 0002 are proposed upstream as a "runs without Kubernetes" mode; 0003 stays local ([`../../upstreaming/platform-proxy.md`](../../upstreaming/platform-proxy.md)).
+handling (`internal/proxy/proxy.go`), identification (`internal/identity`), token minting (`internal/accesstoken`, but
+for patch 0004's renewal fix), the subscription keys, the signing certificate's watcher, the health and telemetry code all run as upstream wrote them.
+Patches 0001 and 0002 are proposed upstream as a "runs without Kubernetes" mode; 0003 stays local; 0004 is an upstream
+fix waiting for its pull request ([`../../upstreaming/platform-proxy.md`](../../upstreaming/platform-proxy.md)).
 
 **The image** (each `localtest:` line explains itself): the component folder as the context (`vendor/src/…` in the
 monorepo layout), `docker.io/library/` before the Go image, `SSL_CERT_FILE` for `go mod download` behind the sandbox's
@@ -189,6 +192,16 @@ stack, for its service owner (read from `GET localtest/api/routes`), see its hea
 0: the front door's `localtest/smoke-test.sh` checks the emulated route).
 
 ## Verified
+
+**Patch 0004, the wall-clock renewal** (2026-12-29, task 80, branch `fix/proxy-wallclock-renewal`): `go-test.sh` passes
+both builds (with `-race`: 113 tests without the tag, 122 with it, the new `TestTokenIsRenewedOnTheWallClock` among
+them, which fails without the patch); `vendor-sync.py check platform-proxy`: ok, 4 patches apply. A harness (in
+`/home/agent/code/.handover/proxy-wallclock/`, not in the repository) ran the real `Issuer` on the real `time.Now`
+across a simulated 15-minute sleep, the reading's wall clock moved forward and its monotonic part unchanged: without
+the patch the token was reused with `exp` 10 minutes before the wall clock, with it a new token was issued. The wall
+clock cannot be moved for one container (Linux time namespaces offset only the monotonic and boot clocks), and moving
+the VM's would move it under the whole shared stack, so the fix was not shown across a real sleep. The default stack
+with `--dev-platform-proxy` (the patch built in): the smoke test 22 of 22, root 29 and the known OTLP skip.
 
 **In the default stack** (2026-12-25, task 71, the owner's "Make it default"; branch `proxy-default`), this machine:
 

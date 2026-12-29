@@ -1252,12 +1252,19 @@ this app". Follows tasks 72 (the runner) and 77 (fakes).
     example once: 4 passed, `undeclared-employer` failed as intended, exit 1, 3 groups. Not verified: a v8 app (the
     driver is a stub); the runner image in CI (~~next pin~~ done, `sha-90823ae` below). Evidence:
     `/home/agent/code/.handover/pay-race/`.
-  - Found on the way, not fixed: **the platform proxy reuses an expired PlatformAccessToken after the VM was
-    suspended.** `accesstoken.Issuer.Token` (vendored `src/Runtime/platform-proxy`) compares `now.Before(renewAt)`
-    with Go's monotonic reading, which does not advance while the machine sleeps; after a pause longer than the token's
-    life every app call through the proxy got `403` (Register: "IDX10223 … token is expired", ValidTo 23:28:44 at
-    23:39:43) until the proxy was restarted. Comparing wall-clock time (`renewAt.Round(0)` / `now.Round(0)`) would fix
-    it; a laptop that sleeps with the stack up hits the same. Upstream item.
+  - Found on the way, **fixed locally by patch 0004, upstream draft prepared, not yet pinned**: the platform proxy
+    reused an expired PlatformAccessToken after the VM was suspended. `accesstoken.Issuer.Token` (vendored
+    `src/Runtime/platform-proxy`) compared `now.Before(renewAt)` with Go's monotonic reading, which does not advance
+    while the machine sleeps; after a pause longer than `renewAfter` every app call through the proxy got `403`
+    (Register: "IDX10223 … token is expired", ValidTo 23:28:44 at 23:39:43) until the proxy was restarted; a laptop
+    that sleeps with the stack up hits the same. `components/platform-proxy/patches/0004-wallclock-renewal.patch`
+    takes `i.now().Round(0)` in `Token`, so renewal is decided on the wall clock (2026-12-29, branch
+    `fix/proxy-wallclock-renewal`). The same diff is the local altinn-studio draft branch
+    `fix/platform-proxy-wallclock-renewal`, not pushed and without a pull request until the owner approves
+    ([`localtest/upstreaming/platform-proxy.md`](localtest/upstreaming/platform-proxy.md), phase 1). No other
+    instance in the proxy (the certificate's validity compares with times parsed from it, which have no monotonic
+    reading). The pinned images (`sha-90823ae`) still have the bug until the images workflow builds this patch and
+    `bump-tag.sh` pins it. Evidence: `/home/agent/code/.handover/proxy-wallclock/`.
 - **Pinned `sha-90823ae` (2026-12-29) and verified on the pin**: the runner image with both fixes, built by CI. The
   images workflow on `90823ae3` (run 52427964994) succeeded with no failed or re-run job (23 images on amd64 and arm64
   and their manifests, 69 jobs). `tools/bump-tag.sh sha-90823ae` (23 images; the golden diff is only the tags, 105
