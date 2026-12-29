@@ -48,7 +48,8 @@ behaviour.
   - Size: trivial (three lines).
   - Removes: patch `0004-wallclock-renewal.patch`.
   - Upstream: draft branch `fix/platform-proxy-wallclock-renewal` (commit `d2750e8942` on main `f8179349df`, 2026-12-29),
-    local only, waiting for the owner's approval; no pull request yet. The patch is the same diff.
+    opened as [altinn-studio#22787](https://github.com/Altinn/altinn-studio/pull/22787) on 2026-12-29. The patch is
+    the same diff.
 
 ## Phase 2: structural changes
 

@@ -1260,8 +1260,8 @@ this app". Follows tasks 72 (the runner) and 77 (fakes).
     that sleeps with the stack up hits the same. `components/platform-proxy/patches/0004-wallclock-renewal.patch`
     stores the renewal time as Unix seconds and compares `now.Unix()` with it, so renewal is decided on the wall clock
     (first as `Round(0)` on `now`, changed to Unix seconds on the owner's suggestion; 2026-12-29, branch
-    `fix/proxy-wallclock-renewal`). The same diff is the local altinn-studio draft branch
-    `fix/platform-proxy-wallclock-renewal`, not pushed and without a pull request until the owner approves
+    `fix/proxy-wallclock-renewal`). The same diff is the altinn-studio branch
+    `fix/platform-proxy-wallclock-renewal`, opened on the owner's approval as Altinn/altinn-studio#22787 (2026-12-29)
     ([`localtest/upstreaming/platform-proxy.md`](localtest/upstreaming/platform-proxy.md), phase 1). No other
     instance in the proxy (the certificate's validity compares with times parsed from it, which have no monotonic
     reading). The pinned images (`sha-90823ae`) still have the bug until the images workflow builds this patch and

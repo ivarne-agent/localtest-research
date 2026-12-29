@@ -1,6 +1,6 @@
 Upstream fix, not a localtest seam: drop this patch when the vendored proxy is synced past it. Prepared upstream as
 the local draft branch fix/platform-proxy-wallclock-renewal of Altinn/altinn-studio (commit d2750e8942, on main
-f8179349df; no pull request yet), with the same diff.
+f8179349df), opened as Altinn/altinn-studio#22787, with the same diff.
 Issuer.Token decided renewal on Go's monotonic clock, which stops while the machine sleeps: after a sleep longer than
 renewAfter (2.5 min) the proxy kept sending a token whose exp had passed, and every app call through it got 403 until
 the proxy restarted. The renewal time is now stored as Unix seconds, wall clock like exp, which cannot carry a
