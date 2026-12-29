@@ -1,58 +1,44 @@
 Upstream fix, not a localtest seam: drop this patch when the vendored proxy is synced past it. Prepared upstream as
-the local draft branch fix/platform-proxy-wallclock-renewal of Altinn/altinn-studio (commit 2083694657, on main
+the local draft branch fix/platform-proxy-wallclock-renewal of Altinn/altinn-studio (commit d2750e8942, on main
 f8179349df; no pull request yet), with the same diff.
 Issuer.Token decided renewal on Go's monotonic clock, which stops while the machine sleeps: after a sleep longer than
 renewAfter (2.5 min) the proxy kept sending a token whose exp had passed, and every app call through it got 403 until
-the proxy restarted. Round(0) drops the monotonic reading, so renewal is decided on the wall clock, as exp is checked.
+the proxy restarted. The renewal time is now stored as Unix seconds, wall clock like exp, which cannot carry a
+monotonic reading.
 Against Altinn/altinn-studio dfec4d2e217249ae2a7a65aadbbc4f1abbb8b88b. The Dockerfile's source stage applies every patch (git apply).
 
-diff --git a/src/Runtime/platform-proxy/internal/accesstoken/accesstoken_test.go b/src/Runtime/platform-proxy/internal/accesstoken/accesstoken_test.go
-index 98717e23ff..59a995af87 100644
---- a/src/Runtime/platform-proxy/internal/accesstoken/accesstoken_test.go
-+++ b/src/Runtime/platform-proxy/internal/accesstoken/accesstoken_test.go
-@@ -280,6 +280,21 @@ func TestTokenIsReusedUntilRenewal(t *testing.T) {
- 	}
- }
- 
-+func TestTokenIsRenewedOnTheWallClock(t *testing.T) {
-+	key, certificate := newCertificate(t)
-+	issuer := NewIssuer(ttd)
-+	issuer.now = time.Now
-+	issuer.SetCredentials(mustCredentials(t, key, certificate))
-+
-+	mustToken(t, issuer)
-+	// A test cannot make the monotonic clock fall behind the wall clock, as it does while the machine sleeps, so
-+	// check that the renewal time has no monotonic clock reading, which Before would otherwise compare.
-+	renewAt := issuer.tokens[""].renewAt
-+	if renewAt != renewAt.Round(0) {
-+		t.Errorf("renewAt %v has a monotonic clock reading", renewAt)
-+	}
-+}
-+
- func TestSetCredentials(t *testing.T) {
- 	key, certificate := newCertificate(t)
- 	otherKey, otherCertificate := newCertificate(t)
 diff --git a/src/Runtime/platform-proxy/internal/accesstoken/issuer.go b/src/Runtime/platform-proxy/internal/accesstoken/issuer.go
-index 01510e2823..97c8567bd8 100644
+index 01510e2823cd9a8ee62e4b6dd9962d61667d4715..9bcf82f0dbca886175ce7c6e099f249c452953ad 100644
 --- a/src/Runtime/platform-proxy/internal/accesstoken/issuer.go
 +++ b/src/Runtime/platform-proxy/internal/accesstoken/issuer.go
-@@ -45,6 +45,7 @@ type Issuer struct {
+@@ -45,8 +45,11 @@ type Issuer struct {
  }
  
  type issuedToken struct {
-+	// renewAt has no monotonic clock reading, so that it is compared on the wall clock, like the token's exp.
- 	renewAt time.Time
- 	value   string
+-	renewAt time.Time
+-	value   string
++	value string
++	// renewAt is when the token is due for renewal, in Unix seconds: wall clock time, like the token's exp. A
++	// time.Time from time.Now would carry a monotonic clock reading, which Before compares instead, and the
++	// monotonic clock stops while the machine sleeps, so a token would be reused after its exp.
++	renewAt int64
  }
-@@ -110,7 +111,10 @@ func (i *Issuer) Token(name app.Name) (string, error) {
- 	if i.credentials == nil {
+ 
+ // NewIssuer returns an issuer of tokens for the service owner serviceOwner, such as ttd. It has no
+@@ -111,14 +114,14 @@ func (i *Issuer) Token(name app.Name) (string, error) {
  		return "", ErrNoCredentials
  	}
--	now := i.now()
-+	// Round(0) drops the monotonic clock reading, which makes Before compare wall clock times. The platform
-+	// checks exp on the wall clock, and the monotonic clock stops while the machine sleeps, so on monotonic time
-+	// a token is reused after its exp when the machine has slept for longer than renewAfter.
-+	now := i.now().Round(0)
- 	if token, ok := i.tokens[appName]; ok && now.Before(token.renewAt) {
+ 	now := i.now()
+-	if token, ok := i.tokens[appName]; ok && now.Before(token.renewAt) {
++	if token, ok := i.tokens[appName]; ok && now.Unix() < token.renewAt {
  		return token.value, nil
  	}
+ 	token, err := i.sign(now, appName)
+ 	if err != nil {
+ 		return "", err
+ 	}
+-	i.tokens[appName] = issuedToken{value: token, renewAt: now.Add(renewAfter)}
++	i.tokens[appName] = issuedToken{value: token, renewAt: now.Add(renewAfter).Unix()}
+ 	return token, nil
+ }
+ 

@@ -39,15 +39,15 @@ behaviour.
       clock, which stops while the machine sleeps. After a sleep longer than `renewAfter` (2.5 min of the token's 5)
       the proxy kept sending a token whose `exp` had passed: every app call through it got `403` (Register:
       "IDX10223 … token is expired", ValidTo 23:28:44 at 23:39:43) until the proxy restarted. Seen on this VM after
-      10-15 min pauses (task 80); a laptop that sleeps with the stack up hits the same. The fix takes `i.now().Round(0)` in `Token`, so renewal is decided on the wall clock, as the
-      platform checks `exp`. The rest of the proxy was checked for the same pattern: the certificate's validity
+      10-15 min pauses (task 80); a laptop that sleeps with the stack up hits the same. The fix stores the renewal time as Unix seconds (an `int64`, which cannot carry a monotonic
+      reading) and compares `now.Unix()` with it, so renewal is decided on the wall clock, as the platform checks `exp`. The rest of the proxy was checked for the same pattern: the certificate's validity
       (`validAt`, `SetCredentials`, `Valid`, `signingsecret`'s expiry log) compares with `NotBefore`/`NotAfter` parsed
       from the certificate, which carry no monotonic reading, so Go already compares those on the wall clock; the
       health check's 10 s cache and the warning rate limit measure intervals, where the monotonic clock is right.
   - Why: a stack left up across a sleep refuses every app call until `env down`/`env up` or a proxy restart.
-  - Size: trivial (one line and a unit test).
+  - Size: trivial (three lines).
   - Removes: patch `0004-wallclock-renewal.patch`.
-  - Upstream: draft branch `fix/platform-proxy-wallclock-renewal` (commit `2083694657` on main `f8179349df`, 2026-12-29),
+  - Upstream: draft branch `fix/platform-proxy-wallclock-renewal` (commit `d2750e8942` on main `f8179349df`, 2026-12-29),
     local only, waiting for the owner's approval; no pull request yet. The patch is the same diff.
 
 ## Phase 2: structural changes

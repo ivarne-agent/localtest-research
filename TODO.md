@@ -1258,7 +1258,8 @@ this app". Follows tasks 72 (the runner) and 77 (fakes).
     while the machine sleeps; after a pause longer than `renewAfter` every app call through the proxy got `403`
     (Register: "IDX10223 … token is expired", ValidTo 23:28:44 at 23:39:43) until the proxy was restarted; a laptop
     that sleeps with the stack up hits the same. `components/platform-proxy/patches/0004-wallclock-renewal.patch`
-    takes `i.now().Round(0)` in `Token`, so renewal is decided on the wall clock (2026-12-29, branch
+    stores the renewal time as Unix seconds and compares `now.Unix()` with it, so renewal is decided on the wall clock
+    (first as `Round(0)` on `now`, changed to Unix seconds on the owner's suggestion; 2026-12-29, branch
     `fix/proxy-wallclock-renewal`). The same diff is the local altinn-studio draft branch
     `fix/platform-proxy-wallclock-renewal`, not pushed and without a pull request until the owner approves
     ([`localtest/upstreaming/platform-proxy.md`](localtest/upstreaming/platform-proxy.md), phase 1). No other

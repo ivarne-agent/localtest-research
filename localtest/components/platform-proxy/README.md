@@ -125,7 +125,7 @@ any issuer, so production Register and Profile validate it unchanged. The issuer
 | Patch 0001        | `run` in `cmd/platform-proxy/main.go` calls `kubernetesClient()`; upstream's `rest.InClusterConfig` and `kubernetes.NewForConfig`, unchanged, move to the new `cmd/platform-proxy/kubernetes.go` (`!localtest`) | The proxy reads its three inputs from the Kubernetes API; the localtest build returns the fake clientset instead. Running a Kubernetes API server for three objects is out of proportion          |
 | Patch 0002        | `parseUpstream` in `cmd/platform-proxy/config.go` accepts `http` when `plainHTTPUpstreamAllowed()`; the new `cmd/platform-proxy/upstream.go` (`!localtest`) says never                                          | The stack's platform, the front door, is plain http. The localtest build allows it only with `PLATFORM_PROXY_ALLOW_HTTP_UPSTREAM=true`, so upstream's `TestParseUpstream` passes with the tag too |
 | Patch 0003        | `start` in `cmd/platform-proxy/main.go` passes `identifier(apps, keys)` to `proxy.New` instead of `apps`; the new `cmd/platform-proxy/identifier.go` (`!localtest`) returns `apps` | The fake reads its app list periodically; the localtest build's `identifier` reads it once more before refusing an unknown service account, so a just-registered app is not refused (above). Stays local: in a cluster the account exists before the pod |
-| Patch 0004        | `Issuer.Token` in `internal/accesstoken/issuer.go` takes `i.now().Round(0)`, so the token's renewal time and the comparison with it are wall clock times; one unit test in `accesstoken_test.go` | A bug fix, not a seam (task 80, 2026-12-29). Go compares two `time.Now()` readings on the monotonic clock, which stops while the machine sleeps: after a sleep longer than `renewAfter` (2.5 min) the proxy kept sending a token whose `exp` had passed, and every app call through it got `403` (Register: "IDX10223 … token is expired") until the proxy restarted. Prepared upstream as the draft branch `fix/platform-proxy-wallclock-renewal` (no pull request yet); drop the patch when the pin passes it |
+| Patch 0004        | `Issuer.Token` in `internal/accesstoken/issuer.go` stores the token's renewal time as Unix seconds and compares `now.Unix()` with it, so renewal is decided on the wall clock, like the token's `exp`; an `int64` cannot carry a monotonic reading | A bug fix, not a seam (task 80, 2026-12-29). Go compares two `time.Now()` readings on the monotonic clock, which stops while the machine sleeps: after a sleep longer than `renewAfter` (2.5 min) the proxy kept sending a token whose `exp` had passed, and every app call through it got `403` (Register: "IDX10223 … token is expired") until the proxy restarted. Prepared upstream as the draft branch `fix/platform-proxy-wallclock-renewal` (no pull request yet); drop the patch when the pin passes it |
 | `-tags localtest` | The Dockerfile's `go build`                                                                                                                                                                                     | Selects the fakes                                                                                                                                                                                 |
 
 Nothing else of upstream's code is changed: the routing (`internal/proxy/route.go`), the request path and header
@@ -194,14 +194,16 @@ stack, for its service owner (read from `GET localtest/api/routes`), see its hea
 ## Verified
 
 **Patch 0004, the wall-clock renewal** (2026-12-29, task 80, branch `fix/proxy-wallclock-renewal`): `go-test.sh` passes
-both builds (with `-race`: 113 tests without the tag, 122 with it, the new `TestTokenIsRenewedOnTheWallClock` among
-them, which fails without the patch); `vendor-sync.py check platform-proxy`: ok, 4 patches apply. A harness (in
+both builds; `vendor-sync.py check platform-proxy`: ok, 4 patches apply. No unit test for the bug itself: a fake
+clock has no monotonic reading, so tests pass on the bug, and with the renewal time an `int64` it cannot be written any
+more. A harness (in
 `/home/agent/code/.handover/proxy-wallclock/`, not in the repository) ran the real `Issuer` on the real `time.Now`
 across a simulated 15-minute sleep, the reading's wall clock moved forward and its monotonic part unchanged: without
-the patch the token was reused with `exp` 10 minutes before the wall clock, with it a new token was issued. The wall
+the patch the token was reused with `exp` 10 minutes before the wall clock, with it a new token was issued (run for both the first `Round(0)` version and the Unix-seconds one). The wall
 clock cannot be moved for one container (Linux time namespaces offset only the monotonic and boot clocks), and moving
 the VM's would move it under the whole shared stack, so the fix was not shown across a real sleep. The default stack
-with `--dev-platform-proxy` (the patch built in): the smoke test 22 of 22, root 29 and the known OTLP skip.
+with `--dev-platform-proxy` (the patch built in, its `Round(0)` version): the smoke test 22 of 22, root 29 and the
+known OTLP skip; not rerun for the Unix-seconds version, which changes only how the same time is stored.
 
 **In the default stack** (2026-12-25, task 71, the owner's "Make it default"; branch `proxy-default`), this machine:
 
